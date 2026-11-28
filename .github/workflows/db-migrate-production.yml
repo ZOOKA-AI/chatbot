@@ -16,7 +16,7 @@ on:
         required: true
         default: plan
         type: choice
-        options: [plan, apply]
+        options: [plan, apply, diagnose]
       files:
         description: "apply only: comma-separated migration files, in order"
         required: false
@@ -61,6 +61,10 @@ jobs:
 
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+
+      - name: Diagnose (read-only)
+        if: inputs.mode == 'diagnose'
+        run: node scripts/release/db-diagnose.mjs
 
       - name: Plan (read-only)
         if: inputs.mode == 'plan'
