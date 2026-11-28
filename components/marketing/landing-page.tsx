@@ -378,8 +378,8 @@ export function LandingPage({ lang }: { lang: Lang }) {
                   )}
                   className="zk-mascot relative -mt-10 aspect-[4/3] w-full self-start object-cover"
                   decoding="async"
-                  fetchPriority="high"
                   height={675}
+                  loading="lazy"
                   src="/images/zooka-mascot.webp"
                   width={1200}
                 />
