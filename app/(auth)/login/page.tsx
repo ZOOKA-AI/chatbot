@@ -19,6 +19,7 @@ export default function Page({
   searchParams: Promise<{
     error?: string | string[];
     registered?: string | string[];
+    verify?: string | string[];
     callbackUrl?: string | string[];
   }>;
 }) {
@@ -35,11 +36,12 @@ async function LoginPage({
   searchParams: Promise<{
     error?: string | string[];
     registered?: string | string[];
+    verify?: string | string[];
     callbackUrl?: string | string[];
   }>;
 }) {
   const lang = await getLang();
-  const { error, registered, callbackUrl } = await searchParams;
+  const { error, registered, verify, callbackUrl } = await searchParams;
   const returnTo =
     typeof callbackUrl === "string" &&
     callbackUrl.startsWith("/") &&
@@ -53,6 +55,7 @@ async function LoginPage({
       googleEnabled={googleLoginEnabled}
       hasAuthError={Boolean(error)}
       justRegistered={Boolean(registered)}
+      verifyState={typeof verify === "string" ? verify : undefined}
       callbackUrl={returnTo}
       lang={lang}
       microsoftEnabled={microsoftLoginEnabled}
