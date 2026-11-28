@@ -2200,12 +2200,38 @@ export async function getUserEmailById(userId: string) {
   return row?.email ?? null;
 }
 
-/** Owner of a workspace, used by the launch testing program to resolve a claim. */
+/**
+ * Owner of a workspace, used by the launch testing program and by the owner
+ * testing grant to resolve an account.
+ *
+ * The first version read the first OrganizationMember row with no ordering and
+ * no role filter, so a workspace with an invited admin could answer with the
+ * admin's id. Owner testing access was therefore granted to nobody while the
+ * owner's address sat in OWNER_TESTING_EMAILS, and the workspace kept the free
+ * entitlements. The owner is now the member whose role is "owner", falling back
+ * to the oldest membership, so the answer cannot depend on row order.
+ */
 export async function getWorkspaceOwnerId(organizationId: string) {
-  const [row] = await adminDb()
+  const [ownerMember] = await adminDb()
+    .select({ userId: organizationMember.userId })
+    .from(organizationMember)
+    .where(
+      and(
+        eq(organizationMember.organizationId, organizationId),
+        eq(organizationMember.role, "owner")
+      )
+    )
+    .orderBy(organizationMember.createdAt)
+    .limit(1);
+  if (ownerMember?.userId) {
+    return ownerMember.userId;
+  }
+
+  const [firstMember] = await adminDb()
     .select({ userId: organizationMember.userId })
     .from(organizationMember)
     .where(eq(organizationMember.organizationId, organizationId))
+    .orderBy(organizationMember.createdAt)
     .limit(1);
-  return row?.userId ?? null;
+  return firstMember?.userId ?? null;
 }
