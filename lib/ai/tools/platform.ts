@@ -239,7 +239,9 @@ export function createPlatformTools(principal: AgentPrincipal & { organizationId
       }),
       needsApproval: true,
       execute: async ({ name, summary }) => {
-        const decision = decide(principal, { action: "CREATE", minimumRole: "admin" });
+        // Same gate as POST /api/workspace/projects: owner or admin on any plan. Agent mode is a
+        // paid allowance for connectors and long runs; it never gated creating a project.
+        const decision = decide(principal, { action: "CREATE", minimumRole: "admin", requiresAgentEntitlement: false });
         if (!decision.allowed) {
           return {
             ok: false as const,
