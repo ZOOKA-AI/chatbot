@@ -1,5 +1,5 @@
 import { withPlatformClient } from "@/lib/db/platform-client";
-import { agentIdentityForTask } from "@/lib/agents/command-center";
+import { agentIdentityForTask, failPendingTask } from "@/lib/agents/command-center";
 import { withCommanderScope } from "@/lib/agents/commander-scope";
 import { materialiseDueSchedules } from "./schedule";
 import { toolPayloadFor } from "./tool-payload";
@@ -155,6 +155,39 @@ function selectFairly(
   return chosen;
 }
 
+// Only refusals that cannot clear on their own leave the queue. A task waiting
+// for approval (approval_required) or one that lost a claim race to another
+// worker is not failed: it either proceeds after approval or is owned elsewhere.
+const PERMANENT_PRE_CLAIM_REFUSALS = new Set([
+  "tool_not_assigned",
+  "tool_not_authorized",
+  "stored_probe_mismatch",
+  "approval_rejected",
+]);
+
+export function isPermanentPreClaimRefusal(outcome: {
+  status: string;
+  executionId: string | null;
+  error?: string;
+}) {
+  return (
+    outcome.status === "rejected" &&
+    !outcome.executionId &&
+    outcome.error !== undefined &&
+    PERMANENT_PRE_CLAIM_REFUSALS.has(outcome.error)
+  );
+}
+
+async function failPreClaimRejection(task: Candidate, error: string | undefined) {
+  await withCommanderScope(task.organizationId, () =>
+    failPendingTask({
+      organizationId: task.organizationId,
+      taskId: task.id,
+      reason: `Rejected before claim: ${error ?? "unknown_error"}`,
+    })
+  );
+}
+
 export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Promise<SchedulerResult> {
   const config = schedulerConfig(overrides);
 
@@ -250,17 +283,20 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
           agentIdentityForTask(task.organizationId, task.ownerAgentId ?? null)
         );
         if (!agent) {
+          const error = task.ownerAgentId ? "owner_agent_unavailable" : "no_agent_identity";
+          await failPreClaimRejection(task, error);
           outcomes.push({
             taskId: task.id,
             organizationId: task.organizationId,
             status: "rejected",
             // An assigned agent that is gone or disabled is not silently replaced by another one.
-            error: task.ownerAgentId ? "owner_agent_unavailable" : "no_agent_identity",
+            error,
           });
           continue;
         }
         const tool = toolForTask(task, config);
         if (tool === "github_repo_inspect" && task.payload?.secretName !== undefined) {
+          await failPreClaimRejection(task, "named_secret_not_supported");
           outcomes.push({
             taskId: task.id,
             organizationId: task.organizationId,
@@ -280,6 +316,9 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
               : toolPayloadFor(tool, { ...argumentsFromText(tool, task), ...(task.payload ?? {}) }),
           })
         );
+        if (isPermanentPreClaimRefusal(outcome)) {
+          await failPreClaimRejection(task, outcome.error);
+        }
         outcomes.push({
           taskId: outcome.taskId,
           organizationId: task.organizationId,
