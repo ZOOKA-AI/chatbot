@@ -40,6 +40,7 @@ import {
   generateVideoForAgent,
   mapJobState,
   readMediaJobForAgent,
+  classifyProviderFailure,
 } from "@/lib/ai/tools/generate-video";
 import {
   estimateVideoCost,
@@ -163,9 +164,9 @@ describe("generateVideoForAgent gates", () => {
 
   it("reports a provider rejection as FAILED without creating a job", async () => {
     vi.stubEnv("FAL_KEY", "k");
-    fal.submitFal.mockRejectedValue(new Error("401 unauthorized"));
+    fal.submitFal.mockRejectedValue(new Error("401 unauthorized: invalid key"));
     const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
-    expect(result.state).toBe("FAILED");
+    expect(result.state).toBe("BLOCKED");
     expect(db.createVideoJob).not.toHaveBeenCalled();
   });
 });
@@ -249,5 +250,31 @@ describe("status and cancellation", () => {
     const result = await cancelMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
     expect(fal.falCancel).not.toHaveBeenCalled();
     expect(result).toMatchObject({ state: "COMPLETED", cancelled: false });
+  });
+});
+
+describe("classifyProviderFailure", () => {
+  it("treats an exhausted provider balance as BLOCKED, not a bad prompt", () => {
+    const out = classifyProviderFailure(
+      new Error('403 {"detail":"User is locked. Reason: Exhausted balance. Top up your balance"}')
+    );
+    expect(out.state).toBe("BLOCKED");
+    if (out.state !== "BLOCKED") throw new Error("expected BLOCKED");
+    expect(out.reason).toBe("provider_balance");
+    expect(out.error).toMatch(/no credit/i);
+    expect(out.error).toMatch(/nothing was charged/i);
+  });
+
+  it("treats a rejected credential as BLOCKED", () => {
+    const out = classifyProviderFailure(new Error("401 invalid key"));
+    expect(out.state).toBe("BLOCKED");
+    if (out.state !== "BLOCKED") throw new Error("expected BLOCKED");
+    expect(out.reason).toBe("provider_auth");
+  });
+
+  it("keeps a genuine provider error as FAILED", () => {
+    const out = classifyProviderFailure(new Error("model not found"));
+    expect(out.state).toBe("FAILED");
+    expect(out.error).toContain("model not found");
   });
 });
