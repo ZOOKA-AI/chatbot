@@ -45,10 +45,14 @@ try {
     const r = await sql.begin("read only", async (tx) => ({
       oauth: await tx`select provider, scopes, "tokenExpiresAt", "updatedAt" from "OAuthConnection" where "organizationId" = ${connOrg} order by provider`,
       google: await tx`select count(*)::int as n, max("updatedAt") as updated from "GoogleDriveConnection" where "organizationId" = ${connOrg}`,
+      n8n: await tx`select count(*)::int as n from "N8nConnection" where "organizationId" = ${connOrg}`.catch(() => [{ n: "table missing" }]),
+      tokens: await tx`select provider, status, scopes, expires_at, last_used_at, left(coalesce(last_error, ''), 140) as last_error from integration_connection where workspace_id = ${connOrg} and revoked_at is null order by provider`.catch((e) => [{ provider: "query_failed", status: String(e.message).slice(0, 80) }]),
       parts: connChat ? await tx`select "createdAt", parts from "Message_v2" where "chatId" = ${connChat} and role = 'assistant' order by "createdAt"` : [],
     }));
     for (const o of r.oauth) console.log(`conn oauth provider=${o.provider} scopes=${(o.scopes ?? "").slice(0, 160)} expires=${o.tokenExpiresAt ? new Date(o.tokenExpiresAt).toISOString() : "-"} updated=${new Date(o.updatedAt).toISOString()}`);
     console.log(`conn google rows=${r.google[0].n} updated=${r.google[0].updated ? new Date(r.google[0].updated).toISOString() : "-"}`);
+    console.log(`conn n8n rows=${r.n8n[0].n}`);
+    for (const t of r.tokens) console.log(`conn token provider=${t.provider} status=${t.status} scopes=${String(t.scopes ?? "").slice(0, 100)} expires=${t.expires_at ? new Date(t.expires_at).toISOString() : "-"} lastUsed=${t.last_used_at ? new Date(t.last_used_at).toISOString() : "-"} lastError="${t.last_error ?? ""}"`);
     for (const m of r.parts) {
       for (const p of m.parts ?? []) {
         if (!String(p.type).startsWith("tool-")) continue;
