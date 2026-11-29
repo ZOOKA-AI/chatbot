@@ -47,7 +47,7 @@ const NOT_A_VIDEO_NOTE =
 
 export type GenerateVideoResult =
   | { state: "NOT_CONFIGURED"; provider: string; missingEnv: string[]; error: string; modelNote: string }
-  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap"; error: string; estimatedCostUsd?: number; capUsd?: number; modelNote: string }
+  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap" | "provider_balance" | "provider_auth"; error: string; estimatedCostUsd?: number; capUsd?: number; modelNote: string }
   | { state: "FAILED"; error: string; modelNote: string }
   | { state: "QUEUED"; jobId: string | null; requestId: string; provider: string; model: string; seconds: number; estimatedCostUsd: number; modelNote: string };
 
@@ -321,11 +321,9 @@ export function createCancelVideoGeneration({ organizationId }: { organizationId
  * the same call succeeds once the balance is topped up. Naming that separately keeps the model from
  * telling the user their prompt was wrong, and keeps it from pretending a video exists.
  */
-export function classifyProviderFailure(error: unknown): {
-  state: "BLOCKED" | "FAILED";
-  reason?: "provider_balance" | "provider_auth";
-  error: string;
-} {
+export function classifyProviderFailure(error: unknown):
+  | { state: "BLOCKED"; reason: "provider_balance" | "provider_auth"; error: string }
+  | { state: "FAILED"; error: string } {
   const message = error instanceof Error ? error.message : String(error);
   if (/exhausted balance|insufficient (funds|balance)|payment required|\b402\b/i.test(message)) {
     return {
