@@ -183,6 +183,8 @@ export function providerForTool(toolName: string, input?: unknown): string | nul
     [/Drive/, "google_drive"],
     [/Calendar/, "google_calendar"],
     [/N8n/i, "n8n"],
+    [/Vercel/, "vercel"],
+    [/Supabase/, "supabase"],
     [/Facebook/, "meta"],
     [/Instagram/, "instagram"],
     [/LinkedIn/, "linkedin"],
@@ -200,10 +202,11 @@ export function providerForTool(toolName: string, input?: unknown): string | nul
   return null;
 }
 
-/** The six states the in-chat connector panel shows. */
+/** The states the in-chat connector panel shows. */
 export const PANEL_STATES = [
   "CONNECTED",
   "VERIFIED",
+  "EXECUTABLE",
   "AUTH_EXPIRED",
   "PERMISSION_DENIED",
   "UNSUPPORTED",
@@ -214,6 +217,7 @@ export type PanelState = (typeof PANEL_STATES)[number];
 export const PANEL_STATE_LABELS: Record<PanelState, { ar: string; en: string }> = {
   CONNECTED: { ar: "متصل · لم يُتحقق بعد", en: "Connected · not verified yet" },
   VERIFIED: { ar: "مُتحقق بقراءة حية", en: "Verified" },
+  EXECUTABLE: { ar: "قابل للتنفيذ · نُفذت أداة بنجاح", en: "Executable · a tool ran successfully" },
   AUTH_EXPIRED: { ar: "منتهي", en: "Expired" },
   PERMISSION_DENIED: { ar: "صلاحية مرفوضة", en: "Permission denied" },
   UNSUPPORTED: { ar: "غير مدعوم هنا", en: "Unsupported here" },
@@ -229,13 +233,19 @@ export const PANEL_STATE_LABELS: Record<PanelState, { ar: string; en: string }> 
 export function panelState(input: {
   stored: "connected" | "needs_reconnect" | "none";
   probe?: { state: ConnectorState; code?: string | null } | null;
+  /**
+   * When a real agent tool on this provider last succeeded for this workspace. EXECUTABLE needs
+   * both: a live read that answered now AND a recorded successful tool run. A token or a passing
+   * check alone is never EXECUTABLE.
+   */
+  executedAt?: string | null;
 }): PanelState {
   const probe = input.probe;
   if (probe) {
     if (probe.code === "no_probe") return "UNSUPPORTED";
     switch (probe.state) {
       case "VERIFIED":
-        return "VERIFIED";
+        return input.executedAt ? "EXECUTABLE" : "VERIFIED";
       case "AUTH_EXPIRED":
         return "AUTH_EXPIRED";
       case "PERMISSION_DENIED":

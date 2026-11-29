@@ -53,6 +53,7 @@ import {
   modelIdentityLine,
 } from "@/lib/ai/providers";
 import { createExecutionLedger } from "@/lib/ai/execution-ledger";
+import { recordToolSuccess } from "@/lib/integrations/executable";
 import type { RunReport } from "@/lib/ai/execution-status";
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { createDocument } from "@/lib/ai/tools/create-document";
@@ -701,6 +702,15 @@ async function POSTImpl(request: Request) {
         // is what the chat shows - not the model's account of what it did.
         const ledger = createExecutionLedger({
           context: { chatId: id, userId: session.user.id, workspaceId: workspaceContext.organizationId },
+          // A successful real tool run is what makes a connector EXECUTABLE in Smart Connect.
+          onSuccess: (entry) =>
+            recordToolSuccess({
+              workspaceId: workspaceContext.organizationId,
+              providerId: entry.provider ?? null,
+              userId: session.user.id,
+              tool: entry.tool,
+              executionId: entry.executionId,
+            }),
         });
         // Every tool that acts outside ZOOKA (mail, posts, messages, invites, workflow runs,
         // commits) waits for the user's approval of that one call; a model-supplied

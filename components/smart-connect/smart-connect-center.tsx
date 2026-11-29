@@ -21,6 +21,7 @@ type Plan = {
 type Payload = {
   canTest: boolean;
   stored: { connected: string[]; needsReconnect: string[] };
+  executable?: Record<string, string>;
   plans: Plan[];
   templates: { n8n: unknown; mcp: unknown };
 };
@@ -55,6 +56,7 @@ const METHOD: Record<Plan["method"], { ar: string; en: string }> = {
 
 const TONE: Record<PanelState, string> = {
   VERIFIED: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+  EXECUTABLE: "border-sky-500/40 bg-sky-500/10 text-sky-300",
   CONNECTED: "border-sky-500/40 bg-sky-500/10 text-sky-300",
   AUTH_EXPIRED: "border-amber-500/40 bg-amber-500/10 text-amber-300",
   PERMISSION_DENIED: "border-amber-500/40 bg-amber-500/10 text-amber-300",
@@ -185,7 +187,7 @@ export function SmartConnectCenter({ chatId }: { chatId?: string | null }) {
               ? "connected"
               : "none";
           const checking = busy[provider] && !probe;
-          const state: PanelState = forbidden ? "PERMISSION_DENIED" : panelState({ stored: storedState, probe });
+          const state: PanelState = forbidden ? "PERMISSION_DENIED" : panelState({ stored: storedState, probe, executedAt: data.executable?.[provider] ?? null });
           const label = PANEL_STATE_LABELS[state];
           const broken = state === "AUTH_EXPIRED" || state === "PERMISSION_DENIED";
           const setup = state === "NOT_CONFIGURED" || state === "UNSUPPORTED";

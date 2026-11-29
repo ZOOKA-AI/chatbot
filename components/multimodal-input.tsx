@@ -861,13 +861,17 @@ function PureModelSelectorCompact({
 }) {
   const [open, setOpen] = useState(false);
   const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
+  const [fallbackId, setFallbackId] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/models/availability")
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { unavailable?: unknown } | null) => {
+      .then((body: { unavailable?: unknown; fallback?: unknown } | null) => {
         if (!cancelled && Array.isArray(body?.unavailable)) {
           setUnavailable(new Set(body.unavailable.filter((id): id is string => typeof id === "string")));
+        }
+        if (!cancelled && typeof body?.fallback === "string") {
+          setFallbackId(body.fallback);
         }
       })
       .catch(() => undefined);
@@ -882,7 +886,15 @@ function PureModelSelectorCompact({
     : (chatModels.find((m) => m.id === selectedModelId) ??
       chatModels.find((m) => m.id === DEFAULT_CHAT_MODEL) ??
       chatModels[0]);
-  const [provider] = routingOption ? [undefined] : selectedModel.id.split("/");
+  // A remembered pick the gateway no longer serves is answered by the fallback model: name that one
+  // on the button instead of the model that is not actually running (production: "Claude Haiku 4.5"
+  // shown while gpt-4.1-mini answered every reply).
+  const substitute =
+    !routingOption && unavailable.has(selectedModel.id) && fallbackId
+      ? chatModels.find((m) => m.id === fallbackId) ?? null
+      : null;
+  const shownModel = substitute ?? selectedModel;
+  const [provider] = routingOption ? [undefined] : shownModel.id.split("/");
 
   // Provider display names
   const providerNames: Record<string, string> = {
@@ -901,7 +913,12 @@ function PureModelSelectorCompact({
           variant="ghost"
         >
           {provider && <ModelSelectorLogo provider={provider} />}
-          <ModelSelectorName>{selectedModel.name}</ModelSelectorName>
+          <ModelSelectorName
+            data-testid={substitute ? "model-substituted" : undefined}
+            title={substitute ? `${selectedModel.name} غير متاح حاليًا؛ يُجيب ${substitute.name}` : undefined}
+          >
+            {shownModel.name}
+          </ModelSelectorName>
         </Button>
       </ModelSelectorTrigger>
       <ModelSelectorContent>

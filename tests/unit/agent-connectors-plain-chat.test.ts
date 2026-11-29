@@ -80,7 +80,7 @@ describe("panel states come from the server, never from the model", () => {
       "github", "gmail", "google_drive", "google_calendar", "google_ads", "n8n", "vercel", "supabase",
     ]);
     expect([...PANEL_STATES]).toEqual([
-      "CONNECTED", "VERIFIED", "AUTH_EXPIRED", "PERMISSION_DENIED", "UNSUPPORTED", "NOT_CONFIGURED",
+      "CONNECTED", "VERIFIED", "EXECUTABLE", "AUTH_EXPIRED", "PERMISSION_DENIED", "UNSUPPORTED", "NOT_CONFIGURED",
     ]);
   });
 

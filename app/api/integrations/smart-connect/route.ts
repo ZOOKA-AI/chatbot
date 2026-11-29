@@ -3,6 +3,7 @@ import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { PANEL_PROVIDERS, safeReturnPath } from "@/lib/agent/connector-status";
 import { isGoogleDriveConfigured } from "@/lib/integrations/google-drive/server";
 import { getLiveIntegrationStatus } from "@/lib/integrations/live-status";
+import { executableProviders } from "@/lib/integrations/executable";
 import { connectPlanFor, mcpClientTemplate, N8N_WEBHOOK_TEMPLATE } from "@/lib/integrations/smart-connect";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 
@@ -21,11 +22,16 @@ async function GETImpl(request: Request) {
   }
   const url = new URL(request.url);
   const returnTo = safeReturnPath(url.searchParams.get("returnTo"));
-  const status = await getLiveIntegrationStatus(context.organizationId, { googleConfigured: isGoogleDriveConfigured() });
+  const [status, executable] = await Promise.all([
+    getLiveIntegrationStatus(context.organizationId, { googleConfigured: isGoogleDriveConfigured() }),
+    executableProviders(context.organizationId),
+  ]);
   return NextResponse.json(
     {
       canTest: context.role === "owner" || context.role === "admin",
       stored: { connected: [...status.connected], needsReconnect: [...status.needsReconnect] },
+      // provider → last successful agent tool run (7 days). Dates only; no tool input or output.
+      executable,
       plans: PROVIDERS.map((providerId) => connectPlanFor(providerId, returnTo)),
       templates: { n8n: N8N_WEBHOOK_TEMPLATE, mcp: mcpClientTemplate(url.origin) },
     },
