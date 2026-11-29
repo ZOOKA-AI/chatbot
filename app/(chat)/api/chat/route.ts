@@ -82,6 +82,7 @@ import { holdToolStepText } from "@/lib/ai/stream/hold-tool-step-text";
 import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { focusToolNames } from "@/lib/ai/tools/focus";
+import { progressGuard } from "@/lib/ai/agent/progress-guard";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
 import { createSaveMemory } from "@/lib/ai/tools/save-memory";
 import { createLoadSkill, workspaceSkillsPrompt } from "@/lib/ai/tools/load-skill";
@@ -852,27 +853,17 @@ async function POSTImpl(request: Request) {
           prepareStep:
             agentAccessAuthorized && focusedToolNames
               ? (options) => {
-                  const steps = ((options?.steps ?? []) as ReadonlyArray<{
-                    toolCalls?: ReadonlyArray<{ toolName?: string }>;
-                  }>);
-                  const called = new Set<string>();
-                  for (const step of steps) {
-                    for (const call of step.toolCalls ?? []) {
-                      if (call.toolName) called.add(call.toolName);
-                    }
-                  }
-                  const calledRealTool = [...called].some(
-                    (name) => name !== "showTaskProgress",
+                  const forced = progressGuard(
+                    (options?.steps ?? []) as ReadonlyArray<{
+                      toolCalls?: ReadonlyArray<{ toolName?: string }>;
+                      toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
+                    }>,
+                    focusedToolNames
                   );
-                  if (calledRealTool) return {};
-                  const withoutProgress = focusedToolNames.filter(
-                    (name) => name !== "showTaskProgress",
-                  );
-                  if (withoutProgress.length === 0) return {};
-                  return {
-                    activeTools: withoutProgress as (keyof typeof tools)[],
-                    toolChoice: "required" as const,
-                  };
+                  if (!forced) return {};
+                  return forced.activeTools
+                    ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
+                    : { toolChoice: forced.toolChoice };
                 }
               : undefined,
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
