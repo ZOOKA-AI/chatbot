@@ -92,9 +92,18 @@ export type PermissionDecision =
 
 export function decide(
   principal: AgentPrincipal,
-  request: { action: AgentAction; scope?: ToolScope; minimumRole?: WorkspaceRole },
+  request: {
+    action: AgentAction;
+    scope?: ToolScope;
+    minimumRole?: WorkspaceRole;
+    /**
+     * False only for writes every plan can already make on the platform's own page (creating a
+     * workspace project). The workspace role and the user's approval still apply.
+     */
+    requiresAgentEntitlement?: boolean;
+  },
 ): PermissionDecision {
-  if (!principal.agentEntitled && request.action !== "READ") {
+  if (!principal.agentEntitled && request.action !== "READ" && request.requiresAgentEntitlement !== false) {
     return { allowed: false, reason: "agent_not_entitled" };
   }
   if (request.scope === "admin" && !platformRoleSatisfies(principal.platformRole, "admin")) {

@@ -49,6 +49,16 @@ test("project creation always needs approval and a workspace owner/admin", async
   assert.equal((created[0] as { organizationId: string }).organizationId, "org1");
 });
 
+test("a free-plan owner (no agent mode) can create a project after approval, like the Projects page", async () => {
+  const freeOwner = createPlatformTools({ ...base, agentEntitled: false, workspaceRole: "owner" }) as unknown as Record<string, Exec>;
+  assert.equal(freeOwner.createWorkspaceProject.needsApproval, true);
+  const ok = await freeOwner.createWorkspaceProject.execute({ name: "Free" }, { toolCallId: "t" });
+  assert.equal(ok.ok, true);
+  const freeMember = createPlatformTools({ ...base, agentEntitled: false, workspaceRole: "member" }) as unknown as Record<string, Exec>;
+  const denied = await freeMember.createWorkspaceProject.execute({ name: "Free" }, { toolCallId: "t" });
+  assert.equal(denied.code, "permission_denied");
+});
+
 test("admin overview is not registered for a workspace owner without a platform role", () => {
   const owner = createPlatformTools({ ...base, workspaceRole: "owner" }) as unknown as Record<string, Exec>;
   assert.equal(owner.readAdminOverview, undefined);

@@ -73,6 +73,14 @@ describe("agent permissions", () => {
       allowed: false,
       reason: "agent_not_entitled",
     });
+    assert.deepEqual(
+      decide({ ...member, agentEntitled: false }, { action: "CREATE", requiresAgentEntitlement: false }),
+      { allowed: true, needsApproval: true },
+    );
+    assert.deepEqual(
+      decide({ ...member, agentEntitled: false }, { action: "DELETE", requiresAgentEntitlement: false }),
+      { allowed: false, reason: "workspace_role_required" },
+    );
   });
   test("external actions are forced behind approval; internal drafts are not", () => {
     const run = async () => ({ ok: true });
