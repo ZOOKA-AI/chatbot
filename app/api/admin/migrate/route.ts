@@ -8,8 +8,13 @@ import { PLATFORM_ROLES_DDL } from "@/lib/platform/ddl";
 import { PLATFORM_OWNER_BOOTSTRAP_DDL } from "@/lib/platform/bootstrap-owner-ddl";
 import { MAIL_DDL } from "@/lib/mail/ddl";
 import { SIGNUP_ATTRIBUTION_DDL } from "@/lib/growth/ddl";
+import { SUPPORT_INBOX_DDL } from "@/lib/support/ddl";
 
 const TABLES: Record<string, string[]> = {
+  // WhatsApp support inbox (migration 0072). Two platform-level tables, RLS on
+  // with no policy and no runtime grant, so only the bootstrap connection can
+  // touch a customer conversation.
+  support_inbox_0072: SUPPORT_INBOX_DDL,
   // Platform administration (migration 0063). Without this entry the tables that
   // decide who may open /admin were never created by the only migration path
   // production has, so every platform administrator was refused.
