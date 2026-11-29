@@ -64,7 +64,7 @@ jobs:
 
       - name: Diagnose (read-only)
         if: inputs.mode == 'diagnose'
-        run: node scripts/release/db-diagnose.mjs
+        run: bash scripts/release/restore-test.sh
 
       - name: Plan (read-only)
         if: inputs.mode == 'plan'
