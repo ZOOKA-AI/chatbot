@@ -196,6 +196,19 @@ jobs:
           ZOOKA_TEST_PG_HEALTH_RUNTIME: postgresql://zooka_runtime:ci-runtime-password@127.0.0.1:5432/ci
         run: pnpm exec vitest run --reporter=dot --reporter=json --outputFile=vitest-report.json --testTimeout=20000 --hookTimeout=20000
 
+      # The app's own path after the tenant cutover (docs/security/TENANT_RUNTIME_CUTOVER_PLAN.md):
+      # the shared `db` handle must resolve to the request's tenant transaction on the restricted
+      # role. These suites skip unless both URLs and the flag are set, so they get their own step.
+      - name: Tenant runtime path - shared handle isolates tenants on the runtime role
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          DATABASE_URL_TENANT: postgresql://zooka_runtime:ci-runtime-password@127.0.0.1:5432/ci
+          TENANT_RLS_ENABLED: "on"
+          ZOOKA_TEST_PG_ADMIN: postgresql://ci:ci@127.0.0.1:5432/ci
+          ZOOKA_TEST_PG_RUNTIME: postgresql://zooka_runtime:ci-runtime-password@127.0.0.1:5432/ci
+        run: pnpm exec vitest run tests/unit/tenant-db-proxy.test.ts tests/unit/tenant-runtime-guard.test.ts --reporter=verbose --testTimeout=20000
+
       - name: Evidence guard - critical security suites must execute and pass
         if: ${{ always() }}
         timeout-minutes: 3
