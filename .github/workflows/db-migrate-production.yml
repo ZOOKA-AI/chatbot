@@ -67,6 +67,7 @@ jobs:
         env:
           PROBE_CHAT_ID: 9224785d-4994-4a4e-9049-6510f81a2558
           PROBE_ORG_ID: 786e49db-5400-42b1-9bf2-f41ab1b864ca
+          PROBE_USER_ID: 5f4cf1c6-cdb4-4c60-9a56-d7f34702b779
         run: node scripts/release/db-diagnose.mjs
 
       - name: Plan (read-only)
