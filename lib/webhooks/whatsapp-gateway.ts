@@ -49,6 +49,13 @@ export type GatewayOutcome =
     };
 
 export interface GatewayDeps {
+  /**
+   * One secret, or a comma-separated list during a Meta app-secret rotation.
+   * Meta accepts both the old and the new secret for a window, and signs
+   * deliveries with whichever is current, so a single hard-coded value turns a
+   * routine rotation into an inbound outage. Extra entries are not a weakening:
+   * every one is still an app secret the owner set on purpose.
+   */
   appSecret: string | undefined;
   expectedPhoneNumberId: string | undefined;
   maxBodyBytes?: number;
@@ -161,7 +168,11 @@ export async function processDelivery(
   }
 
   // 2. Configuration must exist; a missing secret never means "allow".
-  if (!deps.appSecret) {
+  const secrets = (deps.appSecret ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  if (secrets.length === 0) {
     return reject("secret_missing", clientKey, deps.onRejected);
   }
 
@@ -170,7 +181,7 @@ export async function processDelivery(
   if (!signature) {
     return reject("signature_missing", clientKey, deps.onRejected);
   }
-  if (!verify(rawBody, signature, deps.appSecret)) {
+  if (!secrets.some((secret) => verify(rawBody, signature, secret))) {
     return reject("signature_invalid", clientKey, deps.onRejected);
   }
 
