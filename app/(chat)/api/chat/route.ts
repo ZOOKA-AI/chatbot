@@ -6,6 +6,7 @@ import {
   createUIMessageStreamResponse,
   generateId,
   stepCountIs,
+  type TextStreamPart,
   type ToolSet,
 } from "ai";
 import { checkBotId } from "botid/server";
@@ -75,6 +76,7 @@ import { createEmailRoutingTools } from "@/lib/ai/tools/email-routing";
 import { createGoogleAdsTools } from "@/lib/ai/tools/google-ads";
 import { createIntegrationSetupTools } from "@/lib/ai/tools/integration-setup";
 import { createConnectorTools } from "@/lib/ai/tools/connectors";
+import { holdToolStepText } from "@/lib/ai/stream/hold-tool-step-text";
 import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
@@ -797,7 +799,7 @@ async function POSTImpl(request: Request) {
               : "Web search is not configured for this deployment. Do not claim to have searched the web; tell the user that an administrator must configure TAVILY_API_KEY."
           } ${
             agentAccessAuthorized
-              ? "You are in Agent mode. Follow a clear workflow: briefly state your understanding and intended next step, use available tools when useful, then summarize what actually succeeded and what remains. Report tool errors honestly, distinguish verified results from assumptions, and cite sources returned by tools. Google Drive is read-only and Gmail supports search, read and send, all only when a tool returns data; never claim a mail was sent unless sendGmailMessage returns an id; GitHub supports reading repositories and issues, and writing only after the user approves each action (issues, comments, commits to a non-default branch, and pull requests); never merge and never claim a GitHub write happened unless the tool returns a url; Notion and Shopify are unavailable. Never claim to have accessed data unless a tool confirms it. ZOOKA platform sections: call readPlatformSections to see which sections you can read or act on; read projects, agents, skills, scheduled tasks, usage, approvals and integration health with the list/read tools; createWorkspaceProject creates a project after the user approves the call in the chat; call it directly when asked, the chat shows Approve and Deny buttons, so do not ask for confirmation in text first. To check a connector (GitHub, n8n, Vercel, Supabase, Gmail, Google Drive, Google Ads...) call testConnectorConnection; only state VERIFIED means it works, and when it returns reauthorizeUrl tell the user to use the reconnect button. Do not say tool execution or browser control is unavailable when the tools listed for this reply include them; if a tool you need is missing, name it and say NOT AVAILABLE for this request."
+              ? "You are in Agent mode. Do not write a plan, your reasoning or notes about earlier turns in the reply: call the right tool directly, then answer from its result with what actually succeeded and what remains. When the request can be done with a tool, do it instead of asking for clarification. Tool routing (use these, not runConnectorRead, for these providers): GitHub repositories listGitHubRepos; Calendar events listCalendarEvents; Google Drive file names listGoogleDriveFiles (searchGoogleDrive only to find a name); Vercel projects listVercelProjects; Gmail account address getGmailAccount (searchGmail reads mail, only when the user asks about messages); n8n workflows listN8nWorkflows; connection health for any provider testConnectorConnection. Report tool errors honestly, distinguish verified results from assumptions, and cite sources returned by tools. Google Drive is read-only and Gmail supports search, read and send, all only when a tool returns data; never claim a mail was sent unless sendGmailMessage returns an id; GitHub supports reading repositories and issues, and writing only after the user approves each action (issues, comments, commits to a non-default branch, and pull requests); never merge and never claim a GitHub write happened unless the tool returns a url; Notion and Shopify are unavailable. Never claim to have accessed data unless a tool confirms it. ZOOKA platform sections: call readPlatformSections to see which sections you can read or act on; read projects, agents, skills, scheduled tasks, usage, approvals and integration health with the list/read tools; createWorkspaceProject creates a project after the user approves the call in the chat; call it directly when asked, the chat shows Approve and Deny buttons, so do not ask for confirmation in text first. To check a connector (GitHub, n8n, Vercel, Supabase, Gmail, Google Drive, Google Ads...) call testConnectorConnection; only state VERIFIED means it works, and when it returns reauthorizeUrl tell the user to use the reconnect button. Do not say tool execution or browser control is unavailable when the tools listed for this reply include them; if a tool you need is missing, name it and say NOT AVAILABLE for this request."
               : platformToolsEnabled
                 ? `ZOOKA workspace tools are available in this chat: call readPlatformSections, listWorkspaceProjects, listWorkspaceAgents, listScheduledTasks, readWorkspaceUsage and the other list/read tools to answer about this workspace from real data, and createWorkspaceProject to create a project. When the user asks for a project, call createWorkspaceProject directly: the chat shows the user Approve and Deny buttons for that call, so do not ask for confirmation in text first. Never say you cannot access the user's projects or platform data while these tools are listed. ${
                     connectorStatusEnabled
@@ -815,6 +817,9 @@ async function POSTImpl(request: Request) {
           experimental_activeTools: isReasoningModel
             ? []
             : (Object.keys(tools) as (keyof typeof tools)[]),
+          // Agent runs: text in a step that ends in a tool call is the model's working notes and is
+          // dropped on the server; tool cards and the final answer still stream.
+          experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
           providerOptions: isReasoningModel
             ? {
                 anthropic: {

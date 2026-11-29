@@ -20,14 +20,14 @@ import {
  * Providers that have their own agent tools instead of a declarative read spec. runConnectorRead
  * used to answer "unknown_provider" for them, which read as "this integration does not exist".
  */
-const DEDICATED_TOOLS: Record<string, string[]> = {
+export const DEDICATED_TOOLS: Record<string, string[]> = {
   github: ["listGitHubRepos", "readGitHubFile", "listGitHubIssues"],
-  // Account metadata (the connected address) comes from testConnectorConnection; search reads mail.
-  gmail: ["testConnectorConnection", "searchGmail", "readGmailMessage"],
-  google_drive: ["searchGoogleDrive", "readGoogleDriveFile"],
+  // getGmailAccount returns the address without reading mail; searchGmail reads message headers.
+  gmail: ["getGmailAccount", "searchGmail", "readGmailMessage"],
+  google_drive: ["listGoogleDriveFiles", "searchGoogleDrive", "readGoogleDriveFile"],
   google_calendar: ["listCalendarEvents"],
   google_ads: ["listGoogleAdsCustomers", "googleAdsAccountSummary", "runGoogleAdsQuery"],
-  n8n: ["testConnectorConnection"],
+  n8n: ["listN8nWorkflows", "testConnectorConnection"],
   vercel: ["listVercelProjects", "testConnectorConnection"],
   supabase: ["testConnectorConnection"],
 };
@@ -175,7 +175,7 @@ export function createConnectorTools(
 
     runConnectorRead: tool({
       description:
-        "Run one read operation on a connected provider for this workspace and return a compact result. Refuses writes, unconnected providers and over-cap usage instead of pretending.",
+        `Run one read operation on a connected provider for this workspace and return a compact result. Refuses writes, unconnected providers and over-cap usage instead of pretending. Not for providers with their own tools: ${Object.entries(DEDICATED_TOOLS).map(([p, t]) => `${p} → ${t[0]}`).join(", ")}.`,
       inputSchema: z.object({
         providerId: z.string().describe("Connector id."),
         operationId: z

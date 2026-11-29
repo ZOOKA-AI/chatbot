@@ -125,9 +125,27 @@ async function gmailFetch(
 
 export function createGmailTools(organizationId: string) {
   return {
+    getGmailAccount: tool({
+      description:
+        "Return the connected Gmail account's address and mailbox totals. Reads no message (no sender, subject or body). Use this for 'which Gmail account is connected'.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const profile = await gmailFetch(organizationId, "/users/me/profile");
+        if (!profile.ok) {
+          return { ok: false, error: profile.error };
+        }
+        const data = profile.data as { emailAddress?: unknown; messagesTotal?: unknown; threadsTotal?: unknown };
+        return {
+          ok: true,
+          emailAddress: typeof data.emailAddress === "string" ? data.emailAddress : null,
+          messagesTotal: typeof data.messagesTotal === "number" ? data.messagesTotal : null,
+          threadsTotal: typeof data.threadsTotal === "number" ? data.threadsTotal : null,
+        };
+      },
+    }),
     searchGmail: tool({
       description:
-        "Search the connected Gmail mailbox with a Gmail query (for example 'from:billing newer_than:30d') and return matching message headers.",
+        "Search the connected Gmail mailbox with a Gmail query (for example 'from:billing newer_than:30d') and return matching message headers and snippets. This reads mail: use it only when the user asks about messages, never to find the account address (use getGmailAccount).",
       inputSchema: searchInputSchema,
       execute: async ({ query, maxResults }) => {
         const limit = maxResults ?? 5;
