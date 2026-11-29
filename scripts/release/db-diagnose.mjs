@@ -37,6 +37,30 @@ try {
     ORDER BY "createdAt" DESC
     LIMIT 10`);
   console.log(`== migrate audit rows: ${audit.length}`);
+  // Tool-availability investigation for one chat (structure + short excerpts only).
+  const toolChat = process.env.TOOL_CHAT_ID;
+  if (toolChat) {
+    const r = await sql.begin("read only", async (tx) => {
+      const [c] = await tx`select "organizationId", "userId" from "Chat" where id = ${toolChat}`;
+      if (!c) return null;
+      const msgs = await tx`select role, parts, "createdAt" from "Message_v2" where "chatId" = ${toolChat} order by "createdAt"`;
+      const sub = await tx`select plan, status from "Subscription" where "organizationId" = ${c.organizationId}`;
+      const runs = await tx`select coalesce(sum(quantity),0)::int as n from "UsageEvent" where "organizationId" = ${c.organizationId} and event = 'agent_run' and "createdAt" >= date_trunc('month', now())`;
+      const role = await tx`select role from "OrganizationMember" where "organizationId" = ${c.organizationId} and "userId" = ${c.userId}`;
+      const prole = await tx`select role from "PlatformRole" where "userId" = ${c.userId}`.catch(() => []);
+      return { msgs, sub, runs: runs[0].n, role: role[0]?.role ?? null, platformRole: prole[0]?.role ?? null };
+    });
+    if (!r) console.log("== tool chat: not found");
+    else {
+      console.log(`== tool chat: workspaceRole=${r.role} platformRole=${r.platformRole} subscription=${JSON.stringify(r.sub)} agentRunsThisMonth=${r.runs}`);
+      for (const m of r.msgs) {
+        const parts = (m.parts ?? []).map((p) => p.type);
+        const text = (m.parts ?? []).filter((p) => p.type === "text").map((p) => p.text).join(" ").replace(/\s+/g, " ");
+        console.log(`msg ${new Date(m.createdAt).toISOString()} ${m.role} parts=${JSON.stringify(parts)} text="${text.slice(0, 260)}"`);
+      }
+    }
+  }
+
   // Chat persistence check for one production chat seen in the logs (ids and counts only, no content).
   const probeChat = process.env.PROBE_CHAT_ID;
   const probeOrg = process.env.PROBE_ORG_ID;
