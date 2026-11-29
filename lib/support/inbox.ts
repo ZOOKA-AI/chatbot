@@ -295,3 +295,32 @@ export async function getSupportSummary(): Promise<SupportSummary> {
     queue,
   };
 }
+
+/**
+ * Records whether the reply that was queued for this message actually reached
+ * Meta. The send itself is performed by the caller (the secure gateway), which
+ * keeps this module free of outbound side effects.
+ */
+export async function recordSupportSendResult(input: {
+  waId: string;
+  messageId?: string | null;
+  ok: boolean;
+  detail?: string | null;
+}): Promise<void> {
+  const waId = (input.waId ?? "").trim();
+  if (!/^[1-9]\d{7,14}$/.test(waId)) {
+    return;
+  }
+  const q = adminDb();
+  await q.execute(sql`
+    UPDATE "SupportMessage"
+    SET "sendStatus" = ${input.ok ? "sent" : "failed"}
+    WHERE id = (
+      SELECT m.id FROM "SupportMessage" m
+      JOIN "SupportConversation" c ON c.id = m."conversationId"
+      WHERE c."waId" = ${waId} AND m.direction = 'outbound'
+      ORDER BY m."createdAt" DESC
+      LIMIT 1
+    )
+  `);
+}
