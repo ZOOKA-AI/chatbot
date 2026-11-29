@@ -54,3 +54,18 @@ describe("admin migrate route never queues the site behind a lock", () => {
     }
   });
 });
+
+describe("admin migrate route plans by default and applies only on approval", () => {
+  it("runs DDL only for named steps with confirm=APPLY", () => {
+    expect(ROUTE).toMatch(/requested\.length > 0 && body\?\.confirm === "APPLY" \? "apply" : "plan"/);
+    expect(ROUTE).toMatch(/if \(mode === "apply"\) \{/);
+    expect(ROUTE).toMatch(/for \(const name of requested\)/);
+    expect(ROUTE).not.toMatch(/for \(const \[name, statements\] of Object\.entries\(TABLES\)\)/);
+  });
+  it("rejects unknown steps, serialises applies and audits every authorised call", () => {
+    expect(ROUTE).toMatch(/error: "unknown_steps"/);
+    expect(ROUTE).toMatch(/pg_try_advisory_xact_lock\(hashtextextended\('zooka\.admin\.migrate', 0\)\)/);
+    expect(ROUTE).toMatch(/status: 409/);
+    expect(ROUTE).toMatch(/action: `schema\.migrate\.\$\{mode\}`/);
+  });
+});
