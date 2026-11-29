@@ -64,7 +64,7 @@ jobs:
 
       - name: Diagnose (read-only)
         if: inputs.mode == 'diagnose'
-        run: node scripts/release/db-diagnose.mjs
+        run: node scripts/release/db-diagnose.mjs && node scripts/release/db-probe-hang.mjs
 
       - name: Plan (read-only)
         if: inputs.mode == 'plan'
