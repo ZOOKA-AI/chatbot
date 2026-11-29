@@ -28,6 +28,7 @@ import {
   sum,
 } from "drizzle-orm";
 import { drizzleDateSafe } from "@/lib/db/date-params";
+import { attachPostgresPool, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 import postgres from "postgres";
 import type { ArtifactKind } from "@/components/artifact";
 import type { VisibilityType } from "@/components/visibility-selector";
@@ -76,12 +77,16 @@ const connectionString =
 // Fluid compute serves many requests per instance; a single connection made
 // concurrent chat requests queue behind each other (seen as 300s timeouts).
 // The Supabase transaction pooler handles a small per-instance pool safely.
-const client = postgres(connectionString, {
-  prepare: false,
-  max: 5,
-  idle_timeout: 20,
-  connect_timeout: 10,
-});
+// attachPostgresPool + short idle/lifetime: see lib/db/pool-lifecycle.ts. A connection that
+// survived an instance freeze used to hang every page that touched it until the 300s timeout.
+const client = attachPostgresPool(
+  postgres(connectionString, {
+    prepare: false,
+    max: 5,
+    connect_timeout: 10,
+    ...poolLifecycleOptions(),
+  })
+);
 const sharedDb = drizzleDateSafe(client);
 
 /**
