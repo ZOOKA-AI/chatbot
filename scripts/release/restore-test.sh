@@ -31,6 +31,8 @@ docker exec restore-pg pg_restore -U postgres -d postgres --no-owner --no-privil
 echo "restore_exit=$? restore_error_lines=$(grep -c 'ERROR' "$W/restore.err")"
 # Classify restore errors without printing them (they can carry values).
 echo "restore_errors_extension=$(grep -c -i 'extension' "$W/restore.err") restore_errors_constraint=$(grep -c -i -E 'constraint|violates' "$W/restore.err") restore_errors_role_or_policy=$(grep -c -i -E 'role|policy' "$W/restore.err")"
+# ERROR lines only (identifiers); DETAIL/CONTEXT lines can hold row values and are never printed.
+grep 'ERROR' "$W/restore.err" | sed -E "s/'[^']*'/'<redacted>'/g; s/(syntax for type [a-z]+: ).*/\1<redacted>/; s/^pg_restore: //" | sort | uniq -c | sed 's/^/restore_error: /'
 docker exec restore-pg rm -f /tmp/db.dump
 
 q "$TMP" "$COUNT_SQL" > "$W/tmp.counts"
@@ -46,6 +48,8 @@ missing=[t for t in a if t not in b]
 diff=[t for t in a if t in b and a[t]!=b[t]]
 print(f"tables_prod={len(a)} tables_restored={len(b)} tables_missing={len(missing)} tables_rowcount_mismatch={len(diff)}")
 print(f"rows_prod={sum(a.values())} rows_restored={sum(b.get(t,0) for t in a)}")
+print("missing_tables=" + ",".join(missing))
+print("mismatch_tables=" + ",".join(f"{t}:{a[t]}->{b[t]}" for t in diff))
 PY
 
 # Relationship integrity on the restored copy (counts only).
