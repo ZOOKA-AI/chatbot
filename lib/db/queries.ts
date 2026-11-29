@@ -2244,6 +2244,14 @@ export async function getWorkspaceOwnerId(organizationId: string) {
 }
 
 /** Create a video job that already knows its provider, model and approved estimate. */
+
+/** db.execute hands back a row array on this driver; tolerate a wrapped shape too. */
+function rowsOf(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  const wrapped = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(wrapped) ? (wrapped as Record<string, unknown>[]) : [];
+}
+
 export async function createVideoJob(input: {
   organizationId: string;
   prompt: string;
@@ -2257,7 +2265,7 @@ export async function createVideoJob(input: {
     VALUES (${input.organizationId}::uuid, 'video', ${input.prompt}, ${input.provider}, ${input.providerRef}, ${input.model}, ${input.estimatedCostUsd})
     RETURNING "id"
   `);
-  const row = Array.isArray(rows) ? rows[0] : undefined;
+  const row = rowsOf(rows)[0];
   return (row as { id?: string } | undefined)?.id ?? null;
 }
 
@@ -2269,8 +2277,8 @@ export async function getVideoJobState(id: string, organizationId: string) {
     WHERE "id" = ${id}::uuid AND "organizationId" = ${organizationId}::uuid
     LIMIT 1
   `);
-  const row = Array.isArray(rows) ? rows[0] : undefined;
-  return (row as Record<string, unknown> | undefined) ?? null;
+  const row = rowsOf(rows)[0];
+  return row ?? null;
 }
 
 /** Settle a video job: terminal status, stored file and the cost actually billed. */
@@ -2294,6 +2302,6 @@ export async function settleVideoJob(input: {
       AND "status" IN ('queued', 'running')
     RETURNING "id", "status"
   `);
-  const row = Array.isArray(rows) ? rows[0] : undefined;
+  const row = rowsOf(rows)[0];
   return (row as { id?: string } | undefined)?.id ?? null;
 }
