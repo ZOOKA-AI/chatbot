@@ -251,6 +251,11 @@ test.each([
 test.each([
   { status: "rejected", error: "task_not_found" },
   { status: "awaiting_approval", error: "approval_required" },
+  // claimTask reports a still-pending approval as a rejected claim; it must wait, not fail.
+  { status: "rejected", error: "approval_required" },
+  // lost a claim race / another worker holds the task: transient, not terminal.
+  { status: "rejected", error: "task_not_claimable" },
+  { status: "rejected", error: undefined },
   { status: "blocked", error: "retry_limit_reached" },
   { status: "completed", executionId: "execution", error: undefined },
   { status: "rejected", executionId: "execution" },

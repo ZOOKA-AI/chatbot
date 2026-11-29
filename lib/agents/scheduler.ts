@@ -155,6 +155,29 @@ function selectFairly(
   return chosen;
 }
 
+// Only refusals that cannot clear on their own leave the queue. A task waiting
+// for approval (approval_required) or one that lost a claim race to another
+// worker is not failed: it either proceeds after approval or is owned elsewhere.
+const PERMANENT_PRE_CLAIM_REFUSALS = new Set([
+  "tool_not_assigned",
+  "tool_not_authorized",
+  "stored_probe_mismatch",
+  "approval_rejected",
+]);
+
+export function isPermanentPreClaimRefusal(outcome: {
+  status: string;
+  executionId: string | null;
+  error?: string;
+}) {
+  return (
+    outcome.status === "rejected" &&
+    !outcome.executionId &&
+    outcome.error !== undefined &&
+    PERMANENT_PRE_CLAIM_REFUSALS.has(outcome.error)
+  );
+}
+
 async function failPreClaimRejection(task: Candidate, error: string | undefined) {
   await withCommanderScope(task.organizationId, () =>
     failPendingTask({
@@ -293,7 +316,7 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
               : toolPayloadFor(tool, { ...argumentsFromText(tool, task), ...(task.payload ?? {}) }),
           })
         );
-        if (outcome.status === "rejected" && !outcome.executionId && outcome.error !== "task_not_found") {
+        if (isPermanentPreClaimRefusal(outcome)) {
           await failPreClaimRejection(task, outcome.error);
         }
         outcomes.push({
