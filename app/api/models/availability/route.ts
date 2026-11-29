@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { chatModels } from "@/lib/ai/models";
+import { delistedModelIds } from "@/lib/ai/routing/registry";
 
 /**
  * Model ids this deployment cannot serve, so the selector can hide them instead
@@ -10,7 +11,16 @@ import { chatModels } from "@/lib/ai/models";
  */
 export function GET() {
   return NextResponse.json(
-    { unavailable: unavailableModelIds(chatModels.map((model) => model.id), process.env) },
+    {
+      // Plus ids the AI Gateway no longer serves: picking one only ever produced the fallback
+      // model's answer under the chosen model's name.
+      unavailable: [
+        ...new Set([
+          ...unavailableModelIds(chatModels.map((model) => model.id), process.env),
+          ...delistedModelIds(),
+        ]),
+      ],
+    },
     { headers: { "Cache-Control": "public, max-age=300" } }
   );
 }

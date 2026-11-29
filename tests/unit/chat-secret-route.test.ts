@@ -47,6 +47,7 @@ vi.mock("@/lib/ratelimit", () => ({ checkIpRateLimit: async () => {} }));
 vi.mock("@/lib/i18n", () => ({ getLang: async () => "en" }));
 vi.mock("@/lib/ai/models", () => ({
   allowedModelIds: new Set(["chat-model"]),
+  chatModels: [{ id: "chat-model" }],
   paidModelIds: new Set(),
   modelSupportsTools: () => false,
 }));
@@ -102,6 +103,7 @@ beforeEach(() => {
   mocks.model.mockReturnValue({
     toUIMessageStream: () => (async function* () {})(),
     response: Promise.resolve({ modelId: "chat-model" }),
+    totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
   });
 });
 
