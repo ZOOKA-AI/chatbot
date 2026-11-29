@@ -37,6 +37,28 @@ try {
     ORDER BY "createdAt" DESC
     LIMIT 10`);
   console.log(`== migrate audit rows: ${audit.length}`);
+  // Connector evidence for one workspace: which providers hold a credential (names, scopes, dates;
+  // never an encrypted column) and the stored results of real connector calls in one chat.
+  const connOrg = process.env.CONNECTOR_ORG_ID;
+  const connChat = process.env.CONNECTOR_CHAT_ID;
+  if (connOrg) {
+    const r = await sql.begin("read only", async (tx) => ({
+      oauth: await tx`select provider, scopes, "tokenExpiresAt", "updatedAt" from "OAuthConnection" where "organizationId" = ${connOrg} order by provider`,
+      google: await tx`select count(*)::int as n, max("updatedAt") as updated from "GoogleDriveConnection" where "organizationId" = ${connOrg}`,
+      parts: connChat ? await tx`select "createdAt", parts from "Message_v2" where "chatId" = ${connChat} and role = 'assistant' order by "createdAt"` : [],
+    }));
+    for (const o of r.oauth) console.log(`conn oauth provider=${o.provider} scopes=${(o.scopes ?? "").slice(0, 160)} expires=${o.tokenExpiresAt ? new Date(o.tokenExpiresAt).toISOString() : "-"} updated=${new Date(o.updatedAt).toISOString()}`);
+    console.log(`conn google rows=${r.google[0].n} updated=${r.google[0].updated ? new Date(r.google[0].updated).toISOString() : "-"}`);
+    for (const m of r.parts) {
+      for (const p of m.parts ?? []) {
+        if (!String(p.type).startsWith("tool-")) continue;
+        const o = p.output && typeof p.output === "object" ? p.output : {};
+        const err = typeof o.error === "string" ? o.error : typeof p.errorText === "string" ? p.errorText : "";
+        console.log(`conn call ${new Date(m.createdAt).toISOString()} ${p.type} id=${p.toolCallId ?? "-"} part=${p.state ?? "-"} ok=${o.ok ?? "-"} state=${o.state ?? "-"} code=${o.code ?? "-"} http=${o.httpStatus ?? o.status ?? "-"} provider=${o.providerId ?? (p.input && p.input.providerId) ?? "-"} err="${err.replace(/\s+/g, " ").slice(0, 140)}"`);
+      }
+    }
+  }
+
   // Tool-availability investigation for one chat (structure + short excerpts only).
   const toolChat = process.env.TOOL_CHAT_ID;
   if (toolChat) {
