@@ -25,6 +25,7 @@ import { MessageReasoning } from "./message-reasoning";
 import { PreviewAttachment } from "./preview-attachment";
 import { Weather } from "./weather";
 import { RunReportPanel } from "./agent/run-report";
+import { mergeRunReports, type RunReport } from "@/lib/ai/execution-status";
 import { ToolExecutionCard } from "./agent/tool-execution-card";
 
 const GITHUB_WRITE_TOOLS = new Set([
@@ -57,9 +58,14 @@ const PurePreviewMessage = ({
 }) => {
   const [mode, setMode] = useState<"view" | "edit">("view");
 
-  const runReport = message.parts.find((part) => part.type === "data-run-report") as
-    | { type: "data-run-report"; data: import("@/lib/ai/execution-status").RunReport }
-    | undefined;
+  // Every report in the message, not the first: after an approval the same message gets a
+  // second report holding the execution the approval caused.
+  const mergedReport = mergeRunReports(
+    message.parts
+      .filter((part) => part.type === "data-run-report")
+      .map((part) => (part as unknown as { data: RunReport }).data),
+  );
+  const runReport = mergedReport ? { type: "data-run-report" as const, data: mergedReport } : undefined;
 
   const attachmentsFromMessage = message.parts.filter(
     (part) => part.type === "file"
