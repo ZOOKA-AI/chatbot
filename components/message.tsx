@@ -26,6 +26,7 @@ import { PreviewAttachment } from "./preview-attachment";
 import { Weather } from "./weather";
 import { RunReportPanel } from "./agent/run-report";
 import { mergeRunReports, type RunReport } from "@/lib/ai/execution-status";
+import { TaskProgressCard } from "./agent/task-progress-card";
 import { ToolExecutionCard } from "./agent/tool-execution-card";
 
 const GITHUB_WRITE_TOOLS = new Set([
@@ -742,6 +743,18 @@ const PurePreviewMessage = ({
                   </ToolContent>
                 </Tool>
               );
+            }
+
+            if ((type as string) === "tool-showTaskProgress") {
+              const planPart = part as { state?: string; output?: unknown; toolCallId?: string };
+              if (planPart.state === "output-available" && planPart.output && typeof planPart.output === "object") {
+                return (
+                  <TaskProgressCard
+                    key={planPart.toolCallId ?? `plan-${index}`}
+                    output={planPart.output as Parameters<typeof TaskProgressCard>[0]["output"]}
+                  />
+                );
+              }
             }
 
             if (typeof type === "string" && type.startsWith("tool-")) {

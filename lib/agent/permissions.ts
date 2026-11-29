@@ -45,6 +45,8 @@ const EXPLICIT: Record<string, AgentAction> = {
   requestSuggestions: "READ",
   // Static registry matrix: lists what exists, reads nothing from any provider.
   listConnectorMatrix: "READ",
+  // Declares and updates the visible plan; reaches no provider and changes nothing.
+  showTaskProgress: "READ",
   testConnectorConnection: "READ",
   runConnectorRead: "READ",
   describeConnector: "READ",

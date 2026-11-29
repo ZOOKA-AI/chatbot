@@ -31,6 +31,8 @@ export type ToolOutcome = { status: OutcomeStatus; error?: string };
 export type ExecutionLogEntry = {
   /** Unique per execution, distinct from the model's toolCallId (which a retry can reuse). */
   executionId?: string;
+  /** Calls made for this execution: 2 when a read was retried after a transient failure. */
+  attempts?: number;
   toolCallId: string;
   tool: string;
   status: OutcomeStatus;
