@@ -11,12 +11,19 @@ q() { psql "$1" -X -qtA -v ON_ERROR_STOP=1 -c "$2" 2>/dev/null; }
 
 MAJOR=$(q "$PROD" "select current_setting('server_version_num')::int/10000") || { echo "prod_connect=FAIL"; exit 1; }
 echo "prod_server_major=$MAJOR"
-docker run -d --name restore-pg -e POSTGRES_PASSWORD=restore -p 55432:5432 "postgres:$MAJOR" >/dev/null 2>&1 || { echo "temp_pg_start=FAIL"; exit 1; }
+docker run -d --name restore-pg -e POSTGRES_PASSWORD=restore -p 55432:5432 "pgvector/pgvector:pg$MAJOR" >/dev/null 2>&1 || { echo "temp_pg_start=FAIL"; exit 1; }
 TMP="postgresql://postgres:restore@127.0.0.1:55432/postgres"
 for i in $(seq 1 30); do q "$TMP" "select 1" >/dev/null && break; sleep 2; done
 echo "temp_pg_host=127.0.0.1(isolated container, destroyed at exit)"
 # Supabase roles referenced by grants/policies, so policies restore instead of failing.
-q "$TMP" "do \$\$ begin create role anon nologin; create role authenticated nologin; create role service_role nologin; exception when others then null; end \$\$" >/dev/null
+# Match the production target: Supabase roles, the runtime role, the auth schema
+# with uid() (referenced by RLS policies) and the extensions the schema uses.
+for r in anon authenticated service_role zooka_runtime; do q "$TMP" "create role $r nologin" >/dev/null; done
+q "$TMP" "create schema if not exists auth" >/dev/null
+q "$TMP" "create or replace function auth.uid() returns uuid language sql stable as 'select null::uuid'" >/dev/null
+q "$TMP" "create or replace function auth.role() returns text language sql stable as 'select null::text'" >/dev/null
+q "$TMP" "create extension if not exists vector" >/dev/null
+echo "prod_extensions=$(q "$PROD" "select string_agg(extname, ',' order by extname) from pg_extension")"
 
 # Production row counts (exact), read-only.
 COUNT_SQL="select coalesce(string_agg(t||'='||n, ' ' order by t),'') from (select c.relname t, (xpath('/row/c/text()', query_to_xml(format('select count(*) c from public.%I', c.relname), false, true, '')))[1]::text::bigint n from pg_class c join pg_namespace s on s.oid=c.relnamespace where s.nspname='public' and c.relkind in ('r','p')) x"
