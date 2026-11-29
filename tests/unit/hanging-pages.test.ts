@@ -62,12 +62,13 @@ describe("pool lifecycle keeps the instance awake until idle connections close",
 
   it("wraps the entry points drizzle uses and keeps their results", async () => {
     process.env.VERCEL = "1";
-    const client = {
+    const raw = {
       unsafe: vi.fn((q: string) => `ran ${q}`),
       begin: vi.fn(async () => "committed"),
+      options: { parsers: {}, serializers: {} },
     };
-    attachPostgresPool(client);
-    expect(client.unsafe("select 1" as never)).toBe("ran select 1");
+    const client = attachPostgresPool(() => raw) as typeof raw;
+    expect(client.unsafe("update t set x = 1" as never)).toBe("ran update t set x = 1");
     await expect(client.begin()).resolves.toBe("committed");
     expect(waitUntil).toHaveBeenCalledTimes(2);
   });

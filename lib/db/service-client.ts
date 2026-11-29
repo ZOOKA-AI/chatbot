@@ -52,12 +52,14 @@ export function serviceDb(): ReturnType<typeof drizzle> {
 
   if (!cached) {
     cached = attachPostgresPool(
-      postgres(url, {
+      () =>
+    postgres(url, {
         prepare: false,
         max: 2,
         connect_timeout: 10,
         ...poolLifecycleOptions(),
-      })
+      }),
+    "service"
     );
   }
   if (!cachedDb) {
