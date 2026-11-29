@@ -65,11 +65,13 @@ export function tenantRuntimeUrl(): string {
 function client() {
   if (!cached) {
     cached = attachPostgresPool(
-      postgres(tenantRuntimeUrl(), {
+      () =>
+    postgres(tenantRuntimeUrl(), {
         max: 5,
         prepare: false,
         ...poolLifecycleOptions(),
-      })
+      }),
+    "tenant"
     );
   }
   return cached;
