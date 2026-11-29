@@ -2242,3 +2242,66 @@ export async function getWorkspaceOwnerId(organizationId: string) {
     .limit(1);
   return firstMember?.userId ?? null;
 }
+
+/** Create a video job that already knows its provider, model and approved estimate. */
+
+/** db.execute hands back a row array on this driver; tolerate a wrapped shape too. */
+function rowsOf(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  const wrapped = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(wrapped) ? (wrapped as Record<string, unknown>[]) : [];
+}
+
+export async function createVideoJob(input: {
+  organizationId: string;
+  prompt: string;
+  provider: string;
+  providerRef: string;
+  model: string;
+  estimatedCostUsd: number;
+}) {
+  const rows = await db.execute(sql`
+    INSERT INTO "MediaJob" ("organizationId", "actionType", "prompt", "provider", "providerRef", "model", "estimatedCostUsd")
+    VALUES (${input.organizationId}::uuid, 'video', ${input.prompt}, ${input.provider}, ${input.providerRef}, ${input.model}, ${input.estimatedCostUsd})
+    RETURNING "id"
+  `);
+  const row = rowsOf(rows)[0];
+  return (row as { id?: string } | undefined)?.id ?? null;
+}
+
+/** Provider-side facts about one job, scoped to the workspace that owns it. */
+export async function getVideoJobState(id: string, organizationId: string) {
+  const rows = await db.execute(sql`
+    SELECT "id", "status", "assetUrl", "error", "provider", "providerRef", "model", "costUsd"
+    FROM "MediaJob"
+    WHERE "id" = ${id}::uuid AND "organizationId" = ${organizationId}::uuid
+    LIMIT 1
+  `);
+  const row = rowsOf(rows)[0];
+  return row ?? null;
+}
+
+/** Settle a video job: terminal status, stored file and the cost actually billed. */
+export async function settleVideoJob(input: {
+  id: string;
+  organizationId: string;
+  status: "running" | "succeeded" | "failed";
+  assetUrl?: string | null;
+  error?: string | null;
+  costUsd?: number | null;
+}) {
+  const rows = await db.execute(sql`
+    UPDATE "MediaJob"
+    SET "status" = ${input.status},
+        "assetUrl" = ${input.status === "succeeded" ? (input.assetUrl ?? null) : null},
+        "error" = ${input.status === "failed" ? (input.error ?? null) : null},
+        "costUsd" = ${input.costUsd ?? null},
+        "updatedAt" = now()
+    WHERE "id" = ${input.id}::uuid
+      AND "organizationId" = ${input.organizationId}::uuid
+      AND "status" IN ('queued', 'running')
+    RETURNING "id", "status"
+  `);
+  const row = rowsOf(rows)[0];
+  return (row as { id?: string } | undefined)?.id ?? null;
+}

@@ -1,18 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ paid: false }));
+const state = vi.hoisted(() => ({ paid: true, cap: 0.5 }));
 
 vi.mock("@/lib/studio/paid-switch", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, paidGenerationEnabled: () => state.paid };
+  return {
+    ...actual,
+    paidGenerationEnabled: () => state.paid,
+    spendCapUsd: () => state.cap,
+  };
 });
 
-const db = vi.hoisted(() => ({
-  createMediaJob: vi.fn(),
-  getMediaJob: vi.fn(),
-  finishMediaJob: vi.fn(),
+const fal = vi.hoisted(() => ({
+  submitFal: vi.fn(),
+  falStatus: vi.fn(),
+  falResult: vi.fn(),
+  falCancel: vi.fn(),
+}));
+vi.mock("@/lib/studio/gateway/fal", () => ({
+  FAL_QUEUE_BASE: "https://queue.fal.run",
+  isFalConfigured: (env: Record<string, string | undefined> = process.env) =>
+    Boolean(env.FAL_KEY?.trim()),
+  submitFal: fal.submitFal,
+  falStatus: fal.falStatus,
+  falResult: fal.falResult,
+  falCancel: fal.falCancel,
 }));
 
+const db = vi.hoisted(() => ({
+  createVideoJob: vi.fn(),
+  getVideoJobState: vi.fn(),
+  settleVideoJob: vi.fn(),
+}));
 vi.mock("@/lib/db/queries", () => db);
 
 import {
@@ -21,194 +40,214 @@ import {
   generateVideoForAgent,
   mapJobState,
   readMediaJobForAgent,
-  videoProviderReadiness,
 } from "@/lib/ai/tools/generate-video";
+import {
+  estimateVideoCost,
+  extractVideoUrl,
+  parseReceipt,
+  videoModelFor,
+  videoProviderReadiness,
+} from "@/lib/media/video-provider";
 
-const ORG_A = "11111111-1111-4111-8111-111111111111";
-const ORG_B = "22222222-2222-4222-8222-222222222222";
-const JOB = "33333333-3333-4333-8333-333333333333";
-
-function clearProviderEnv() {
-  vi.stubEnv("COMFYUI_ENDPOINT", "");
-  vi.stubEnv("COMFYUI_VIDEO_WORKFLOW", "");
-  vi.stubEnv("RUNCOMFY_API_TOKEN", "");
-  vi.stubEnv("FAL_KEY", "");
-}
-
-function row(over: Record<string, unknown> = {}) {
-  return {
-    id: JOB,
-    organizationId: ORG_A,
-    actionType: "video",
-    prompt: "a reel",
-    status: "queued",
-    assetUrl: null,
-    error: null,
-    updatedAt: new Date("2026-11-30T00:00:00Z"),
-    ...over,
-  };
-}
+const receipt = {
+  requestId: "req-1",
+  statusUrl: "https://queue.fal.run/requests/req-1/status",
+  responseUrl: "https://queue.fal.run/requests/req-1",
+  cancelUrl: "https://queue.fal.run/requests/req-1/cancel",
+  queuePosition: 0,
+};
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  state.paid = true;
+  state.cap = 0.5;
   vi.unstubAllEnvs();
-  state.paid = false;
-  db.createMediaJob.mockReset();
-  db.getMediaJob.mockReset();
-  db.finishMediaJob.mockReset();
+  db.createVideoJob.mockResolvedValue("job-1");
+  db.settleVideoJob.mockResolvedValue("job-1");
 });
 
-describe("mapJobState", () => {
-  it("maps the stored states to the agent states", () => {
-    expect(mapJobState("queued", null)).toBe("QUEUED");
-    expect(mapJobState("running", null)).toBe("PROCESSING");
-    expect(mapJobState("succeeded", null)).toBe("COMPLETED");
+describe("job state mapping", () => {
+  it("maps stored statuses to the states the agent may report", () => {
+    expect(mapJobState("queued")).toBe("QUEUED");
+    expect(mapJobState("running")).toBe("PROCESSING");
+    expect(mapJobState("succeeded")).toBe("COMPLETED");
     expect(mapJobState("failed", null)).toBe("FAILED");
-  });
-
-  it("tells a cancellation apart from a failure", () => {
     expect(mapJobState("failed", CANCELLED_ERROR)).toBe("CANCELLED");
   });
 });
 
-describe("videoProviderReadiness", () => {
-  it("reports every missing variable when nothing is configured", () => {
+describe("video pricing and models", () => {
+  it("prices the default model per output second", () => {
+    expect(estimateVideoCost(5, {})).toBe(0.075);
+    expect(estimateVideoCost(10, {})).toBe(0.15);
+    expect(estimateVideoCost(0, {})).toBe(0);
+  });
+
+  it("lets the owner override model and price without a deploy of code", () => {
+    expect(videoModelFor("text", {})).toBe("minimax/h3-max-turbo/text-to-video");
+    expect(videoModelFor("image", {})).toBe("minimax/h3-max-turbo/image-to-video");
+    expect(videoModelFor("text", { FAL_VIDEO_MODEL: "x/y" })).toBe("x/y");
+    expect(estimateVideoCost(5, { FAL_VIDEO_PRICE_PER_SECOND: "0.1" })).toBe(0.5);
+  });
+
+  it("reads a video url from the shapes fal returns", () => {
+    expect(extractVideoUrl({ video: { url: "https://x/v.mp4" } })).toBe("https://x/v.mp4");
+    expect(extractVideoUrl({ videos: [{ url: "https://y/v.mp4" }] })).toBe("https://y/v.mp4");
+    expect(extractVideoUrl({ nothing: true })).toBeNull();
+  });
+
+  it("round-trips a stored receipt and rejects junk", () => {
+    expect(parseReceipt(JSON.stringify(receipt))?.requestId).toBe("req-1");
+    expect(parseReceipt("not json")).toBeNull();
+    expect(parseReceipt(JSON.stringify({ requestId: "only" }))).toBeNull();
+  });
+});
+
+describe("provider readiness", () => {
+  it("is NOT_CONFIGURED without a key and names the variable", () => {
     const readiness = videoProviderReadiness({});
     expect(readiness.ready).toBe(false);
-    expect(readiness.missingEnv).toEqual(
-      expect.arrayContaining([
-        "COMFYUI_ENDPOINT",
-        "RUNCOMFY_API_TOKEN",
-        "FAL_KEY",
-      ])
-    );
-    expect(readiness.providers[0].blocked).toBe("endpoint_missing");
+    expect(readiness.missingEnv).toEqual(["FAL_KEY"]);
   });
 
-  it("accepts a self-hosted ComfyUI endpoint only with a video workflow", () => {
-    const withoutWorkflow = videoProviderReadiness({
-      COMFYUI_ENDPOINT: "https://gpu.example.com",
-    });
-    expect(withoutWorkflow.ready).toBe(false);
-    expect(withoutWorkflow.providers[0].blocked).toBe("workflow_missing");
-    expect(withoutWorkflow.missingEnv).toContain("COMFYUI_VIDEO_WORKFLOW");
-
-    const ready = videoProviderReadiness({
-      COMFYUI_ENDPOINT: "https://gpu.example.com",
-      COMFYUI_VIDEO_WORKFLOW: "zooka-video.json",
-    });
-    expect(ready.ready).toBe(true);
-    expect(ready.providers[0].ready).toBe(true);
-  });
-
-  it("accepts a RunComfy token as a ready external provider when spending is on", () => {
-    state.paid = true;
-    const readiness = videoProviderReadiness({ RUNCOMFY_API_TOKEN: "token" });
+  it("is ready when the key exists, without claiming the key is proven", () => {
+    const readiness = videoProviderReadiness({ FAL_KEY: "k" });
     expect(readiness.ready).toBe(true);
-    expect(readiness.providers.some((p) => p.provider === "runcomfy-cloud" && p.ready)).toBe(true);
+    expect(readiness.detail).toContain("proves the key");
   });
 });
 
-describe("generateVideoForAgent", () => {
-  it("never queues a job when no video provider exists", async () => {
-    clearProviderEnv();
-    const result = await generateVideoForAgent({
-      organizationId: ORG_A,
-      prompt: "a cleaning reel",
-    });
+describe("generateVideoForAgent gates", () => {
+  it("queues nothing when no provider is configured", async () => {
+    vi.stubEnv("FAL_KEY", "");
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
     expect(result.state).toBe("NOT_CONFIGURED");
-    expect(result).not.toHaveProperty("jobId");
-    expect(db.createMediaJob).not.toHaveBeenCalled();
-    expect(String(result.modelNote)).toMatch(/never describe or invent/i);
+    expect(fal.submitFal).not.toHaveBeenCalled();
+    expect(db.createVideoJob).not.toHaveBeenCalled();
   });
 
-  it("does not bill and does not queue when paid generation is off", async () => {
-    vi.stubEnv("COMFYUI_ENDPOINT", "https://gpu.example.com");
-    vi.stubEnv("COMFYUI_VIDEO_WORKFLOW", "zooka-video.json");
+  it("queues nothing when paid generation is off", async () => {
+    vi.stubEnv("FAL_KEY", "k");
     state.paid = false;
-    const result = await generateVideoForAgent({
-      organizationId: ORG_A,
-      prompt: "a cleaning reel",
-    });
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
     expect(result.state).toBe("BLOCKED");
-    expect(db.createMediaJob).not.toHaveBeenCalled();
+    expect(fal.submitFal).not.toHaveBeenCalled();
+    expect(db.createVideoJob).not.toHaveBeenCalled();
   });
 
-  it("queues a job and still refuses to call it finished", async () => {
-    vi.stubEnv("COMFYUI_ENDPOINT", "https://gpu.example.com");
-    vi.stubEnv("COMFYUI_VIDEO_WORKFLOW", "zooka-video.json");
-    state.paid = true;
-    db.createMediaJob.mockResolvedValue({ id: JOB });
+  it("queues nothing when the estimate is above the workspace cap", async () => {
+    vi.stubEnv("FAL_KEY", "k");
+    state.cap = 0.01;
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa", seconds: 10 });
+    expect(result.state).toBe("BLOCKED");
+    expect(result).toMatchObject({ reason: "spend_cap", estimatedCostUsd: 0.15 });
+    expect(fal.submitFal).not.toHaveBeenCalled();
+  });
 
-    const result = await generateVideoForAgent({
-      organizationId: ORG_A,
-      prompt: "a cleaning reel",
-    });
-
-    expect(db.createMediaJob).toHaveBeenCalledTimes(1);
-    expect(db.createMediaJob).toHaveBeenCalledWith({
-      organizationId: ORG_A,
-      actionType: "video",
-      prompt: "a cleaning reel",
-    });
+  it("submits, stores the receipt and reports QUEUED not COMPLETED", async () => {
+    vi.stubEnv("FAL_KEY", "k");
+    fal.submitFal.mockResolvedValue(receipt);
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa", seconds: 5 });
+    expect(fal.submitFal).toHaveBeenCalledTimes(1);
+    expect(db.createVideoJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: "org-a",
+        provider: "fal",
+        estimatedCostUsd: 0.075,
+        model: "minimax/h3-max-turbo/text-to-video",
+      })
+    );
     expect(result.state).toBe("QUEUED");
-    expect(result).not.toHaveProperty("assetUrl");
-    expect(String(result.modelNote)).toMatch(/not a finished video/i);
+    expect(result).toMatchObject({ jobId: "job-1", requestId: "req-1" });
+  });
+
+  it("reports a provider rejection as FAILED without creating a job", async () => {
+    vi.stubEnv("FAL_KEY", "k");
+    fal.submitFal.mockRejectedValue(new Error("401 unauthorized"));
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
+    expect(result.state).toBe("FAILED");
+    expect(db.createVideoJob).not.toHaveBeenCalled();
   });
 });
 
-describe("readMediaJobForAgent", () => {
-  it("scopes the lookup to the caller's organization", async () => {
-    db.getMediaJob.mockResolvedValue(row({ status: "succeeded", assetUrl: "https://blob/x.png" }));
-    const result = await readMediaJobForAgent({ organizationId: ORG_A, jobId: JOB });
-    expect(db.getMediaJob).toHaveBeenCalledWith(JOB, ORG_A);
-    expect(result.state).toBe("COMPLETED");
-  });
-
-  it("refuses another organization's job", async () => {
-    db.getMediaJob.mockImplementation(async (_id: string, org: string) =>
-      org === ORG_A ? row() : null
-    );
-    const result = await readMediaJobForAgent({ organizationId: ORG_B, jobId: JOB });
+describe("status and cancellation", () => {
+  it("refuses a job that belongs to another workspace", async () => {
+    db.getVideoJobState.mockResolvedValue(null);
+    const result = await readMediaJobForAgent({ organizationId: "org-b", jobId: "job-9" });
     expect(result.state).toBe("NOT_FOUND");
-    expect(result).not.toHaveProperty("assetUrl");
+    expect(db.getVideoJobState).toHaveBeenCalledWith("job-9", "org-b");
   });
 
-  it("never reports an asset for a job that has not finished", async () => {
-    db.getMediaJob.mockResolvedValue(row({ status: "running", assetUrl: "https://blob/stale.png" }));
-    const result = await readMediaJobForAgent({ organizationId: ORG_A, jobId: JOB });
-    expect(result.state).toBe("PROCESSING");
-    expect(result.assetUrl).toBeNull();
-  });
-});
-
-describe("cancelMediaJobForAgent", () => {
-  it("cancels a queued job and marks it as user-cancelled", async () => {
-    db.getMediaJob.mockResolvedValue(row({ status: "queued" }));
-    const result = await cancelMediaJobForAgent({ organizationId: ORG_A, jobId: JOB });
-    expect(db.finishMediaJob).toHaveBeenCalledWith({
-      id: JOB,
-      status: "failed",
-      error: CANCELLED_ERROR,
+  it("completes a job only when the provider returns a url, and stores it", async () => {
+    db.getVideoJobState.mockResolvedValue({
+      id: "job-1",
+      status: "running",
+      assetUrl: null,
+      error: null,
+      provider: "fal",
+      providerRef: JSON.stringify(receipt),
+      model: "minimax/h3-max-turbo/text-to-video",
+      costUsd: null,
     });
-    expect(result.state).toBe("CANCELLED");
-    expect(result.cancelled).toBe(true);
-    expect(result.providerCancelled).toBe(false);
-  });
-
-  it("does not cancel a job that already finished", async () => {
-    db.getMediaJob.mockResolvedValue(row({ status: "succeeded", assetUrl: "https://blob/x.mp4" }));
-    const result = await cancelMediaJobForAgent({ organizationId: ORG_A, jobId: JOB });
-    expect(db.finishMediaJob).not.toHaveBeenCalled();
-    expect(result.state).toBe("COMPLETED");
-    expect(result.cancelled).toBe(false);
-  });
-
-  it("cannot cancel another organization's job", async () => {
-    db.getMediaJob.mockImplementation(async (_id: string, org: string) =>
-      org === ORG_A ? row() : null
+    fal.falStatus.mockResolvedValue({ requestId: "req-1", status: "COMPLETED", queuePosition: null });
+    fal.falResult.mockResolvedValue({ video: { url: "https://cdn.fal/v.mp4" } });
+    const result = await readMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
+    expect(result).toMatchObject({ state: "COMPLETED", assetUrl: "https://cdn.fal/v.mp4" });
+    expect(db.settleVideoJob).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "succeeded", assetUrl: "https://cdn.fal/v.mp4" })
     );
-    const result = await cancelMediaJobForAgent({ organizationId: ORG_B, jobId: JOB });
-    expect(result.state).toBe("NOT_FOUND");
-    expect(db.finishMediaJob).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stored state when a poll fails instead of faking progress", async () => {
+    db.getVideoJobState.mockResolvedValue({
+      id: "job-1",
+      status: "queued",
+      assetUrl: null,
+      error: null,
+      provider: "fal",
+      providerRef: JSON.stringify(receipt),
+      model: null,
+      costUsd: null,
+    });
+    fal.falStatus.mockRejectedValue(new Error("network down"));
+    const result = await readMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
+    expect(result.state).toBe("QUEUED");
+    expect(db.settleVideoJob).not.toHaveBeenCalled();
+  });
+
+  it("cancels a running job, asks the provider and records the reason", async () => {
+    db.getVideoJobState.mockResolvedValue({
+      id: "job-1",
+      status: "running",
+      assetUrl: null,
+      error: null,
+      provider: "fal",
+      providerRef: JSON.stringify(receipt),
+      model: null,
+      costUsd: null,
+    });
+    fal.falCancel.mockResolvedValue({ cancelled: true });
+    const result = await cancelMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
+    expect(fal.falCancel).toHaveBeenCalledTimes(1);
+    expect(db.settleVideoJob).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed", error: CANCELLED_ERROR })
+    );
+    expect(result).toMatchObject({ state: "CANCELLED", cancelled: true, providerCancelled: true });
+  });
+
+  it("does not touch the provider for a job that already finished", async () => {
+    db.getVideoJobState.mockResolvedValue({
+      id: "job-1",
+      status: "succeeded",
+      assetUrl: "https://cdn.fal/v.mp4",
+      error: null,
+      provider: "fal",
+      providerRef: JSON.stringify(receipt),
+      model: null,
+      costUsd: null,
+    });
+    const result = await cancelMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
+    expect(fal.falCancel).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ state: "COMPLETED", cancelled: false });
   });
 });

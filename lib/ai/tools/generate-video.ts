@@ -1,27 +1,28 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { createMediaJob, finishMediaJob, getMediaJob } from "@/lib/db/queries";
-import { paidGenerationEnabled } from "@/lib/studio/paid-switch";
-import { comfyEndpoint, falStatus, runcomfyStatus } from "@/lib/studio/providers";
+import { createVideoJob, getVideoJobState, settleVideoJob } from "@/lib/db/queries";
+import {
+  cancelVideoJob,
+  estimateVideoCost,
+  parseReceipt,
+  pollVideoJob,
+  submitVideoJob,
+  videoModelFor,
+  videoProviderReadiness,
+  type VideoMode,
+} from "@/lib/media/video-provider";
+import { paidGenerationEnabled, spendCapUsd } from "@/lib/studio/paid-switch";
 
 /**
- * Media generation tools for the chat agent: video submission plus the shared job
- * status and cancellation surface.
+ * Video generation for the chat agent.
  *
- * Why this file exists: the Studio already owns the provider registry, the async
- * MediaJob store and the paid switch, but the chat agent had no way to reach any of
- * them for video. Asking for a video therefore either failed silently or invited the
- * model to describe a film that was never made.
+ * The order of the gates is the whole point of this file: provider ready, then
+ * paid switch, then budget, and only then a submit. A job row is written with the
+ * estimate the user was shown, and the provider receipt is stored with it so a
+ * later poll or cancel reaches the same fal request.
  *
- * The rules kept here, in order of importance:
- *   1. A job id is never a finished video. Nothing in this file reports completion
- *      unless the MediaJob row itself says so.
- *   2. When no provider is configured the tool says NOT_CONFIGURED and names the
- *      exact variable that is missing. It does not queue a job that can never run.
- *   3. External video providers bill per run, so they stay behind the existing paid
- *      switch. Nothing here turns spending on.
- *   4. Every lookup is scoped by organizationId, so one workspace cannot read or
- *      cancel another workspace's job.
+ * A queued job is never reported as a finished video. Only the MediaJob row, after
+ * the provider says COMPLETED and a url exists, becomes COMPLETED.
  */
 
 export type MediaJobState =
@@ -31,211 +32,268 @@ export type MediaJobState =
   | "FAILED"
   | "CANCELLED";
 
-/** Marks a failure that the user asked for, so status can say CANCELLED not FAILED. */
 export const CANCELLED_ERROR = "cancelled_by_user";
 
-export function mapJobState(
-  status: string,
-  error: string | null | undefined
-): MediaJobState {
+export function mapJobState(status: string, error?: string | null): MediaJobState {
   if (status === "succeeded") return "COMPLETED";
   if (status === "queued") return "QUEUED";
   if (status === "running") return "PROCESSING";
-  if (status === "failed") {
-    return error === CANCELLED_ERROR ? "CANCELLED" : "FAILED";
-  }
+  if (status === "failed") return error === CANCELLED_ERROR ? "CANCELLED" : "FAILED";
   return "FAILED";
 }
 
-export type VideoProviderReadiness = {
-  ready: boolean;
-  providers: {
-    provider: string;
-    ready: boolean;
-    blocked: string | null;
-  }[];
-  missingEnv: string[];
-};
+const NOT_A_VIDEO_NOTE =
+  "A job id is not a video. Report the state exactly as returned and never describe a film that was not produced.";
 
-/**
- * Reads the provider registry's own status functions instead of re-deriving
- * readiness, so the agent and the Studio can never disagree about a provider.
- */
-export function videoProviderReadiness(
-  env: Record<string, string | undefined> = process.env
-): VideoProviderReadiness {
-  const comfy = comfyEndpoint(env);
-  const videoWorkflow = env.COMFYUI_VIDEO_WORKFLOW?.trim();
-  const selfHostedReady = Boolean(comfy) && Boolean(videoWorkflow);
-  const runcomfy = runcomfyStatus(env);
-  const fal = falStatus(env);
-
-  const providers = [
-    {
-      provider: "comfyui-self-hosted",
-      ready: selfHostedReady,
-      blocked: selfHostedReady
-        ? null
-        : comfy
-          ? "workflow_missing"
-          : "endpoint_missing",
-    },
-    {
-      provider: runcomfy.provider,
-      ready: runcomfy.ready,
-      blocked: runcomfy.ready ? null : runcomfy.blocked,
-    },
-    {
-      provider: fal.provider,
-      ready: fal.ready,
-      blocked: fal.ready ? null : fal.blocked,
-    },
-  ];
-
-  const missingEnv: string[] = [];
-  if (!comfy) missingEnv.push("COMFYUI_ENDPOINT");
-  else if (!videoWorkflow) missingEnv.push("COMFYUI_VIDEO_WORKFLOW");
-  if (!runcomfy.ready) missingEnv.push("RUNCOMFY_API_TOKEN");
-  if (!fal.ready) missingEnv.push("FAL_KEY");
-
-  return { ready: providers.some((p) => p.ready), providers, missingEnv };
-}
-
-const NOT_CONFIGURED_NOTE =
-  "No video provider is configured on this deployment. Tell the user plainly that video generation is not enabled yet and name what is missing. Never describe or invent a video.";
+export type GenerateVideoResult =
+  | { state: "NOT_CONFIGURED"; provider: string; missingEnv: string[]; error: string; modelNote: string }
+  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap"; error: string; estimatedCostUsd?: number; capUsd?: number; modelNote: string }
+  | { state: "FAILED"; error: string; modelNote: string }
+  | { state: "QUEUED"; jobId: string | null; requestId: string; provider: string; model: string; seconds: number; estimatedCostUsd: number; modelNote: string };
 
 export async function generateVideoForAgent(input: {
   organizationId: string;
   prompt: string;
-  aspectRatio?: string;
   seconds?: number;
-  provider?: string;
-}) {
-  const readiness = videoProviderReadiness();
+  mode?: VideoMode;
+  imageUrl?: string | null;
+}): Promise<GenerateVideoResult> {
+  const seconds = input.seconds ?? 5;
+  const mode: VideoMode = input.mode === "image" ? "image" : "text";
 
+  const readiness = videoProviderReadiness();
   if (!readiness.ready) {
     return {
-      state: "NOT_CONFIGURED" as const,
-      error: "توليد الفيديو غير مُفعّل بعد على هذه المنصة.",
+      state: "NOT_CONFIGURED",
+      provider: readiness.provider,
       missingEnv: readiness.missingEnv,
-      providers: readiness.providers,
-      modelNote: NOT_CONFIGURED_NOTE,
+      error: readiness.detail,
+      modelNote: NOT_A_VIDEO_NOTE,
     };
   }
 
   if (!paidGenerationEnabled()) {
     return {
-      state: "BLOCKED" as const,
-      error:
-        "مزوّد الفيديو الخارجي مدفوع، والتوليد المدفوع مُطفأ على هذه البيئة. لم تُنشأ أي مهمة ولم يُخصم أي مبلغ.",
-      providers: readiness.providers,
-      modelNote:
-        "A video provider is configured but paid generation is switched off. No job was created and nothing was billed. Tell the user; do not invent a video.",
+      state: "BLOCKED",
+      reason: "paid_disabled",
+      error: "The video provider bills per second and paid generation is switched off, so nothing was submitted.",
+      modelNote: NOT_A_VIDEO_NOTE,
     };
   }
 
-  const job = await createMediaJob({
+  const estimatedCostUsd = estimateVideoCost(seconds);
+  const capUsd = spendCapUsd();
+  if (estimatedCostUsd > capUsd) {
+    return {
+      state: "BLOCKED",
+      reason: "spend_cap",
+      error: `The estimate ${estimatedCostUsd} USD is above the workspace cap ${capUsd} USD, so nothing was submitted.`,
+      estimatedCostUsd,
+      capUsd,
+      modelNote: NOT_A_VIDEO_NOTE,
+    };
+  }
+
+  if (mode === "image" && !input.imageUrl) {
+    return { state: "FAILED", error: "image-to-video needs an imageUrl.", modelNote: NOT_A_VIDEO_NOTE };
+  }
+
+  let submitted: Awaited<ReturnType<typeof submitVideoJob>>;
+  try {
+    submitted = await submitVideoJob({
+      mode,
+      prompt: input.prompt,
+      imageUrl: input.imageUrl ?? null,
+      seconds,
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "unknown error";
+    return { state: "FAILED", error: `The provider rejected the request: ${detail}`, modelNote: NOT_A_VIDEO_NOTE };
+  }
+
+  const jobId = await createVideoJob({
     organizationId: input.organizationId,
-    actionType: "video",
     prompt: input.prompt,
+    provider: "fal",
+    providerRef: JSON.stringify(submitted.receipt),
+    model: submitted.model,
+    estimatedCostUsd,
   });
 
   return {
-    jobId: job.id,
-    state: "QUEUED" as const,
-    aspectRatio: input.aspectRatio ?? "9:16",
-    seconds: input.seconds ?? null,
-    modelNote:
-      "The job is queued only. A job id is not a finished video: never say the video is ready. Tell the user the job id and that you can check its progress with getVideoGenerationStatus.",
+    state: "QUEUED",
+    jobId,
+    requestId: submitted.receipt.requestId,
+    provider: "fal",
+    model: submitted.model,
+    seconds,
+    estimatedCostUsd,
+    modelNote: NOT_A_VIDEO_NOTE,
   };
 }
+
+export type MediaJobReadResult =
+  | { state: "NOT_FOUND"; error: string }
+  | {
+      state: MediaJobState;
+      jobId: string;
+      assetUrl: string | null;
+      error: string | null;
+      model?: string | null;
+      costUsd?: number | null;
+      queuePosition?: number | null;
+    };
 
 export async function readMediaJobForAgent(input: {
   organizationId: string;
   jobId: string;
-}) {
-  const job = await getMediaJob(input.jobId, input.organizationId);
+  refresh?: boolean;
+}): Promise<MediaJobReadResult> {
+  const job = await getVideoJobState(input.jobId, input.organizationId);
   if (!job) {
-    return {
-      state: "NOT_FOUND" as const,
-      error: "لا توجد مهمة بهذا المعرّف في مساحة العمل هذه.",
-      modelNote:
-        "No such job in this workspace. Say so; do not guess a state or invent a result.",
-    };
+    return { state: "NOT_FOUND", error: "No media job with that id belongs to this workspace." };
   }
-  const state = mapJobState(job.status, job.error);
-  return {
-    jobId: job.id,
-    kind: job.actionType,
-    state,
-    assetUrl: state === "COMPLETED" ? job.assetUrl : null,
-    error: state === "FAILED" ? job.error : null,
-    updatedAt: job.updatedAt,
-    modelNote:
-      state === "COMPLETED"
-        ? "The asset is real and already shown. Do not repeat the url."
-        : "Report this state as it is. Do not describe a result that does not exist yet.",
-  };
+
+  const storedError = typeof job.error === "string" ? job.error : null;
+  let state = mapJobState(String(job.status), storedError);
+  let assetUrl = typeof job.assetUrl === "string" ? job.assetUrl : null;
+  let queuePosition: number | null = null;
+  const model = typeof job.model === "string" ? job.model : null;
+  const costUsd = job.costUsd === null || job.costUsd === undefined ? null : Number(job.costUsd);
+
+  const receipt = parseReceipt(typeof job.providerRef === "string" ? job.providerRef : null);
+  const refresh = input.refresh !== false;
+
+  if (refresh && receipt && job.provider === "fal" && (state === "QUEUED" || state === "PROCESSING")) {
+    try {
+      const poll = await pollVideoJob(receipt);
+      if (poll.state === "COMPLETED") {
+        await settleVideoJob({
+          id: input.jobId,
+          organizationId: input.organizationId,
+          status: "succeeded",
+          assetUrl: poll.videoUrl,
+        });
+        return {
+          state: "COMPLETED",
+          jobId: input.jobId,
+          assetUrl: poll.videoUrl,
+          error: poll.videoUrl ? null : "The provider finished without returning a video url.",
+          model,
+          costUsd,
+        };
+      }
+      if (poll.state === "FAILED" || poll.state === "CANCELLED") {
+        await settleVideoJob({
+          id: input.jobId,
+          organizationId: input.organizationId,
+          status: "failed",
+          error: `provider_${poll.state.toLowerCase()}`,
+        });
+        return {
+          state: poll.state === "CANCELLED" ? "CANCELLED" : "FAILED",
+          jobId: input.jobId,
+          assetUrl: null,
+          error: `The provider reported ${poll.state}.`,
+          model,
+          costUsd,
+        };
+      }
+      state = poll.state === "IN_QUEUE" ? "QUEUED" : "PROCESSING";
+      queuePosition = poll.queuePosition;
+    } catch (error) {
+      // A failed poll changes nothing: the stored row is still the truth.
+      const detail = error instanceof Error ? error.message : "unknown error";
+      return {
+        state,
+        jobId: input.jobId,
+        assetUrl,
+        error: `Status check failed: ${detail}. The job state is unchanged.`,
+        model,
+        costUsd,
+      };
+    }
+  }
+
+  return { state, jobId: input.jobId, assetUrl, error: storedError, model, costUsd, queuePosition };
 }
 
 export async function cancelMediaJobForAgent(input: {
   organizationId: string;
   jobId: string;
-}) {
-  const job = await getMediaJob(input.jobId, input.organizationId);
+}): Promise<{
+  state: MediaJobState | "NOT_FOUND";
+  jobId: string;
+  cancelled: boolean;
+  providerCancelled?: boolean;
+  note?: string;
+}> {
+  const job = await getVideoJobState(input.jobId, input.organizationId);
   if (!job) {
-    return {
-      state: "NOT_FOUND" as const,
-      error: "لا توجد مهمة بهذا المعرّف في مساحة العمل هذه.",
-      modelNote: "No such job in this workspace. Say so plainly.",
-    };
+    return { state: "NOT_FOUND", jobId: input.jobId, cancelled: false };
   }
-  const current = mapJobState(job.status, job.error);
+
+  const current = mapJobState(
+    String(job.status),
+    typeof job.error === "string" ? job.error : null
+  );
   if (current === "COMPLETED" || current === "FAILED" || current === "CANCELLED") {
     return {
-      jobId: job.id,
       state: current,
+      jobId: input.jobId,
       cancelled: false,
-      modelNote:
-        "The job already reached a final state, so nothing was cancelled. Report that state; do not claim a cancellation.",
+      note: "The job already finished, so there was nothing to cancel.",
     };
   }
-  await finishMediaJob({
-    id: job.id,
+
+  const receipt = parseReceipt(typeof job.providerRef === "string" ? job.providerRef : null);
+  let providerCancelled = false;
+  if (receipt) {
+    try {
+      providerCancelled = (await cancelVideoJob(receipt)).cancelled;
+    } catch {
+      providerCancelled = false;
+    }
+  }
+
+  await settleVideoJob({
+    id: input.jobId,
+    organizationId: input.organizationId,
     status: "failed",
     error: CANCELLED_ERROR,
   });
+
   return {
-    jobId: job.id,
-    state: "CANCELLED" as const,
+    state: "CANCELLED",
+    jobId: input.jobId,
     cancelled: true,
-    providerCancelled: false,
-    modelNote:
-      "The job is cancelled in our records. Provider-side cancellation is not sent from here, so do not promise a refund of provider time.",
+    providerCancelled,
+    note: providerCancelled
+      ? "The provider accepted the cancellation."
+      : "The job is cancelled here; the provider did not confirm a cancellation.",
   };
 }
 
 export function createGenerateVideo({ organizationId }: { organizationId: string }) {
   return tool({
     description:
-      "Generate one short video from a text prompt. Asynchronous: returns a job id and a state, never a finished video. Use when the user asks for a video, a reel or an animated ad. If the result is NOT_CONFIGURED or BLOCKED, tell the user exactly that and never describe a video you did not receive.",
+      "Generate a real AI video from a text prompt, or animate an existing image, through the fal.ai video provider. Returns a job id and an honest state: QUEUED, PROCESSING, COMPLETED, FAILED, BLOCKED or NOT_CONFIGURED. Never describe a video as ready until getVideoGenerationStatus returns COMPLETED with an assetUrl.",
     inputSchema: z.object({
-      prompt: z.string().min(3).max(1500).describe("Detailed English description of the video"),
-      aspectRatio: z.enum(["9:16", "16:9", "1:1"]).optional().describe("Output aspect ratio"),
-      seconds: z.number().int().min(2).max(30).optional().describe("Requested duration in seconds"),
+      prompt: z.string().min(3).max(1200).describe("What the video should show, in English."),
+      seconds: z.number().int().min(2).max(10).optional().describe("Clip length in seconds. Default 5."),
+      mode: z.enum(["text", "image"]).optional().describe("text for a new clip, image to animate a picture."),
+      imageUrl: z.string().url().optional().describe("Source image for image mode."),
     }),
-    execute: async ({ prompt, aspectRatio, seconds }) =>
-      generateVideoForAgent({ organizationId, prompt, aspectRatio, seconds }),
+    execute: async ({ prompt, seconds, mode, imageUrl }) =>
+      generateVideoForAgent({ organizationId, prompt, seconds, mode, imageUrl }),
   });
 }
 
 export function createGetVideoGenerationStatus({ organizationId }: { organizationId: string }) {
   return tool({
     description:
-      "Check the real state of a media job by its id: QUEUED, PROCESSING, COMPLETED, FAILED, CANCELLED or NOT_FOUND. Use when the user asks where their video is. Report the returned state verbatim.",
-    inputSchema: z.object({
-      jobId: z.string().uuid().describe("The job id returned when the generation started"),
-    }),
+      "Read the real state of a video or image media job by its job id. Polls the provider when the job is still running and stores the finished url. Use this instead of guessing progress.",
+    inputSchema: z.object({ jobId: z.string().uuid() }),
     execute: async ({ jobId }) => readMediaJobForAgent({ organizationId, jobId }),
   });
 }
@@ -243,10 +301,8 @@ export function createGetVideoGenerationStatus({ organizationId }: { organizatio
 export function createGetImageGenerationStatus({ organizationId }: { organizationId: string }) {
   return tool({
     description:
-      "Check the real state of an image generation job by its id. Same states as video. Use when the user asks about a picture that is still being generated.",
-    inputSchema: z.object({
-      jobId: z.string().uuid().describe("The job id of the image generation"),
-    }),
+      "Read the real state of an image job by its job id, from the same media job store the video tools use.",
+    inputSchema: z.object({ jobId: z.string().uuid() }),
     execute: async ({ jobId }) => readMediaJobForAgent({ organizationId, jobId }),
   });
 }
@@ -254,10 +310,8 @@ export function createGetImageGenerationStatus({ organizationId }: { organizatio
 export function createCancelVideoGeneration({ organizationId }: { organizationId: string }) {
   return tool({
     description:
-      "Cancel a queued or running media job in this workspace. Only call it when the user asks to cancel or stop the generation. Never claim a cancellation unless cancelled is true.",
-    inputSchema: z.object({
-      jobId: z.string().uuid().describe("The job id to cancel"),
-    }),
+      "Cancel a queued or running video job. Tries the provider cancellation first and reports whether the provider confirmed it.",
+    inputSchema: z.object({ jobId: z.string().uuid() }),
     execute: async ({ jobId }) => cancelMediaJobForAgent({ organizationId, jobId }),
   });
 }
