@@ -39,7 +39,7 @@ import {
   paidModelIds,
 } from "@/lib/ai/models";
 import { classifyTask } from "@/lib/ai/routing/classifier";
-import { recordModelFailure, recordModelSuccess } from "@/lib/ai/routing/health";
+import { isAccessDeniedError, recordModelAccessDenied, recordModelFailure, recordModelSuccess } from "@/lib/ai/routing/health";
 import { costUsd } from "@/lib/ai/routing/registry";
 import { costCeilingFor, parseRoutingSelection, type RouteDecision, routeModel } from "@/lib/ai/routing/router";
 import { type RequestHints, systemPrompt } from "@/lib/ai/prompts";
@@ -541,7 +541,12 @@ async function POSTImpl(request: Request) {
       : {};
     // Platform section reads. The platform role comes from the PlatformRole table only: agent
     // mode never grants one, and a workspace owner is not a platform admin.
-    const platformTools = agentAccessAuthorized
+    // Not tied to agent mode: these read the user's own workspace (what its pages already show)
+    // and the one write, createWorkspaceProject, waits for the user's approval and applies the
+    // same owner/admin rule as the Projects page, which every plan can use. Without them a plain
+    // chat answered "I cannot access your projects".
+    const platformToolsEnabled = supportsTools && userType !== "guest";
+    const platformTools = platformToolsEnabled
       ? createPlatformTools({
           organizationId: workspaceContext.organizationId,
           userId: session.user.id,
@@ -727,6 +732,7 @@ async function POSTImpl(request: Request) {
             onFallback: (event) => {
               modelFallback = event;
               recordModelFailure(event.from);
+              if (isAccessDeniedError(event.reason)) recordModelAccessDenied(event.from);
             },
           }),
           // Long agent runs and reasoning models routinely need more than a
@@ -747,7 +753,9 @@ async function POSTImpl(request: Request) {
           } ${
             agentAccessAuthorized
               ? "You are in Agent mode. Follow a clear workflow: briefly state your understanding and intended next step, use available tools when useful, then summarize what actually succeeded and what remains. Report tool errors honestly, distinguish verified results from assumptions, and cite sources returned by tools. Google Drive is read-only and Gmail supports search, read and send, all only when a tool returns data; never claim a mail was sent unless sendGmailMessage returns an id; GitHub supports reading repositories and issues, and writing only after the user approves each action (issues, comments, commits to a non-default branch, and pull requests); never merge and never claim a GitHub write happened unless the tool returns a url; Notion and Shopify are unavailable. Never claim to have accessed data unless a tool confirms it. ZOOKA platform sections: call readPlatformSections to see which sections you can read or act on; read projects, agents, skills, scheduled tasks, usage, approvals and integration health with the list/read tools; createWorkspaceProject creates a project after the user approves the call in the chat. To check a connector (GitHub, n8n, Vercel, Supabase, Gmail, Google Drive, Google Ads...) call testConnectorConnection; only state VERIFIED means it works, and when it returns reauthorizeUrl tell the user to use the reconnect button. Do not say tool execution or browser control is unavailable when the tools listed for this reply include them; if a tool you need is missing, name it and say NOT AVAILABLE for this request."
-              : ""
+              : platformToolsEnabled
+                ? "ZOOKA workspace tools are available in this chat: call readPlatformSections, listWorkspaceProjects, listWorkspaceAgents, listScheduledTasks, readWorkspaceUsage and the other list/read tools to answer about this workspace from real data, and createWorkspaceProject to create a project; it runs only after the user approves the call in the chat. Never say you cannot access the user's projects or platform data while these tools are listed. Connectors and external actions need Agent mode."
+                : ""
           }`,
           messages: modelMessages,
           stopWhen: stepCountIs(agentAccessAuthorized ? 10 : 5),

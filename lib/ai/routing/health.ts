@@ -30,6 +30,29 @@ export function isCircuitOpen(modelId: string, now = Date.now()): boolean {
   return Boolean(state && state.openUntil > now);
 }
 
+/**
+ * A provider that refuses access ("do not have access", "not allowed", plan or tier errors)
+ * will keep refusing; retrying it only adds a failed call before every fallback. Such a model is
+ * skipped for six hours on this instance.
+ */
+const ACCESS_DENIED_MS = 6 * 60 * 60_000;
+const ACCESS_DENIED_PATTERN = /do(?:es)? not have access|not allowed to use|free tier|requires? (?:a )?(?:paid|pro)|insufficient (?:credits|funds)|top-?up/i;
+const denied = new Map<string, number>();
+
+export function isAccessDeniedError(reason: string): boolean {
+  return ACCESS_DENIED_PATTERN.test(reason);
+}
+
+export function recordModelAccessDenied(modelId: string, now = Date.now()) {
+  denied.set(modelId, now + ACCESS_DENIED_MS);
+}
+
+export function isAccessDenied(modelId: string, now = Date.now()): boolean {
+  const until = denied.get(modelId);
+  return until !== undefined && until > now;
+}
+
 export function resetModelHealth() {
   states.clear();
+  denied.clear();
 }
