@@ -18,12 +18,15 @@ describe("the task plan is visible, structured and harmless", () => {
     expect(summarizePlan({ goal: "g", steps: [step("failed"), step("needs_approval")] }).state).toBe("attention");
   });
 
-  it("accepts real execution ids only and at most 12 steps", async () => {
+  it("keeps real execution ids, drops invented ones, normalizes statuses and caps at 12 steps", async () => {
     const { taskPlanInput } = await import("@/lib/ai/tools/task-plan");
     const ok = { goal: "Audit projects", steps: [{ title: "List Vercel projects", status: "done", tool: "listVercelProjects", executionId: "exe_mx1thkim_d_myvuc7" }] };
-    expect(() => taskPlanInput.parse(ok)).not.toThrow();
-    expect(() => taskPlanInput.parse({ ...ok, steps: [{ ...ok.steps[0], executionId: "N/A" }] })).toThrow();
-    expect(() => taskPlanInput.parse({ goal: "g g", steps: Array.from({ length: 13 }, () => ({ title: "x y", status: "pending" })) })).toThrow();
+    expect(taskPlanInput.parse(ok).steps[0].executionId).toBe("exe_mx1thkim_d_myvuc7");
+    const invented = taskPlanInput.parse({ ...ok, steps: [{ ...ok.steps[0], executionId: "N/A" }] });
+    expect(invented.steps[0]).not.toHaveProperty("executionId");
+    expect(taskPlanInput.parse({ goal: "g", steps: [{ title: "a", status: "completed" }, { name: "b", status: "in progress" }, { title: "c", status: "weird" }] }).steps.map((s) => s.status)).toEqual(["done", "running", "pending"]);
+    expect(taskPlanInput.parse({ goal: "g g", steps: Array.from({ length: 13 }, () => ({ title: "x y", status: "pending" })) }).steps).toHaveLength(12);
+    expect(() => taskPlanInput.parse({ goal: "g", steps: [] })).toThrow();
   });
 
   it("is a READ that the approval gate leaves alone, and it returns only what it was given", async () => {
