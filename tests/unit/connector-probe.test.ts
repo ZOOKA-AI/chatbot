@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getConnectorSpec = vi.fn();
 const verifyConnectorConnection = vi.fn();
 const getGoogleConnectionHealth = vi.fn();
+const getGoogleDriveAccessToken = vi.fn();
 const getOAuthAccessToken = vi.fn();
 const getIntegrationTokens = vi.fn();
 const listWorkspaceIntegrations = vi.fn();
@@ -16,7 +17,7 @@ vi.mock("@/lib/integrations/connectors/registry", async (importOriginal) => {
   return { ...actual, getConnectorSpec };
 });
 vi.mock("@/lib/integrations/connectors/execute", () => ({ verifyConnectorConnection }));
-vi.mock("@/lib/integrations/google-drive/server", () => ({ getGoogleConnectionHealth }));
+vi.mock("@/lib/integrations/google-drive/server", () => ({ getGoogleConnectionHealth, getGoogleDriveAccessToken }));
 vi.mock("@/lib/integrations/oauth/store", () => ({ getOAuthAccessToken }));
 vi.mock("@/lib/integrations/catalog", () => ({ getIntegrationTokens, listWorkspaceIntegrations }));
 vi.mock("@/lib/integrations/n8n/store", () => ({ getN8nCredentials }));
@@ -181,13 +182,40 @@ describe("integration probe", () => {
     });
   });
 
-  it("marks google as unauthorized when the stored token cannot be refreshed", async () => {
-    getGoogleConnectionHealth.mockResolvedValue({
-      providers: ["google_drive"],
-      usable: false,
-    });
+  // Google is VERIFIED only after Google answers a live read for that product.
+  it("google: a live read that answers is VERIFIED, with the account Google reports", async () => {
+    getGoogleDriveAccessToken.mockResolvedValue("live-token");
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ emailAddress: "owner@example.com" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await probeIntegration({ workspaceId: "ws", providerId: "gmail" });
+    expect(result.state).toBe("VERIFIED");
+    expect(result.account).toBe("owner@example.com");
+    expect(result.httpStatus).toBe(200);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("gmail/v1/users/me/profile");
+    vi.unstubAllGlobals();
+  });
+
+  it("google: a refused token is unauthorized (401), a missing scope is denied (403)", async () => {
+    getGoogleDriveAccessToken.mockResolvedValue("dead-token");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    const expired = await probeIntegration({ workspaceId: "ws", providerId: "google_drive" });
+    expect(expired.ok).toBe(false);
+    expect(expired.code).toBe("unauthorized");
+    expect(expired.httpStatus).toBe(401);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 403 })));
+    const denied = await probeIntegration({ workspaceId: "ws", providerId: "google_calendar" });
+    expect(denied.httpStatus).toBe(403);
+    expect(denied.state).toBe("PERMISSION_DENIED");
+    vi.unstubAllGlobals();
+  });
+
+  it("google: no credential anywhere is not connected, without calling Google", async () => {
+    getGoogleDriveAccessToken.mockResolvedValue(null);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
     const result = await probeIntegration({ workspaceId: "ws", providerId: "google_drive" });
-    expect(result.ok).toBe(false);
-    expect(result.code).toBe("unauthorized");
+    expect(result.code).toBe("not_connected");
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

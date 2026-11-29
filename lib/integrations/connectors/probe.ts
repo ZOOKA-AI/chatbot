@@ -5,7 +5,7 @@ import { renewProviderToken } from "@/lib/integrations/connectors/token-refresh"
 import { verifyConnectorConnection } from "@/lib/integrations/connectors/execute";
 import { isProbeable } from "@/lib/integrations/connectors/probeable";
 import { getConnectorSpec } from "@/lib/integrations/connectors/registry";
-import { getGoogleConnectionHealth } from "@/lib/integrations/google-drive/server";
+import { getGoogleDriveAccessToken } from "@/lib/integrations/google-drive/server";
 import { validateN8nCredentials } from "@/lib/integrations/n8n/server";
 import { getN8nCredentials } from "@/lib/integrations/n8n/store";
 import { OAUTH_PROVIDERS, isOAuthProviderId } from "@/lib/integrations/oauth/config";
@@ -156,38 +156,76 @@ function pick(payload: Record<string, unknown>, paths: string[]): string | null 
 }
 
 /** Google: the health check already refreshes the token, which is the real test. */
+/** One least-privilege read per Google product: proves the token works for that product now. */
+const GOOGLE_LIVE_READ: Record<string, { url: string; account: (body: Record<string, unknown>) => string | null }> = {
+  gmail: {
+    url: "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+    account: (body) => (typeof body.emailAddress === "string" ? body.emailAddress : null),
+  },
+  google_drive: {
+    url: "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
+    account: (body) => {
+      const user = body.user as { emailAddress?: unknown } | undefined;
+      return typeof user?.emailAddress === "string" ? user.emailAddress : null;
+    },
+  },
+  google_calendar: {
+    url: "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1&fields=items(id)",
+    account: () => null,
+  },
+};
+
+/**
+ * Google is VERIFIED only when Google answers a live read for that product. It used to be marked
+ * VERIFIED from the stored connection alone, and a credential saved on the integrations card was
+ * not seen at all (production 2026-11-29: card "connected", tools "not connected").
+ * getGoogleDriveAccessToken prefers the OAuth connection and falls back to that saved credential.
+ */
 async function probeGoogle(providerId: string, workspaceId: string): Promise<ProbeResult> {
-  const outcome = await timed(async () => getGoogleConnectionHealth(workspaceId));
+  const live = GOOGLE_LIVE_READ[providerId];
+  const outcome = await timed(async (signal) => {
+    const token = await getGoogleDriveAccessToken(workspaceId);
+    if (!token) return null;
+    const response = await fetch(live.url, {
+      headers: { authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal,
+    });
+    return { status: response.status, body: await readJson(response) };
+  });
   if ("error" in outcome) {
-    return failure(
-      providerId,
-      outcome.timedOut ? "timeout" : "network_error",
-      outcome.error,
-      outcome.latencyMs
-    );
+    return failure(providerId, outcome.timedOut ? "timeout" : "network_error", outcome.error, outcome.latencyMs);
   }
-  const health = outcome.value;
-  if (!health.providers.includes(providerId as never)) {
-    return failure(providerId, "not_connected", "google scope not granted", outcome.latencyMs);
+  if (!outcome.value) {
+    return failure(providerId, "not_connected", "no google credential for this workspace", outcome.latencyMs, null);
   }
-  if (!health.usable) {
-    return failure(providerId, "unauthorized", "google token could not be refreshed", outcome.latencyMs);
+  const { status, body } = outcome.value;
+  if (status === 401) {
+    return failure(providerId, "unauthorized", "google refused the stored token (401)", outcome.latencyMs, 401);
   }
-  let account: string | null = null;
-  try {
-    const rows = await listWorkspaceIntegrations(workspaceId);
-    const row = rows.find((item) => item.providerId === providerId);
-    account = row?.accountEmail ?? row?.displayName ?? null;
-  } catch {
-    account = null;
+  if (status === 403) {
+    return failure(providerId, "unauthorized", `google denied ${providerId} for this token (403): scope not granted`, outcome.latencyMs, 403);
+  }
+  if (status < 200 || status >= 300) {
+    return failure(providerId, "provider_error", `google answered ${status}`, outcome.latencyMs, status);
+  }
+  let account = live.account(body);
+  if (!account) {
+    try {
+      const rows = await listWorkspaceIntegrations(workspaceId);
+      const row = rows.find((item) => item.providerId === providerId);
+      account = row?.accountEmail ?? row?.displayName ?? null;
+    } catch {
+      account = null;
+    }
   }
   return verified({
     providerId,
     account,
-    detail: { scopes: health.providers.join(",") },
+    detail: { liveRead: live.url.split("?")[0] },
+    httpStatus: status,
     latencyMs: outcome.latencyMs,
     checkedAt: nowIso(),
-    httpStatus: null,
   });
 }
 
