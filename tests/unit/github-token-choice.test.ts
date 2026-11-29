@@ -3,6 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const getStoredOAuthTokenBundle = vi.fn();
 const getOAuthAccessToken = vi.fn();
 const getIntegrationTokens = vi.fn();
+vi.mock("@/lib/integrations/github/token-refresh", () => ({
+  // Same answer as the real helper when no refresh is possible: the stored token while current.
+  getFreshGitHubOAuthToken: async (org: string) => {
+    const b = (await getStoredOAuthTokenBundle(org, "github")) as { tokens?: { accessToken?: string }; tokenExpiresAt?: Date | null } | null;
+    return b?.tokens?.accessToken && (!b.tokenExpiresAt || b.tokenExpiresAt.getTime() > Date.now() + 60_000) ? b.tokens.accessToken : null;
+  },
+}));
 vi.mock("@/lib/integrations/oauth/store", () => ({ getStoredOAuthTokenBundle, getOAuthAccessToken }));
 vi.mock("@/lib/integrations/catalog", () => ({ getIntegrationTokens }));
 

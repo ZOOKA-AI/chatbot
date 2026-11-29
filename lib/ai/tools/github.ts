@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getIntegrationTokens } from "@/lib/integrations/catalog";
+import { getFreshGitHubOAuthToken } from "@/lib/integrations/github/token-refresh";
 import { getOAuthAccessToken, getStoredOAuthTokenBundle } from "@/lib/integrations/oauth/store";
 import { type ConnectorState, reauthorizationUrl } from "@/lib/agent/connector-status";
 
@@ -55,11 +56,10 @@ async function githubToken(organizationId: string) {
   // An expired OAuth token was preferred over a working one: production 2026-11-29, the OAuth row
   // expired on 2026-11-19 and every GitHub read answered "GitHub rejected the stored token" while
   // a valid token sat in integration_connection. The OAuth token is used only while it is current.
+  // The OAuth token expires every 8 hours; it is refreshed with its stored refresh token first.
+  const fresh = await getFreshGitHubOAuthToken(organizationId).catch(() => null);
+  if (fresh) return fresh;
   const bundle = await getStoredOAuthTokenBundle(organizationId, "github").catch(() => null);
-  const oauthCurrent =
-    bundle?.tokens.accessToken &&
-    (!bundle.tokenExpiresAt || bundle.tokenExpiresAt.getTime() > Date.now() + 60_000);
-  if (oauthCurrent) return bundle.tokens.accessToken as string;
   const stored = await getIntegrationTokens(organizationId, "github").catch(() => null);
   if (typeof stored?.accessToken === "string" && stored.accessToken) return stored.accessToken;
   // Nothing else stored: the expired token still yields an honest AUTH_EXPIRED from GitHub.

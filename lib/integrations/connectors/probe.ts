@@ -9,6 +9,7 @@ import { getGoogleDriveAccessToken } from "@/lib/integrations/google-drive/serve
 import { validateN8nCredentials } from "@/lib/integrations/n8n/server";
 import { getN8nCredentials } from "@/lib/integrations/n8n/store";
 import { OAUTH_PROVIDERS, isOAuthProviderId } from "@/lib/integrations/oauth/config";
+import { getFreshGitHubOAuthToken } from "@/lib/integrations/github/token-refresh";
 import { getOAuthAccessToken } from "@/lib/integrations/oauth/store";
 import { TOKEN_PROVIDERS, isTokenProviderId } from "@/lib/integrations/token-providers";
 import { listGoogleAdsCustomers } from "@/lib/integrations/ryze/api";
@@ -264,7 +265,12 @@ async function probeOAuth(providerId: string, workspaceId: string): Promise<Prob
   // (LinkedIn and Vercel were exactly that). One provider, one credential: the OAuth
   // store wins when it has a row, otherwise the workspace token is tested, and the
   // answer records which store answered.
-  let token = await getOAuthAccessToken(workspaceId, definition.id);
+  // GitHub's OAuth token expires every 8 hours: test the refreshed token, as the tools use it.
+  let token =
+    definition.id === "github"
+      ? ((await getFreshGitHubOAuthToken(workspaceId).catch(() => null)) ??
+        (await getOAuthAccessToken(workspaceId, definition.id)))
+      : await getOAuthAccessToken(workspaceId, definition.id);
   let credentialSource: "oauth" | "workspace" = "oauth";
   if (!token) {
     const stored = await getIntegrationTokens(workspaceId, providerId).catch(() => null);

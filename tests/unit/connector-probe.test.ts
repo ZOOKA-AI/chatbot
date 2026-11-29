@@ -18,6 +18,7 @@ vi.mock("@/lib/integrations/connectors/registry", async (importOriginal) => {
 });
 vi.mock("@/lib/integrations/connectors/execute", () => ({ verifyConnectorConnection }));
 vi.mock("@/lib/integrations/google-drive/server", () => ({ getGoogleConnectionHealth, getGoogleDriveAccessToken }));
+vi.mock("@/lib/integrations/github/token-refresh", () => ({ getFreshGitHubOAuthToken: async () => null }));
 vi.mock("@/lib/integrations/oauth/store", () => ({ getOAuthAccessToken }));
 vi.mock("@/lib/integrations/catalog", () => ({ getIntegrationTokens, listWorkspaceIntegrations }));
 vi.mock("@/lib/integrations/n8n/store", () => ({ getN8nCredentials }));
