@@ -546,6 +546,90 @@ export function createWorkspaceInvitation({
     });
 }
 
+export type UsageReservation =
+  | { allowed: true; reservationId: string; used: number; settled?: boolean }
+  | { allowed: false; used: number };
+
+function usagePeriodStart(now = new Date()) {
+  // Same window as getWorkspaceBilling: the current UTC calendar month.
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+/**
+ * Reserve one unit of a metered feature before the work starts (#331).
+ *
+ * The check and the write happen in one transaction under a per-workspace,
+ * per-feature advisory lock, so concurrent requests are serialised: with one
+ * unit left, exactly one of N simultaneous requests gets it. The reserved row
+ * is an ordinary UsageEvent, so every screen that sums usage sees it at once;
+ * settleWorkspaceUsageReservation keeps, voids or re-labels it when the turn
+ * ends.
+ */
+export async function reserveWorkspaceUsage(input: {
+  organizationId: string;
+  userId: string;
+  event: "chat_message" | "agent_run";
+  limit: number;
+}): Promise<UsageReservation> {
+  return await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`usage:${input.organizationId}:${input.event}`}))`
+    );
+    const [row] = await tx
+      .select({ used: sum(usageEvent.quantity) })
+      .from(usageEvent)
+      .where(
+        and(
+          eq(usageEvent.organizationId, input.organizationId),
+          eq(usageEvent.event, input.event),
+          gte(usageEvent.createdAt, usagePeriodStart())
+        )
+      );
+    const used = Number(row?.used ?? 0);
+    if (!(input.limit > 0) || used >= input.limit) {
+      return { allowed: false as const, used };
+    }
+    const [inserted] = await tx
+      .insert(usageEvent)
+      .values({
+        organizationId: input.organizationId,
+        userId: input.userId,
+        event: input.event,
+        quantity: 1,
+      })
+      .returning({ id: usageEvent.id });
+    if (!inserted?.id) {
+      throw new Error("usage reservation returned no id");
+    }
+    return { allowed: true as const, reservationId: inserted.id, used };
+  });
+}
+
+/**
+ * Close a reservation: keep it (billed), void it (the turn produced nothing
+ * billable, e.g. it is waiting for a tool approval), or re-label a chat
+ * message as chat_failed (visible to the admin, not counted). Scoped by id and
+ * workspace.
+ */
+export async function settleWorkspaceUsageReservation(input: {
+  reservationId: string;
+  organizationId: string;
+  outcome: "keep" | "void" | "failed";
+}) {
+  if (input.outcome === "keep") {
+    return;
+  }
+  const scope = and(
+    eq(usageEvent.id, input.reservationId),
+    eq(usageEvent.organizationId, input.organizationId)
+  );
+  if (input.outcome === "void") {
+    await db.delete(usageEvent).where(scope);
+    return;
+  }
+  await db.update(usageEvent).set({ event: "chat_failed" }).where(scope);
+}
+
 export async function getWorkspaceBilling(organizationId: string) {
   const [currentSubscription] = await db
     .select()
