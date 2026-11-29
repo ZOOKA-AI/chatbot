@@ -37,6 +37,25 @@ export function describeOutput(output: unknown): {
   return { httpStatus: status, errorCode: code, connectorState: state };
 }
 
+/**
+ * A failure worth one more try: rate limits, provider 5xx, timeouts and dropped connections. Auth,
+ * permission, not-found and validation failures are never retried: the answer would be the same.
+ */
+export function isTransientFailure(input: { httpStatus?: number | null; errorCode?: string | null; error?: string | null }): boolean {
+  const status = input.httpStatus ?? null;
+  if (status !== null) {
+    if (status === 429 || status >= 500) return true;
+    if (status >= 400) return false;
+  }
+  if (input.errorCode && ["timeout", "network_error", "rate_limited"].includes(input.errorCode)) return true;
+  if (input.errorCode && ["unauthorized", "auth_expired", "permission_denied", "not_connected", "not_found"].includes(input.errorCode)) {
+    return false;
+  }
+  return /time(d)? ?out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|fetch failed|socket hang up|\b(429|502|503|504)\b/i.test(input.error ?? "");
+}
+
+export const RETRY_DELAY_MS = 400;
+
 let sequence = 0;
 function executionId(started: number) {
   sequence = (sequence + 1) % 1_000_000;
@@ -98,15 +117,38 @@ export function createExecutionLedger(
             // Reaching execute for a gated tool means the SDK received the user's approval.
             approved: (definition as { needsApproval?: unknown }).needsApproval === true,
           };
+          // Reads only, one extra attempt, transient failures only. A write is never repeated: a
+          // second send, post or commit is not a retry, it is a duplicate.
+          const retryable = base.action === "READ";
+          const aborted = () => Boolean((callOptions?.abortSignal as AbortSignal | undefined)?.aborted);
+          let attempts = 1;
+          const run = () => (execute as (i: unknown, o: unknown) => unknown)(input, callOptions);
           try {
-            const output = await (execute as (i: unknown, o: unknown) => unknown)(input, callOptions);
+            let output: unknown;
+            try {
+              output = await run();
+            } catch (firstError) {
+              const message = firstError instanceof Error ? firstError.message : String(firstError);
+              if (!retryable || aborted() || !isTransientFailure({ error: message })) throw firstError;
+              await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+              attempts = 2;
+              output = await run();
+            }
+            if (attempts === 1 && retryable && !aborted() && !(output && typeof output === "object" && Symbol.asyncIterator in output)) {
+              const first = { ...describeOutput(output), ...classifyToolOutput(output) };
+              if (first.status === "FAILED" && isTransientFailure(first)) {
+                await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+                attempts = 2;
+                output = await run();
+              }
+            }
             // Streaming tools return an async iterable; it is consumed by the SDK, not here, so the
             // call is recorded as having produced a result without inspecting it.
             const outcome =
               output && typeof output === "object" && Symbol.asyncIterator in output
                 ? { status: "SUCCESS" as const }
                 : classifyToolOutput(output);
-            const entry = { ...base, durationMs: Date.now() - started, ...describeOutput(output), ...outcome };
+            const entry = { ...base, attempts, durationMs: Date.now() - started, ...describeOutput(output), ...outcome };
             record(entry);
             if (entry.status === "SUCCESS" && options.onSuccess) {
               try {
@@ -121,6 +163,7 @@ export function createExecutionLedger(
               error instanceof Error && error.message ? error.message.slice(0, 500) : "The tool threw an error.";
             record({
               ...base,
+              attempts,
               durationMs: Date.now() - started,
               httpStatus: null,
               errorCode: "tool_threw",
