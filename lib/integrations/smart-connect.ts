@@ -35,11 +35,15 @@ const GOOGLE_PRODUCTS = new Set(["google_drive", "gmail", "google_calendar"]);
 const WEBHOOK_PROVIDERS = new Set(["n8n"]);
 const MCP_PROVIDERS = new Set(["ryze"]);
 
+const GOOGLE_SCOPE_TEXT: Array<[string, { ar: string; en: string; write: boolean }]> = [
+  [GOOGLE_DRIVE_SCOPE, { ar: "قراءة ملفات Google Drive", en: "Read Google Drive files", write: false }],
+  [GOOGLE_GMAIL_SCOPE, { ar: "قراءة رسائل Gmail", en: "Read Gmail messages", write: false }],
+  [GOOGLE_GMAIL_SEND_SCOPE, { ar: "إرسال بريد من Gmail (بموافقتك لكل رسالة)", en: "Send Gmail (you approve each message)", write: true }],
+  [GOOGLE_CALENDAR_SCOPE, { ar: "إنشاء أحداث التقويم (بموافقتك)", en: "Create calendar events (you approve each)", write: true }],
+];
+
 const SCOPE_TEXT: Record<string, { ar: string; en: string; write: boolean }> = {
-  [GOOGLE_DRIVE_SCOPE]: { ar: "قراءة ملفات Google Drive", en: "Read Google Drive files", write: false },
-  [GOOGLE_GMAIL_SCOPE]: { ar: "قراءة رسائل Gmail", en: "Read Gmail messages", write: false },
-  [GOOGLE_GMAIL_SEND_SCOPE]: { ar: "إرسال بريد من Gmail (بموافقتك لكل رسالة)", en: "Send Gmail (you approve each message)", write: true },
-  [GOOGLE_CALENDAR_SCOPE]: { ar: "إنشاء أحداث التقويم (بموافقتك)", en: "Create calendar events (you approve each)", write: true },
+  ...Object.fromEntries(GOOGLE_SCOPE_TEXT),
   repo: { ar: "الوصول إلى المستودعات، ومنها الخاصة", en: "Repository access, including private", write: true },
   "read:user": { ar: "قراءة ملفك الشخصي", en: "Read your profile", write: false },
   openid: { ar: "تسجيل الهوية", en: "Sign-in identity", write: false },
