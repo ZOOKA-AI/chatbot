@@ -64,7 +64,7 @@ test("support center makes no 24/7 live-support claim", async ({ page }) => {
   const text = (await page.locator("main").innerText()).toLowerCase();
   expect(text).not.toMatch(/24\/7 (live )?support available/);
   await expect(
-    page.locator('a[href="mailto:support@zooka-ai.com"]').first()
+    page.locator('a[href="mailto:info@zooka-ai.com"]').first()
   ).toBeVisible();
 });
 
