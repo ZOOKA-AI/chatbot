@@ -26,11 +26,11 @@ type Family = {
 };
 
 const FAMILIES: Family[] = [
-  { id: "github", tool: /github/i, words: /github|git ?hub|جيت ?هاب|مستودع|ريبو|repositor/i },
+  { id: "github", tool: /github/i, words: /github|git ?hub|جيت ?هاب|مستودع|مستودعات|ريبو|repositor|pull ?request|\bPR\b|طلب دمج/i },
   { id: "vercel", tool: /vercel/i, words: /vercel|فيرسل|فيرسيل|نشر|deploy/i },
   { id: "n8n", tool: /n8n/i, words: /n8n|ان ?8 ?n|سير عمل|workflows?/i },
   { id: "supabase", tool: /supabase/i, words: /supabase|سوبابيس|قاعدة البيانات|database/i },
-  { id: "gmail", tool: /gmail/i, words: /gmail|جيميل|بريد|ايميل|إيميل|mail|inbox|وارد/i },
+  { id: "gmail", tool: /gmail/i, words: /gmail|جيميل|بريد|بريدي|ايميل|إيميل|ايميلات|mail|inbox|وارد|رسائل|رسائلي|رسالة|emails?/i },
   { id: "drive", tool: /drive/i, words: /drive|درايف|جوجل درايف|ملفات|files/i },
   { id: "calendar", tool: /calendar/i, words: /calendar|تقويم|كالندر|موعد|مواعيد|events?/i },
   { id: "stripe", tool: /stripe/i, words: /stripe|سترایب|سترايب|فواتير|invoice|subscription|اشتراك/i },
