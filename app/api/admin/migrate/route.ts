@@ -8,8 +8,13 @@ import { PLATFORM_ROLES_DDL } from "@/lib/platform/ddl";
 import { PLATFORM_OWNER_BOOTSTRAP_DDL } from "@/lib/platform/bootstrap-owner-ddl";
 import { MAIL_DDL } from "@/lib/mail/ddl";
 import { SIGNUP_ATTRIBUTION_DDL } from "@/lib/growth/ddl";
+import { SUPPORT_INBOX_DDL } from "@/lib/support/ddl";
 
 const TABLES: Record<string, string[]> = {
+  // WhatsApp support inbox (migration 0072). Two platform-level tables, RLS on
+  // with no policy and no runtime grant, so only the bootstrap connection can
+  // touch a customer conversation.
+  support_inbox_0072: SUPPORT_INBOX_DDL,
   // Platform administration (migration 0063). Without this entry the tables that
   // decide who may open /admin were never created by the only migration path
   // production has, so every platform administrator was refused.
@@ -300,6 +305,25 @@ $$;`,
 };
 
 
+/**
+ * Every statement here is idempotent and this route is called again after deploys, so most calls
+ * change nothing, yet ALTER POLICY / ALTER TABLE still ask for an ACCESS EXCLUSIVE lock. If one
+ * session holds any lock on that table, the request waits, and every later query on the table queues
+ * behind it: in production that stalled /admin and /workspace/home for up to statement_timeout
+ * (120s). A short lock_timeout makes the statement give up instead; it is reported in `failed` and
+ * the next call retries it.
+ */
+const MIGRATE_LOCK_TIMEOUT = "3s";
+const MIGRATE_STATEMENT_TIMEOUT = "60s";
+
+async function runBounded(statement: string) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${MIGRATE_LOCK_TIMEOUT}'`));
+    await tx.execute(sql.raw(`SET LOCAL statement_timeout = '${MIGRATE_STATEMENT_TIMEOUT}'`));
+    await tx.execute(sql.raw(statement));
+  });
+}
+
 export async function POST(request: Request) {
   const expected = process.env.MIGRATION_TOKEN;
   const given = request.headers.get("x-migration-token");
@@ -317,7 +341,7 @@ export async function POST(request: Request) {
   for (const [name, statements] of Object.entries(TABLES)) {
     try {
       for (const statement of statements) {
-        await db.execute(sql.raw(statement));
+        await runBounded(statement);
       }
       applied.push(name);
     } catch (error) {
