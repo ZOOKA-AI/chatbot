@@ -82,6 +82,7 @@ import { holdToolStepText } from "@/lib/ai/stream/hold-tool-step-text";
 import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { focusToolNames } from "@/lib/ai/tools/focus";
+import { progressGuard } from "@/lib/ai/agent/progress-guard";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
 import { createSaveMemory } from "@/lib/ai/tools/save-memory";
 import { createLoadSkill, workspaceSkillsPrompt } from "@/lib/ai/tools/load-skill";
@@ -842,6 +843,29 @@ async function POSTImpl(request: Request) {
           experimental_activeTools: isReasoningModel
             ? []
             : ((focusedToolNames ?? Object.keys(tools)) as (keyof typeof tools)[]),
+          // A progress-only step is a dead end. The light models sometimes call
+          // showTaskProgress, get its result and then end the turn with no text and no
+          // connector call at all (production 2026-11-29: the same three-connector
+          // request succeeded once and came back empty once on gemini-2.5-flash-lite).
+          // When a multi-connector task has been narrowed, the next step is forced to
+          // call a real connector tool instead of the progress tool, so the work cannot
+          // depend on the model remembering to continue.
+          prepareStep:
+            agentAccessAuthorized && focusedToolNames
+              ? (options) => {
+                  const forced = progressGuard(
+                    (options?.steps ?? []) as ReadonlyArray<{
+                      toolCalls?: ReadonlyArray<{ toolName?: string }>;
+                      toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
+                    }>,
+                    focusedToolNames
+                  );
+                  if (!forced) return {};
+                  return forced.activeTools
+                    ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
+                    : { toolChoice: forced.toolChoice };
+                }
+              : undefined,
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
           // dropped on the server; tool cards and the final answer still stream.
           experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
