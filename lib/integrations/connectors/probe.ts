@@ -178,6 +178,30 @@ const GOOGLE_LIVE_READ: Record<string, { url: string; account: (body: Record<str
 };
 
 /**
+ * Why Google answered 403, from its own error body. Every 403 used to read "scope not granted",
+ * which hid a disabled API (production 2026-11-29: calendar.events granted, Calendar still 403).
+ * Only Google's reason code is kept: no tokens or request data are echoed.
+ */
+export function googleDenialReason(body: unknown): string | null {
+  const error = (body as { error?: { errors?: { reason?: unknown }[]; details?: { reason?: unknown }[]; status?: unknown } })?.error;
+  const fromDetails = error?.details?.find((d) => typeof d?.reason === "string")?.reason;
+  const fromErrors = error?.errors?.find((e) => typeof e?.reason === "string")?.reason;
+  const reason = fromDetails ?? fromErrors ?? error?.status;
+  return typeof reason === "string" ? reason.slice(0, 60) : null;
+}
+
+function googleDenialText(body: unknown): string {
+  const reason = googleDenialReason(body);
+  if (reason === "SERVICE_DISABLED" || reason === "accessNotConfigured") {
+    return `${reason}: this Google API is disabled in the app's Google Cloud project; enable it in Google Cloud Console (no reconnect needed)`;
+  }
+  if (reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || reason === "insufficientPermissions") {
+    return `${reason}: scope not granted; reconnect Google and allow this permission`;
+  }
+  return reason ? `${reason}` : "access denied (no reason given by Google)";
+}
+
+/**
  * Google is VERIFIED only when Google answers a live read for that product. It used to be marked
  * VERIFIED from the stored connection alone, and a credential saved on the integrations card was
  * not seen at all (production 2026-11-29: card "connected", tools "not connected").
@@ -206,7 +230,7 @@ async function probeGoogle(providerId: string, workspaceId: string): Promise<Pro
     return failure(providerId, "unauthorized", "google refused the stored token (401)", outcome.latencyMs, 401);
   }
   if (status === 403) {
-    return failure(providerId, "unauthorized", `google denied ${providerId} for this token (403): scope not granted`, outcome.latencyMs, 403);
+    return failure(providerId, "unauthorized", `google denied ${providerId} (403): ${googleDenialText(body)}`, outcome.latencyMs, 403);
   }
   if (status < 200 || status >= 300) {
     return failure(providerId, "provider_error", `google answered ${status}`, outcome.latencyMs, status);

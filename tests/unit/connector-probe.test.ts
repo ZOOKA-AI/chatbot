@@ -224,6 +224,21 @@ describe("integration probe", () => {
     vi.unstubAllGlobals();
   });
 
+  it("google 403: reports Google's own reason (disabled API vs missing scope)", async () => {
+    getGoogleDriveAccessToken.mockResolvedValue("live-token");
+    const disabled = { error: { status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(disabled), { status: 403 })));
+    const off = await probeIntegration({ workspaceId: "ws", providerId: "google_calendar" });
+    expect(off.state).toBe("PERMISSION_DENIED");
+    expect(off.error).toContain("SERVICE_DISABLED");
+    expect(off.error).toContain("Google Cloud Console");
+    const scope = { error: { errors: [{ reason: "insufficientPermissions" }] } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(scope), { status: 403 })));
+    const missing = await probeIntegration({ workspaceId: "ws", providerId: "google_calendar" });
+    expect(missing.error).toContain("scope not granted");
+    vi.unstubAllGlobals();
+  });
+
   it("google: no credential anywhere is not connected, without calling Google", async () => {
     getGoogleDriveAccessToken.mockResolvedValue(null);
     const fetchMock = vi.fn();
