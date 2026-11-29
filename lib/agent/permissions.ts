@@ -40,6 +40,8 @@ const EXPLICIT: Record<string, AgentAction> = {
   readUrl: "READ",
   getWeather: "READ",
   loadSkill: "READ",
+  // The registered tool name (route.ts); reads an enabled skill's instructions, changes nothing.
+  load_skill: "READ",
   requestSuggestions: "READ",
   testConnectorConnection: "READ",
   runConnectorRead: "READ",

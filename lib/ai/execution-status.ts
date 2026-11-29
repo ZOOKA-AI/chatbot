@@ -89,6 +89,29 @@ export type RunReport = {
 };
 
 /**
+ * One assistant message can carry several run reports: an approved tool call continues the same
+ * message in a second request, and that request reports the execution the approval caused. The
+ * message shows the latest model and routing, and every execution from every report, so a call
+ * approved in the chat is matched to its server record instead of reading "no record".
+ */
+export function mergeRunReports(reports: RunReport[]): RunReport | undefined {
+  if (reports.length === 0) return undefined;
+  if (reports.length === 1) return reports[0];
+  const latest = reports[reports.length - 1];
+  const seen = new Set<string>();
+  const executions: ExecutionLogEntry[] = [];
+  for (const report of reports) {
+    for (const entry of report.executions ?? []) {
+      const key = entry.executionId ?? `${entry.toolCallId}:${entry.tool}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      executions.push(entry);
+    }
+  }
+  return { ...latest, executions };
+}
+
+/**
  * Failures that mean "could not run here" rather than "ran and broke": missing connection,
  * missing configuration, missing permission, plan or quota limits, a pending or refused approval.
  */
