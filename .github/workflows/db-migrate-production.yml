@@ -69,6 +69,7 @@ jobs:
           PROBE_ORG_ID: 786e49db-5400-42b1-9bf2-f41ab1b864ca
           PROBE_USER_ID: 5f4cf1c6-cdb4-4c60-9a56-d7f34702b779
           TOOL_CHAT_ID: 37f17b9b-4df2-4752-b3c4-1e63c19db41e
+          ACCEPT_CHAT_ID: bf0a047a-1b15-400d-9c7f-a0535dcd5d26
           CONNECTOR_ORG_ID: 079de964-8d13-4b42-a1e4-c87eac13789a
           CONNECTOR_CHAT_ID: 37f17b9b-4df2-4752-b3c4-1e63c19db41e
         run: node scripts/release/db-diagnose.mjs

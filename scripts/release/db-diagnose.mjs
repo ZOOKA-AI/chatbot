@@ -78,6 +78,32 @@ try {
   }
 
   // Tool-availability investigation for one chat (structure + short excerpts only).
+  // Acceptance chat: per tool part its state and result shape (counts only, no personal data), and
+  // whether any assistant text looks like working notes.
+  const accChat = process.env.ACCEPT_CHAT_ID;
+  if (accChat) {
+    const r = await sql.begin("read only", async (tx) => ({
+      chat: await tx`select "organizationId", "userId" from "Chat" where id = ${accChat}`,
+      msgs: await tx`select role, parts, "createdAt" from "Message_v2" where "chatId" = ${accChat} order by "createdAt"`,
+    }));
+    const c = r.chat[0] ?? {};
+    console.log(`accept chat org=${c.organizationId} user=${c.userId} messages=${r.msgs.length}`);
+    const NOTES = /(I need to call|The user (wants|is asking)|There was an error in the previous turn|Let me think|I should call|my plan)/i;
+    r.msgs.forEach((m, i) => {
+      if (m.role !== "assistant") return;
+      for (const p of m.parts ?? []) {
+        if (typeof p.type === "string" && p.type.startsWith("tool-")) {
+          const o = p.output ?? {};
+          const shape = Object.entries(o).map(([k, v]) => `${k}:${Array.isArray(v) ? `[${v.length}]` : typeof v === "object" && v ? "{}" : typeof v === "string" ? (k.match(/error|state|stage|code/i) ? v.slice(0, 60) : `str${v.length}`) : String(v)}`).join(" ");
+          console.log(`accept msg${i} ${p.type} state=${p.state} ${shape}`.slice(0, 300));
+        } else if (p.type === "text") {
+          console.log(`accept msg${i} text len=${(p.text ?? "").length} notesLike=${NOTES.test(p.text ?? "")}`);
+        } else if (p.type === "reasoning") {
+          console.log(`accept msg${i} reasoning-part len=${(p.text ?? "").length}`);
+        }
+      }
+    });
+  }
   const toolChat = process.env.TOOL_CHAT_ID;
   if (toolChat) {
     const r = await sql.begin("read only", async (tx) => {
