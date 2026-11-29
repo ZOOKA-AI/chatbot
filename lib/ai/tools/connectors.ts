@@ -1,3 +1,4 @@
+import { resolveWorkspaceCredential } from "@/lib/agents/worker-credentials";
 import { tool } from "ai";
 import { z } from "zod";
 import { runConnectorOperation } from "@/lib/integrations/connectors/execute";
@@ -21,12 +22,13 @@ import {
  */
 const DEDICATED_TOOLS: Record<string, string[]> = {
   github: ["listGitHubRepos", "readGitHubFile", "listGitHubIssues"],
-  gmail: ["searchGmail", "readGmailMessage"],
+  // Account metadata (the connected address) comes from testConnectorConnection; search reads mail.
+  gmail: ["testConnectorConnection", "searchGmail", "readGmailMessage"],
   google_drive: ["searchGoogleDrive", "readGoogleDriveFile"],
   google_calendar: ["listCalendarEvents"],
   google_ads: ["listGoogleAdsCustomers", "googleAdsAccountSummary", "runGoogleAdsQuery"],
   n8n: ["testConnectorConnection"],
-  vercel: ["testConnectorConnection"],
+  vercel: ["listVercelProjects", "testConnectorConnection"],
   supabase: ["testConnectorConnection"],
 };
 
@@ -36,6 +38,58 @@ const DEDICATED_TOOLS: Record<string, string[]> = {
  * Reads only: writes are declared but refused, so the agent can never spend,
  * publish or send on the strength of a chat message.
  */
+type VercelProjectRow = {
+  name?: string;
+  framework?: string | null;
+  updatedAt?: number;
+  targets?: { production?: { readyState?: string; url?: string; createdAt?: number } };
+};
+
+/**
+ * Vercel projects through the workspace's own credential only (no platform fallback: a tenant
+ * must never see the platform's projects). Exported for tests.
+ */
+export async function listVercelProjectsFor(
+  organizationId: string,
+  limit: number,
+  fetchImpl: typeof fetch = fetch
+) {
+  const resolved = await resolveWorkspaceCredential(organizationId, "vercel");
+  if (!resolved.ok) {
+    return { ok: false, providerId: "vercel", code: "not_connected", error: resolved.detail };
+  }
+  const response = await fetchImpl(`https://api.vercel.com/v9/projects?limit=${limit}`, {
+    headers: { Authorization: `Bearer ${resolved.token}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    return {
+      ok: false,
+      providerId: "vercel",
+      code: response.status === 401 || response.status === 403 ? "unauthorized" : "provider_error",
+      httpStatus: response.status,
+      error: `Vercel refused the project list (${response.status}).`,
+    };
+  }
+  const body = (await response.json().catch(() => ({}))) as { projects?: VercelProjectRow[] };
+  return {
+    ok: true,
+    providerId: "vercel",
+    httpStatus: response.status,
+    projects: (body.projects ?? []).slice(0, limit).map((p) => ({
+      name: p.name ?? null,
+      framework: p.framework ?? null,
+      updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : null,
+      production: p.targets?.production
+        ? {
+            state: p.targets.production.readyState ?? null,
+            url: p.targets.production.url ? `https://${p.targets.production.url}` : null,
+          }
+        : null,
+    })),
+  };
+}
+
 export function createConnectorTools(
   organizationId: string,
   userId?: string | null,
@@ -112,6 +166,13 @@ export function createConnectorTools(
       },
     }),
 
+    listVercelProjects: tool({
+      description:
+        "List this workspace's Vercel projects (name, framework, latest production deployment state and URL). Read-only, uses the workspace's own Vercel connection; never deploys, promotes or changes anything.",
+      inputSchema: z.object({ limit: z.number().int().min(1).max(20).optional() }),
+      execute: async ({ limit }) => listVercelProjectsFor(organizationId, limit ?? 10),
+    }),
+
     runConnectorRead: tool({
       description:
         "Run one read operation on a connected provider for this workspace and return a compact result. Refuses writes, unconnected providers and over-cap usage instead of pretending.",
@@ -131,7 +192,8 @@ export function createConnectorTools(
               ok: false,
               providerId: resolved,
               code: "use_dedicated_tool",
-              error: `${resolved} is read through its own tools, not runConnectorRead.`,
+              // Name the tools in the message itself: a light model reads the error, not the field.
+              error: `${resolved} is read through its own tools, not runConnectorRead. Call ${dedicated.join(" or ")} instead.`,
               tools: dedicated,
             };
           }
