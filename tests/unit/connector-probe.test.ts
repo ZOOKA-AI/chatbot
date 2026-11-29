@@ -209,6 +209,21 @@ describe("integration probe", () => {
     vi.unstubAllGlobals();
   });
 
+  it("google calendar: probes the events endpoint that calendar.events covers, not calendarList", async () => {
+    getGoogleDriveAccessToken.mockResolvedValue("live-token");
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ summary: "owner@example.com" }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await probeIntegration({ workspaceId: "ws", providerId: "google_calendar" });
+    const calledUrl = String((fetchMock.mock.calls[0] as unknown[])[0]);
+    expect(calledUrl).toContain("/calendar/v3/calendars/primary/events");
+    expect(calledUrl).not.toContain("calendarList");
+    expect(result.state).toBe("VERIFIED");
+    expect(result.account).toBe("owner@example.com");
+    vi.unstubAllGlobals();
+  });
+
   it("google: no credential anywhere is not connected, without calling Google", async () => {
     getGoogleDriveAccessToken.mockResolvedValue(null);
     const fetchMock = vi.fn();

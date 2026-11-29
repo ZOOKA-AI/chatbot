@@ -170,8 +170,10 @@ const GOOGLE_LIVE_READ: Record<string, { url: string; account: (body: Record<str
     },
   },
   google_calendar: {
-    url: "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1&fields=items(id)",
-    account: () => null,
+    // The app is granted calendar.events only, which does not cover calendarList (that answered 403
+    // "scope not granted" even with the scope granted). Read what the calendar tool itself reads.
+    url: "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1&fields=summary",
+    account: (body) => (typeof body.summary === "string" && body.summary.includes("@") ? body.summary : null),
   },
 };
 
