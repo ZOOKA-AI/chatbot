@@ -41,7 +41,30 @@ const FAMILIES: Family[] = [
   { id: "googleads", tool: /googleads/i, words: /google ads|جوجل ادز|جوجل إعلانات|ads account|حساب إعلاني/i },
   { id: "telegram", tool: /telegram/i, words: /telegram|تلجرام|تليجرام|تلغرام/i },
   { id: "x", tool: /^postToX$|^readXProfile$/i, words: /\btwitter\b|\bX\b|تويتر/i },
+  { id: "browser", tool: /^browser/i, words: /browser|متصفح|لقطة|screenshot|screenshots/i },
 ];
+
+/**
+ * Tools that are not connector-specific but that a multi-connector request still needs: the plan
+ * card, the two calls that prove or explain a connection, and the general work tools (a document,
+ * a web lookup, a URL, a saved fact, a follow-up suggestion). They are cheap, they are what the
+ * system prompt tells the model to reach for, and dropping them would trade one silent failure
+ * for another.
+ */
+const ALWAYS_KEEP = new Set([
+  "showTaskProgress",
+  "testConnectorConnection",
+  "listConnectorMatrix",
+  "describeConnector",
+  "readPlatformSections",
+  "load_skill",
+  "createDocument",
+  "updateDocument",
+  "searchWeb",
+  "readUrl",
+  "saveMemory",
+  "requestSuggestions",
+]);
 
 /** True when this tool belongs to a connector family, so it may be narrowed away. */
 function isConnectorTool(name: string): boolean {
@@ -79,7 +102,8 @@ export function focusToolNames(text: string, allNames: readonly string[]): strin
   if (wanted.some((family) => !allNames.some((name) => family.tool.test(name)))) return null;
 
   const focused = allNames.filter(
-    (name) => !isConnectorTool(name) || wanted.some((family) => family.tool.test(name)),
+    (name) => ALWAYS_KEEP.has(name) || wanted.some((family) => family.tool.test(name)),
   );
-  return focused.length >= 2 ? focused : null;
+  // If nothing from the named families survived, narrowing hides more than it focuses.
+  return focused.some((name) => isConnectorTool(name)) ? focused : null;
 }
