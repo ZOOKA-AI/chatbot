@@ -13,6 +13,7 @@ import {
 } from "@/lib/integrations/oauth/state";
 import { getWorkspaceEntitlements } from "@/lib/saas/entitlements";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
+import { rememberReturnTo } from "@/lib/integrations/oauth/return-to";
 
 async function GETImpl(
   request: Request,
@@ -77,7 +78,7 @@ async function GETImpl(
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
   });
-  return response;
+  return rememberReturnTo(response, request);
 }
 
 // Tenant-scoped exports: every query runs inside the caller's tenant

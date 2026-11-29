@@ -1,3 +1,4 @@
+import type { RunReport } from "@/lib/ai/execution-status";
 import type { InferUITool, UIMessage } from "ai";
 import { z } from "zod";
 import type { ArtifactKind } from "@/components/artifact";
@@ -58,6 +59,7 @@ export type CustomUIDataTypes = {
   finish: null;
   "chat-title": string;
   "redacted-messages": Array<{ id: string; parts: unknown[] }>;
+  "run-report": RunReport;
 };
 
 export type ChatMessage = UIMessage<

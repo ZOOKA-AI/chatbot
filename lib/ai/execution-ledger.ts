@@ -1,0 +1,115 @@
+import type { ToolSet } from "ai";
+
+import { providerForTool } from "@/lib/agent/connector-status";
+import { actionForTool } from "@/lib/agent/permissions";
+
+import {
+  classifyToolOutput,
+  type ExecutionLogEntry,
+  outcomeForError,
+} from "@/lib/ai/execution-status";
+
+/**
+ * The record of what the server actually executed during one assistant turn.
+ *
+ * Every tool's `execute` is wrapped once, here, so the ledger cannot drift from the tool list: a
+ * tool that is exposed to the model is a tool that is logged. Each call writes one structured log
+ * line (`agent_tool_execution`) for the deployment logs and one ledger entry that is sent to the
+ * chat with the reply. Neither carries the tool's input or output, which may hold private data;
+ * only the tool name, call id, status, timing and the error text.
+ */
+
+type Logger = (line: Record<string, unknown>) => void;
+
+/** Facts a tool states about its own call, read from known fields only - never the payload. */
+export function describeOutput(output: unknown): {
+  httpStatus: number | null;
+  errorCode: string | null;
+  connectorState: string | null;
+} {
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    return { httpStatus: null, errorCode: null, connectorState: null };
+  }
+  const record = output as Record<string, unknown>;
+  const status = typeof record.httpStatus === "number" ? record.httpStatus : typeof record.status === "number" ? record.status : null;
+  const code = typeof record.code === "string" && record.code.length <= 64 ? record.code : null;
+  const state = typeof record.state === "string" && /^[A-Z_]{3,32}$/.test(record.state) ? record.state : null;
+  return { httpStatus: status, errorCode: code, connectorState: state };
+}
+
+let sequence = 0;
+function executionId(started: number) {
+  sequence = (sequence + 1) % 1_000_000;
+  return `exe_${started.toString(36)}_${sequence.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const defaultLogger: Logger = (line) => {
+  console.info(JSON.stringify(line));
+};
+
+export function createExecutionLedger(options: { context?: Record<string, string>; log?: Logger } = {}) {
+  const entries: ExecutionLogEntry[] = [];
+  const log = options.log ?? defaultLogger;
+
+  function record(entry: ExecutionLogEntry) {
+    entries.push(entry);
+    log({ event: "agent_tool_execution", ...options.context, ...entry });
+  }
+
+  function wrapTools<T extends ToolSet>(tools: T): T {
+    const wrapped: Record<string, unknown> = {};
+    for (const [name, definition] of Object.entries(tools)) {
+      const execute = (definition as { execute?: unknown }).execute;
+      if (typeof execute !== "function") {
+        wrapped[name] = definition;
+        continue;
+      }
+      wrapped[name] = {
+        ...definition,
+        execute: async (input: unknown, callOptions: { toolCallId?: string } & Record<string, unknown>) => {
+          const started = Date.now();
+          const base = {
+            executionId: executionId(started),
+            toolCallId: String(callOptions?.toolCallId ?? `${name}-${started}`),
+            tool: name,
+            startedAt: new Date(started).toISOString(),
+            // Only the providerId field of the input is read, to name the provider.
+            provider: providerForTool(name, input),
+            action: actionForTool(name),
+            // Reaching execute for a gated tool means the SDK received the user's approval.
+            approved: (definition as { needsApproval?: unknown }).needsApproval === true,
+          };
+          try {
+            const output = await (execute as (i: unknown, o: unknown) => unknown)(input, callOptions);
+            // Streaming tools return an async iterable; it is consumed by the SDK, not here, so the
+            // call is recorded as having produced a result without inspecting it.
+            const outcome =
+              output && typeof output === "object" && Symbol.asyncIterator in output
+                ? { status: "SUCCESS" as const }
+                : classifyToolOutput(output);
+            record({ ...base, durationMs: Date.now() - started, ...describeOutput(output), ...outcome });
+            return output;
+          } catch (error) {
+            const message =
+              error instanceof Error && error.message ? error.message.slice(0, 500) : "The tool threw an error.";
+            record({
+              ...base,
+              durationMs: Date.now() - started,
+              httpStatus: null,
+              errorCode: "tool_threw",
+              connectorState: null,
+              ...outcomeForError(message),
+            });
+            throw error;
+          }
+        },
+      };
+    }
+    return wrapped as T;
+  }
+
+  return {
+    wrapTools,
+    entries: () => entries.slice(),
+  };
+}

@@ -18,6 +18,7 @@ import {
 import { assertCanConnect } from "@/lib/billing/assert-entitlement";
 import { getWorkspaceEntitlements } from "@/lib/saas/entitlements";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
+import { rememberReturnTo } from "@/lib/integrations/oauth/return-to";
 
 async function GETImpl(request: Request) {
   const context = await requireWorkspaceRole("admin");
@@ -86,7 +87,7 @@ async function GETImpl(request: Request) {
   };
   response.cookies.set(GOOGLE_DRIVE_STATE_COOKIE, cookie, cookieOptions);
   response.cookies.set(GOOGLE_DRIVE_VERIFIER_COOKIE, verifier, cookieOptions);
-  return response;
+  return rememberReturnTo(response, request);
 }
 
 // Tenant-scoped exports: every query runs inside the caller's tenant

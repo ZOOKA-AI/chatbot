@@ -1,0 +1,129 @@
+"use client";
+
+import type { UseChatHelpers } from "@ai-sdk/react";
+import {
+  classifyToolPart,
+  type ExecutionLogEntry,
+  type ExecutionStatus,
+  STATUS_LABELS,
+} from "@/lib/ai/execution-status";
+import type { ChatMessage } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const TONE: Record<ExecutionStatus, string> = {
+  AVAILABLE: "border-border text-muted-foreground",
+  CONNECTED: "border-border text-muted-foreground",
+  EXECUTING: "border-blue-500/40 text-blue-700 dark:text-blue-300",
+  SUCCESS: "border-green-600/40 text-green-700 dark:text-green-300",
+  FAILED: "border-red-600/40 text-red-700 dark:text-red-300",
+  BLOCKED: "border-orange-500/40 text-orange-700 dark:text-orange-300",
+  NEEDS_APPROVAL: "border-yellow-500/50 text-yellow-800 dark:text-yellow-300",
+  NOT_TESTED: "border-border text-muted-foreground",
+};
+
+export function ExecutionStatusBadge({ status }: { status: ExecutionStatus }) {
+  return (
+    <span
+      className={cn("inline-flex items-center rounded-full border px-2 py-0.5 font-medium text-xs", TONE[status])}
+      data-status={status}
+      data-testid="tool-status"
+    >
+      {STATUS_LABELS[status].ar}
+    </span>
+  );
+}
+
+type GenericToolPart = {
+  type: string;
+  toolCallId: string;
+  state?: string;
+  output?: unknown;
+  errorText?: string;
+  approval?: { id: string; approved?: boolean };
+};
+
+function reauthorizeUrlOf(output: unknown): string | null {
+  if (!output || typeof output !== "object") return null;
+  const value = (output as { reauthorizeUrl?: unknown }).reauthorizeUrl;
+  // Only same-origin paths; a tool result must never send the user to another site.
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : null;
+}
+
+/**
+ * Card for every tool without a dedicated renderer. Before this, such tools rendered nothing,
+ * so a GitHub read that failed with 401 left only the model's prose (which said PASS).
+ * The status comes from the output and the server execution ledger, never from the model.
+ */
+export function ToolExecutionCard({
+  part,
+  ledger,
+  addToolApprovalResponse,
+  isReadonly,
+}: {
+  part: GenericToolPart;
+  ledger?: ExecutionLogEntry[];
+  addToolApprovalResponse: UseChatHelpers<ChatMessage>["addToolApprovalResponse"];
+  isReadonly: boolean;
+}) {
+  const name = part.type.slice("tool-".length);
+  const { status, error } = classifyToolPart(part, ledger);
+  const entry = ledger?.find((line) => line.toolCallId === part.toolCallId);
+  const reconnect = reauthorizeUrlOf(part.output);
+  const approvalId = part.approval?.id;
+
+  return (
+    <div
+      className="w-[min(100%,480px)] rounded-lg border bg-card p-3 text-sm"
+      data-testid="tool-execution-card"
+      data-tool={name}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <code className="truncate font-mono text-xs" dir="ltr">
+          {name}
+        </code>
+        <ExecutionStatusBadge status={status} />
+      </div>
+      {error && status !== "SUCCESS" && (
+        <p className="mt-2 break-words text-muted-foreground text-xs" dir="auto">
+          {error}
+        </p>
+      )}
+      {entry && (
+        <p className="mt-2 font-mono text-[11px] text-muted-foreground" dir="ltr">
+          {entry.toolCallId.slice(0, 24)} · {entry.durationMs}ms
+          {entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""}
+          {entry.connectorState ? ` · ${entry.connectorState}` : ""}
+        </p>
+      )}
+      {!isReadonly && status === "NEEDS_APPROVAL" && approvalId && (
+        <div className="mt-3 flex justify-end gap-2">
+          <button
+            className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
+            data-testid="tool-deny"
+            onClick={() => addToolApprovalResponse({ id: approvalId, approved: false, reason: "User denied" })}
+            type="button"
+          >
+            رفض
+          </button>
+          <button
+            className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-sm hover:bg-primary/90"
+            data-testid="tool-approve"
+            onClick={() => addToolApprovalResponse({ id: approvalId, approved: true })}
+            type="button"
+          >
+            موافقة
+          </button>
+        </div>
+      )}
+      {reconnect && (status === "FAILED" || status === "BLOCKED") && (
+        <a
+          className="mt-3 inline-block rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
+          data-testid="tool-reconnect"
+          href={reconnect}
+        >
+          ربط / إعادة التفويض
+        </a>
+      )}
+    </div>
+  );
+}
