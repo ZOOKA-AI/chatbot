@@ -69,9 +69,9 @@ async function Dashboard() {
   const org = context.organizationId;
 
   const [agents, projects, chats, schedules, integrations, plan, wallet] = await Promise.all([
-    section(async () => summarizeAgents(await withCommanderScope(org, () => listAgents(org), context.user.id))),
+    section(async () => summarizeAgents(await withCommanderScope(org, () => listAgents(org), context.user.id)), "agents"),
     // Same AgentProject source as /workspace/projects, which the card links to.
-    section(async () => await withCommanderScope(org, () => listProjects(org), context.user.id)),
+    section(async () => await withCommanderScope(org, () => listProjects(org), context.user.id), "projects"),
     section(
       async () =>
         (
@@ -82,19 +82,20 @@ async function Dashboard() {
             startingAfter: null,
             endingBefore: null,
           })
-        ).chats
+        ).chats,
+      "chats"
     ),
-    section(async () => summarizeSchedules(await listSchedules(org, 50))),
-    section(async () => summarizeIntegrations(await getLiveIntegrationStatus(org))),
-    section(() => getWorkspaceEntitlements(org)),
-    section(() => readWallet(org)),
+    section(async () => summarizeSchedules(await listSchedules(org, 50)), "schedules"),
+    section(async () => summarizeIntegrations(await getLiveIntegrationStatus(org)), "integrations"),
+    section(() => getWorkspaceEntitlements(org), "plan"),
+    section(() => readWallet(org), "wallet"),
   ]);
 
   // A paid or launch-program workspace is entitled to tokens for the current
   // period even before the first Stripe invoice exists. Provision idempotently
   // so the dashboard shows the real allowance instead of "no wallet".
   const fundedWallet = plan.ok
-    ? await section(() => ensureWalletForCurrentPeriod(org, plan.data.plan))
+    ? await section(() => ensureWalletForCurrentPeriod(org, plan.data.plan), "wallet_grant")
     : wallet;
 
   const email = context.user.email ?? "";

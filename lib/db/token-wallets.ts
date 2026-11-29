@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { holdUntilIdle, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 
 /**
  * أرصدة التوكنز الموزونة لكل مساحة عمل.
@@ -16,6 +17,9 @@ export const PLAN_TOKEN_ALLOWANCE: Record<string, number> = {
 let client: ReturnType<typeof postgres> | null = null;
 
 function sql() {
+  // Called once per query (the pool is used as a tagged template): keep the instance awake
+  // until idle connections close. See lib/db/pool-lifecycle.ts.
+  holdUntilIdle();
   if (client) {
     return client;
   }
@@ -23,7 +27,7 @@ function sql() {
   if (!url) {
     throw new Error("POSTGRES_URL is not configured");
   }
-  client = postgres(url, { max: 1, prepare: false, idle_timeout: 20 });
+  client = postgres(url, { max: 1, prepare: false, ...poolLifecycleOptions() });
   return client;
 }
 
@@ -140,6 +144,8 @@ export async function ensureWalletForCurrentPeriod(
   const q = sql();
 
   await q.begin(async (tx) => {
+    // Bounded: a lock held by a stuck session must fail this request, not freeze the dashboard.
+    await tx`SET LOCAL lock_timeout = '5s'`;
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`;
     const existing = await tx`
       SELECT 1 FROM token_grants WHERE grant_key = ${grantKey} LIMIT 1`;

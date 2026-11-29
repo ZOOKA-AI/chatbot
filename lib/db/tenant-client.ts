@@ -1,4 +1,5 @@
 import "server-only";
+import { attachPostgresPool, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 
 import { sql } from "drizzle-orm";
 import { drizzleDateSafe } from "@/lib/db/date-params";
@@ -60,11 +61,13 @@ export function tenantRuntimeUrl(): string {
 
 function client() {
   if (!cached) {
-    cached = postgres(tenantRuntimeUrl(), {
-      max: 5,
-      prepare: false,
-      idle_timeout: 20,
-    });
+    cached = attachPostgresPool(
+      postgres(tenantRuntimeUrl(), {
+        max: 5,
+        prepare: false,
+        ...poolLifecycleOptions(),
+      })
+    );
   }
   return cached;
 }
