@@ -98,6 +98,36 @@ export async function generateVideoForAgent(input: {
     return { state: "FAILED", error: "image-to-video needs an imageUrl.", modelNote: NOT_A_VIDEO_NOTE };
   }
 
+/**
+ * A provider that refuses because the account is out of credit is not a failure of the request:
+ * the same call succeeds once the balance is topped up. Naming that separately keeps the model from
+ * telling the user their prompt was wrong, and keeps it from pretending a video exists.
+ */
+export function classifyProviderFailure(error: unknown): {
+  state: "BLOCKED" | "FAILED";
+  reason?: "provider_balance" | "provider_auth";
+  error: string;
+} {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/exhausted balance|insufficient (funds|balance)|payment required|\b402\b/i.test(message)) {
+    return {
+      state: "BLOCKED",
+      reason: "provider_balance",
+      error:
+        "The video provider is refusing because its account has no credit. No video was generated and nothing was charged. The workspace owner has to top up the provider balance before this can run.",
+    };
+  }
+  if (/unauthori[sz]ed|invalid (key|token)|\b401\b|\b403\b/i.test(message)) {
+    return {
+      state: "BLOCKED",
+      reason: "provider_auth",
+      error:
+        "The video provider rejected the credential. No video was generated and nothing was charged. An owner has to fix the provider key before this can run.",
+    };
+  }
+  return { state: "FAILED", error: `provider submit failed: ${message}` };
+}
+
   let submitted: Awaited<ReturnType<typeof submitVideoJob>>;
   try {
     submitted = await submitVideoJob({
