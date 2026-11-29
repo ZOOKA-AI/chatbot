@@ -876,11 +876,13 @@ function PureModelSelectorCompact({
     };
   }, []);
 
-  const selectedModel =
-    chatModels.find((m) => m.id === selectedModelId) ??
-    chatModels.find((m) => m.id === DEFAULT_CHAT_MODEL) ??
-    chatModels[0];
-  const [provider] = selectedModel.id.split("/");
+  const routingOption = ROUTING_OPTIONS.find((option) => option.id === selectedModelId);
+  const selectedModel = routingOption
+    ? { id: routingOption.id, name: routingOption.name, provider: "routing", description: routingOption.description }
+    : (chatModels.find((m) => m.id === selectedModelId) ??
+      chatModels.find((m) => m.id === DEFAULT_CHAT_MODEL) ??
+      chatModels[0]);
+  const [provider] = routingOption ? [undefined] : selectedModel.id.split("/");
 
   // Provider display names
   const providerNames: Record<string, string> = {
@@ -905,6 +907,23 @@ function PureModelSelectorCompact({
       <ModelSelectorContent>
         <ModelSelectorInput placeholder="Search models..." />
         <ModelSelectorList>
+          <ModelSelectorGroup heading="التوجيه التلقائي">
+            {ROUTING_OPTIONS.map((option) => (
+              <ModelSelectorItem
+                data-testid={`routing-${option.id.slice(6)}`}
+                key={option.id}
+                onSelect={() => {
+                  onModelChange?.(option.id);
+                  setCookie("chat-model", option.id);
+                  setOpen(false);
+                }}
+                value={`${option.id} ${option.name}`}
+              >
+                <ModelSelectorName title={option.description}>{option.name}</ModelSelectorName>
+                {option.id === selectedModel.id && <CheckIcon className="ml-auto size-4" />}
+              </ModelSelectorItem>
+            ))}
+          </ModelSelectorGroup>
           {Object.entries(modelsByProvider).map(
             ([providerKey, providerModels]) => (
               <ModelSelectorGroup
@@ -941,6 +960,15 @@ function PureModelSelectorCompact({
 }
 
 const ModelSelectorCompact = memo(PureModelSelectorCompact);
+
+/** Routing modes: the server picks the model; the run report shows which one and why. */
+const ROUTING_OPTIONS = [
+  { id: "route:auto", name: "تلقائي (AUTO)", description: "يختار الخادم النموذج حسب نوع المهمة وصعوبتها وتكلفتها" },
+  { id: "route:fast", name: "سريع (FAST)", description: "أولوية السرعة" },
+  { id: "route:balanced", name: "متوازن (BALANCED)", description: "توازن الجودة والتكلفة" },
+  { id: "route:powerful", name: "قوي (POWERFUL)", description: "أولوية جودة النتيجة ضمن خطتك" },
+  { id: "route:economy", name: "اقتصادي (ECONOMY)", description: "أقل تكلفة مناسبة للمهمة" },
+] as const;
 
 function PureStopButton({
   stop,

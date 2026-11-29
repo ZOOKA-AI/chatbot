@@ -37,6 +37,25 @@ export function RunReportPanel({ report }: { report: RunReport }) {
         <p>
           وضع الوكيل: {level === "full" ? "مفعل بأدوات تنفيذ" : level === "limited" ? "محدود (لا توجد أدوات تنفيذ متاحة لهذا الطلب)" : "غير مفعل"} — الأدوات المتاحة: {report.toolsAvailable.length}
         </p>
+        {report.routing && (
+          <p data-testid="routing-info">
+            التوجيه: <span dir="ltr">{report.routing.mode.toUpperCase()}</span> — المهمة:{" "}
+            <span dir="ltr">{report.routing.taskType}/{report.routing.complexity}</span> — السبب:{" "}
+            <span dir="ltr">{report.routing.reason}</span>
+            {" — "}التكلفة التقديرية:{" "}
+            <span dir="ltr">{report.routing.estimatedCostUsd === null ? "—" : `$${report.routing.estimatedCostUsd.toFixed(5)}`}</span>
+            {" — "}الفعلية:{" "}
+            <span dir="ltr" data-testid="actual-cost">
+              {report.routing.actualCostUsd === null ? "—" : `$${report.routing.actualCostUsd.toFixed(5)}`}
+              {report.routing.inputTokens !== null ? ` (${report.routing.inputTokens}+${report.routing.outputTokens} tokens)` : ""}
+            </span>
+            {report.routing.switches.map((change) => (
+              <span className="block text-orange-700 dark:text-orange-300" dir="ltr" key={`${change.from}-${change.to}`}>
+                switch: {change.from} → {change.to} ({change.reason})
+              </span>
+            ))}
+          </p>
+        )}
         {report.modelError && <p className="text-red-700 dark:text-red-300">{report.modelError}</p>}
         {report.executions.length === 0 ? (
           <p className="text-muted-foreground" data-testid="no-tool-executed">

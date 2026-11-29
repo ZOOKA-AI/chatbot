@@ -68,6 +68,19 @@ export type RunReport = {
   model: ModelRunInfo;
   /** `level` is "limited" when agent mode is on but no tool that acts is actually exposed. */
   agentMode: { requested: boolean; active: boolean; level?: "off" | "limited" | "full" };
+  /** How the model was chosen and what the reply cost. Server data, never the model's claim. */
+  routing?: {
+    mode: string;
+    taskType: string;
+    complexity: string;
+    selected: string;
+    reason: string;
+    estimatedCostUsd: number | null;
+    actualCostUsd: number | null;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    switches: Array<{ from: string; to: string; reason: string }>;
+  };
   toolsAvailable: string[];
   executions: ExecutionLogEntry[];
   /** Set when the model call itself failed, so the report never reads as a clean run. */

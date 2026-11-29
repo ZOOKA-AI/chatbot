@@ -34,9 +34,14 @@ import {
 } from "@/lib/ai/provider-diagnostics";
 import {
   allowedModelIds,
+  chatModels,
   modelSupportsTools,
   paidModelIds,
 } from "@/lib/ai/models";
+import { classifyTask } from "@/lib/ai/routing/classifier";
+import { recordModelFailure, recordModelSuccess } from "@/lib/ai/routing/health";
+import { costUsd } from "@/lib/ai/routing/registry";
+import { costCeilingFor, parseRoutingSelection, type RouteDecision, routeModel } from "@/lib/ai/routing/router";
 import { type RequestHints, systemPrompt } from "@/lib/ai/prompts";
 import {
   describeModelRoute,
@@ -179,11 +184,45 @@ async function POSTImpl(request: Request) {
     }
     const {
       id,
-      selectedChatModel,
       selectedVisibilityType,
       agentMode,
     } = requestBody;
+    let { selectedChatModel } = requestBody;
     let { message, messages, history } = requestBody;
+
+    // Routing: "route:<mode>" asks the router to pick; a concrete id is the user's manual choice
+    // and is kept as is. The first pass runs without paid models, before the plan is known; a
+    // second pass below widens it for paid workspaces.
+    const routingMode = parseRoutingSelection(selectedChatModel);
+    const routingText = (message?.parts ?? messages?.at(-1)?.parts ?? [])
+      .map((part) => ("text" in part && typeof part.text === "string" ? part.text : ""))
+      .join("\n");
+    const routingTask = classifyTask({
+      text: routingText,
+      hasImage: (message?.parts ?? []).some(
+        (part) => part.type === "file" && String((part as { mediaType?: string }).mediaType ?? "").startsWith("image/"),
+      ),
+      agentMode,
+    });
+    const routingInputTokens = Math.ceil(
+      ((history ?? []).concat(messages ?? []).reduce(
+        (sum, item) => sum + JSON.stringify(item.parts ?? []).length,
+        0,
+      ) + routingText.length) / 4,
+    );
+    const routingUnavailable = new Set(unavailableModelIds(chatModels.map((model) => model.id), process.env));
+    let routeDecision: RouteDecision | undefined;
+    if (routingMode !== "manual") {
+      routeDecision = routeModel({
+        mode: routingMode,
+        task: routingTask,
+        inputTokens: routingInputTokens,
+        allowPaid: false,
+        unavailable: routingUnavailable,
+        costCeilingUsd: costCeilingFor("free"),
+      });
+      selectedChatModel = routeDecision.modelId;
+    }
 
     const botResult = await botVerdict;
 
@@ -305,6 +344,20 @@ async function POSTImpl(request: Request) {
     const agentRunsLimit = entitlements.canUseAgentMode
       ? workspacePlans[entitlements.plan].monthlyAgentRuns
       : 0;
+
+    if (routingMode !== "manual" && entitlements.canUseAgentMode) {
+      // Paid workspace: the router may use paid models, within the plan's per-request ceiling.
+      // Every routable model calls tools, so `supportsTools` above still holds.
+      routeDecision = routeModel({
+        mode: routingMode,
+        task: routingTask,
+        inputTokens: routingInputTokens,
+        allowPaid: true,
+        unavailable: routingUnavailable,
+        costCeilingUsd: costCeilingFor(entitlements.plan),
+      });
+      selectedChatModel = routeDecision.modelId;
+    }
 
     if (!entitlements.canUseAgentMode && paidModelIds.has(selectedChatModel)) {
       return agentModeErrorResponse("paid_model_required", lang);
@@ -673,6 +726,7 @@ async function POSTImpl(request: Request) {
           model: getLanguageModel(selectedChatModel, {
             onFallback: (event) => {
               modelFallback = event;
+              recordModelFailure(event.from);
             },
           }),
           // Long agent runs and reasoning models routinely need more than a
@@ -751,6 +805,17 @@ async function POSTImpl(request: Request) {
           // The model call failed; onError already recorded it.
         }
         const served = modelFallback?.to ?? modelRoute.expected;
+        let usage: { inputTokens?: number; outputTokens?: number } | undefined;
+        try {
+          usage = await result.totalUsage;
+        } catch {
+          usage = undefined;
+        }
+        if (!modelFailed) recordModelSuccess(served);
+        const actualCostUsd =
+          usage?.inputTokens !== undefined && usage?.outputTokens !== undefined
+            ? costUsd(served, usage.inputTokens, usage.outputTokens)
+            : null;
         const report: RunReport = {
           model: {
             requested: selectedChatModel,
@@ -768,6 +833,20 @@ async function POSTImpl(request: Request) {
               toolNames: isReasoningModel ? [] : Object.keys(tools),
             }),
           },
+          routing: {
+            mode: routingMode,
+            taskType: routingTask.type,
+            complexity: routingTask.complexity,
+            selected: selectedChatModel,
+            reason: routeDecision?.reason ?? "manual: the user chose this model; the router does not replace it",
+            estimatedCostUsd: routeDecision?.estimatedCostUsd ?? null,
+            actualCostUsd,
+            inputTokens: usage?.inputTokens ?? null,
+            outputTokens: usage?.outputTokens ?? null,
+            switches: modelFallback
+              ? [{ from: modelFallback.from, to: modelFallback.to, reason: modelFallback.reason }]
+              : [],
+          },
           toolsAvailable: isReasoningModel ? [] : Object.keys(tools),
           executions: ledger.entries(),
           ...(modelFailed ? { modelError: modelErrorText ?? "The model call failed." } : {}),
@@ -782,6 +861,9 @@ async function POSTImpl(request: Request) {
             providerModelId: report.model.providerModelId,
             provider: report.model.provider,
             fallback: Boolean(modelFallback),
+            routingMode,
+            taskType: routingTask.type,
+            actualCostUsd,
             agentMode: report.agentMode,
             toolCalls: report.executions.length,
           }),
