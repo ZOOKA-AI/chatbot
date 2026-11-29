@@ -137,8 +137,15 @@ export function classifyProviderFailure(error: unknown): {
       seconds,
     });
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "unknown error";
-    return { state: "FAILED", error: `The provider rejected the request: ${detail}`, modelNote: NOT_A_VIDEO_NOTE };
+    const failure = classifyProviderFailure(error);
+    return {
+      ...failure,
+      provider: "fal",
+      model,
+      seconds,
+      estimatedCostUsd: estimate,
+      modelNote: NOT_A_VIDEO_NOTE,
+    };
   }
 
   const jobId = await createVideoJob({
