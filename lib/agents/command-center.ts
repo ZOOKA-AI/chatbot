@@ -1185,6 +1185,23 @@ export async function decideApproval(input: {
   });
 }
 
+export async function failPendingTask(input: {
+  organizationId: string;
+  taskId: string;
+  reason: string;
+}) {
+  await db
+    .update(agentTask)
+    .set({ status: "failed", evidence: input.reason.slice(0, 8000) })
+    .where(
+      and(
+        eq(agentTask.id, input.taskId),
+        eq(agentTask.organizationId, input.organizationId),
+        eq(agentTask.status, "pending")
+      )
+    );
+}
+
 export async function cancelTask(input: {
   organizationId: string;
   taskId: string;
