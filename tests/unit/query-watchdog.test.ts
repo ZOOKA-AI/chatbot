@@ -64,6 +64,19 @@ describe("a stuck read is retried on a fresh pool", () => {
     expect(handle()).toBe("second tagged");
   });
 
+  it("many reads stuck on the same pool cause one swap, all answered by the fresh pool", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const pools = [fakePool("first", true), fakePool("second", false), fakePool("third", false)];
+    let n = 0;
+    const handle = attachPostgresPool(() => pools[n++], "main", 100) as unknown as ReturnType<typeof fakePool>;
+    const reads = Array.from({ length: 10 }, () => Promise.resolve(handle.unsafe("select v from t")));
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(Promise.all(reads)).resolves.toEqual(Array.from({ length: 10 }, () => [{ v: "second" }]));
+    expect(n).toBe(2);
+    expect(pools[0].end).toHaveBeenCalledTimes(1);
+  });
+
   it("gives up with an error when the retry is stuck too", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => {});
