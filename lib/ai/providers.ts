@@ -91,6 +91,34 @@ function isUnavailableModelError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * True for a gateway rate limit on the requested model (429 / GatewayRateLimitError). Production
+ * 2026-11-29 (chat 2014d4b0): a multi-step Agent run on google/gemini-2.5-flash-lite reached the
+ * team limit of 5 requests per minute per region at its fourth step and the reply was cut off; a
+ * multi-step run makes one model request per step, so one task can hit that limit by itself. The
+ * step is now answered by GATEWAY_FALLBACK_MODEL instead, and reported like any other fallback.
+ */
+export function isRateLimitedModelError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const record = current as Record<string, unknown>;
+    const text = `${String(record.message ?? "")} ${String(record.responseBody ?? "")}`.toLowerCase();
+    if (
+      record.name === "GatewayRateLimitError" ||
+      record.type === "rate_limit_exceeded" ||
+      record.statusCode === 429 ||
+      text.includes("rate_limit_exceeded") ||
+      text.includes("rate limit exceeded")
+    ) {
+      return true;
+    }
+    current = record.cause;
+  }
+  return false;
+}
+
 /** Reported once per request when the requested model could not serve it. */
 export type ModelFallbackEvent = { from: string; to: string; reason: string };
 
@@ -149,7 +177,7 @@ export function restrictedModelFallbackMiddleware(
       try {
         return await doStream();
       } catch (error) {
-        if (modelId === GATEWAY_FALLBACK_MODEL || !isUnavailableModelError(error)) {
+        if (modelId === GATEWAY_FALLBACK_MODEL || !(isUnavailableModelError(error) || isRateLimitedModelError(error))) {
           throw error;
         }
         switchTo("stream", error);
@@ -163,7 +191,7 @@ export function restrictedModelFallbackMiddleware(
       try {
         return await doGenerate();
       } catch (error) {
-        if (modelId === GATEWAY_FALLBACK_MODEL || !isUnavailableModelError(error)) {
+        if (modelId === GATEWAY_FALLBACK_MODEL || !(isUnavailableModelError(error) || isRateLimitedModelError(error))) {
           throw error;
         }
         switchTo("generate", error);
