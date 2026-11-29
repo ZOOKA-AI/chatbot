@@ -81,6 +81,7 @@ import { createTaskPlanTools } from "@/lib/ai/tools/task-plan";
 import { holdToolStepText } from "@/lib/ai/stream/hold-tool-step-text";
 import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
+import { focusToolNames } from "@/lib/ai/tools/focus";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
 import { createSaveMemory } from "@/lib/ai/tools/save-memory";
 import { createLoadSkill, workspaceSkillsPrompt } from "@/lib/ai/tools/load-skill";
@@ -786,6 +787,15 @@ async function POSTImpl(request: Request) {
         }
         const tools: ToolSet = ledger.wrapTools(approvalGate.tools);
 
+        // A message naming several connector families gets only those families plus the
+        // multi-step core. With every family exposed at once a small model answered a
+        // three-connector request with a fill-in-the-blank template and zero tool calls
+        // (production 2026-11-29); single-family and general requests keep the full set.
+        const focusedToolNames =
+          agentAccessAuthorized && routingText.trim()
+            ? focusToolNames(routingText, Object.keys(tools))
+            : null;
+
         const tracing = createChatTracing();
         after(tracing.flush);
         const result = tracing.streamText({
@@ -831,7 +841,7 @@ async function POSTImpl(request: Request) {
           // agent answered from general knowledge and never called them.
           experimental_activeTools: isReasoningModel
             ? []
-            : (Object.keys(tools) as (keyof typeof tools)[]),
+            : ((focusedToolNames ?? Object.keys(tools)) as (keyof typeof tools)[]),
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
           // dropped on the server; tool cards and the final answer still stream.
           experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
