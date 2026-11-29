@@ -10,6 +10,10 @@ import { getSupportSummary, handleSupportMessage } from "@/lib/support/inbox";
  * writes the conversation, enforces the free service-message ceiling and returns
  * the reply n8n may send. It is protected by a shared key because it is called
  * server-to-server, never from a browser.
+ *
+ * It lives under /api/webhooks because the proxy only passes machine callers
+ * through on that prefix. Under /api/support the proxy answered 401 before the
+ * handler ran, so a correct key was refused exactly like a missing one.
  */
 export const maxDuration = 60;
 
