@@ -40,6 +40,7 @@ import {
   generateVideoForAgent,
   mapJobState,
   readMediaJobForAgent,
+  classifyProviderFailure,
 } from "@/lib/ai/tools/generate-video";
 import {
   estimateVideoCost,
@@ -249,5 +250,29 @@ describe("status and cancellation", () => {
     const result = await cancelMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
     expect(fal.falCancel).not.toHaveBeenCalled();
     expect(result).toMatchObject({ state: "COMPLETED", cancelled: false });
+  });
+});
+
+describe("classifyProviderFailure", () => {
+  it("treats an exhausted provider balance as BLOCKED, not a bad prompt", () => {
+    const out = classifyProviderFailure(
+      new Error('403 {"detail":"User is locked. Reason: Exhausted balance. Top up your balance"}')
+    );
+    expect(out.state).toBe("BLOCKED");
+    expect(out.reason).toBe("provider_balance");
+    expect(out.error).toMatch(/no credit/i);
+    expect(out.error).toMatch(/nothing was charged/i);
+  });
+
+  it("treats a rejected credential as BLOCKED", () => {
+    const out = classifyProviderFailure(new Error("401 invalid key"));
+    expect(out.state).toBe("BLOCKED");
+    expect(out.reason).toBe("provider_auth");
+  });
+
+  it("keeps a genuine provider error as FAILED", () => {
+    const out = classifyProviderFailure(new Error("model not found"));
+    expect(out.state).toBe("FAILED");
+    expect(out.error).toContain("model not found");
   });
 });
