@@ -5,9 +5,10 @@ import { detectFamilies, focusToolNames } from "@/lib/ai/tools/focus";
 /**
  * Production 2026-11-29: a request naming Vercel + GitHub + n8n returned a fill-in-the-blank
  * template with zero tool calls, while single-connector requests on the same model worked.
- * These tests pin the narrowing rule that fixes it, and pin that only connector tools are ever
- * narrowed away: a request that also asks for a document, a web search or the browser must keep
- * those tools.
+ * These tests pin the narrowing rule that fixes it, and pin both halves of the trade-off:
+ * connector families the message did not name are removed, and the general work tools a
+ * multi-connector request may still need (a document, a web lookup, a saved fact, the plan card,
+ * the connector probes) are never removed.
  */
 const ALL = [
   "listGitHubRepos",
@@ -24,16 +25,16 @@ const ALL = [
   "listCalendarEvents",
   "readInstagramMedia",
   "publishToInstagram",
+  "browserNavigate",
+  "searchWeb",
+  "createDocument",
+  "saveMemory",
   "testConnectorConnection",
   "showTaskProgress",
   "listConnectorMatrix",
   "describeConnector",
   "readPlatformSections",
   "load_skill",
-  "browserNavigate",
-  "webSearch",
-  "createDocument",
-  "saveMemory",
 ];
 
 describe("detectFamilies", () => {
@@ -54,7 +55,6 @@ describe("focusToolNames", () => {
       "آخر نشر في Vercel، وأول 5 مستودعات في GitHub، وworkflows المعطّلة في n8n",
       ALL,
     );
-    expect(focused).not.toBeNull();
     expect(focused).toEqual([
       "listGitHubRepos",
       "readGitHubFile",
@@ -62,16 +62,15 @@ describe("focusToolNames", () => {
       "listVercelProjects",
       "listN8nWorkflows",
       "runN8nWorkflow",
+      "searchWeb",
+      "createDocument",
+      "saveMemory",
       "testConnectorConnection",
       "showTaskProgress",
       "listConnectorMatrix",
       "describeConnector",
       "readPlatformSections",
       "load_skill",
-      "browserNavigate",
-      "webSearch",
-      "createDocument",
-      "saveMemory",
     ]);
     // Connector tools of families the message did not name are the only thing removed.
     expect(focused).not.toContain("searchGmail");
@@ -79,35 +78,35 @@ describe("focusToolNames", () => {
     expect(focused).not.toContain("listGoogleDriveFiles");
   });
 
-  it("keeps non-connector tools a multi-connector request may also need", () => {
-    const focused = focusToolNames("راجع Gmail و Drive وأنشئ مستندًا بالملخص وابحث في الويب", ALL);
-    expect(focused).not.toBeNull();
-    // The document and the web search are part of the ask, so they must survive narrowing.
+  it("keeps every tool of each named family, including the write tools", () => {
+    const focused = focusToolNames("راجع Gmail و Drive وأنشئ مستندًا بالملخص", ALL);
+    expect(focused).toEqual([
+      "listGoogleDriveFiles",
+      "searchGoogleDrive",
+      "getGmailAccount",
+      "searchGmail",
+      "sendGmailMessage",
+      "searchWeb",
+      "createDocument",
+      "saveMemory",
+      "testConnectorConnection",
+      "showTaskProgress",
+      "listConnectorMatrix",
+      "describeConnector",
+      "readPlatformSections",
+      "load_skill",
+    ]);
+    // The document is part of the ask, so it must survive narrowing.
     expect(focused).toContain("createDocument");
-    expect(focused).toContain("webSearch");
-    expect(focused).toContain("saveMemory");
-    // Both named families keep every one of their tools.
-    expect(focused).toContain("getGmailAccount");
-    expect(focused).toContain("searchGmail");
-    expect(focused).toContain("sendGmailMessage");
-    expect(focused).toContain("listGoogleDriveFiles");
-    expect(focused).toContain("searchGoogleDrive");
-    // Unnamed connector families are gone.
     expect(focused).not.toContain("listVercelProjects");
     expect(focused).not.toContain("listN8nWorkflows");
   });
 
-  it("keeps every tool of each named family, including the write tools", () => {
-    const focused = focusToolNames("GitHub و Instagram", ALL);
-    expect(focused).toEqual(
-      expect.arrayContaining([
-        "listGitHubRepos",
-        "readGitHubFile",
-        "createGitHubIssue",
-        "readInstagramMedia",
-        "publishToInstagram",
-      ]),
-    );
+  it("keeps the browser tools only when the request names the browser", () => {
+    const withoutBrowser = focusToolNames("قارن Vercel مع GitHub", ALL);
+    const withBrowser = focusToolNames("Vercel و GitHub وافتح المتصفح", ALL);
+    expect(withoutBrowser).not.toContain("browserNavigate");
+    expect(withBrowser).toContain("browserNavigate");
   });
 
   it("does not narrow a single-connector request", () => {
@@ -122,7 +121,7 @@ describe("focusToolNames", () => {
     expect(focusToolNames("   ", ALL)).toBeNull();
   });
 
-  it("falls back to the full set when the named families have almost no tools here", () => {
+  it("falls back to the full set when a named family has no tools in this deployment", () => {
     const thin = ["publishToInstagram", "showTaskProgress", "testConnectorConnection"];
     expect(focusToolNames("انستجرام و تويتر", thin)).toBeNull();
   });
