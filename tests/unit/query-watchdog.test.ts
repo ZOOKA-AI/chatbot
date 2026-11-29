@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@vercel/functions", () => ({ waitUntil: () => {} }));
 
-import { attachPostgresPool } from "@/lib/db/pool-lifecycle";
+import { attachPostgresPool, MAX_CONCURRENT_RETRIES, MIN_SWAP_INTERVAL_MS, poolStats } from "@/lib/db/pool-lifecycle";
 
 /**
  * Production: random parameterized reads sat in Postgres as `active`/`ClientRead` forever (the
@@ -144,5 +144,58 @@ describe.skipIf(!admin)("drizzle on the watched pool, against real Postgres", ()
     } finally {
       await Promise.all(created.map((c) => c.end({ timeout: 1 }).catch(() => {})));
     }
+  });
+});
+
+describe("no retry storm, no pile of pools", () => {
+  it("a read stuck right after a swap fails instead of swapping and retrying again", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let n = 0;
+    const created: ReturnType<typeof fakePool>[] = [];
+    const handle = attachPostgresPool(() => { const p = fakePool(`p${n++}`, true); created.push(p); return p; }, "main", 100) as unknown as ReturnType<typeof fakePool>;
+    const first = Promise.resolve(handle.unsafe("select 1"));
+    const firstDone = expect(first).rejects.toThrow(/after a retry/);
+    await vi.advanceTimersByTimeAsync(200);
+    await firstDone;
+    // A new read on the pool the swap just made: slow database, so no further swap or retry.
+    const second = Promise.resolve(handle.unsafe("select 2"));
+    const secondDone = expect(second).rejects.toThrow(/database slow, not retried/);
+    await vi.advanceTimersByTimeAsync(100);
+    await secondDone;
+    expect(created).toHaveLength(2);
+  });
+
+  it("allows another swap once the interval has passed", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let n = 0;
+    const pools = [fakePool("a", true), fakePool("b", false), fakePool("c", false)];
+    const handle = attachPostgresPool(() => pools[n++], "interval", 100) as unknown as ReturnType<typeof fakePool>;
+    const r1 = Promise.resolve(handle.unsafe("select 1"));
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(r1).resolves.toEqual([{ v: "b" }]);
+    expect(n).toBe(2);
+    await vi.advanceTimersByTimeAsync(MIN_SWAP_INTERVAL_MS);
+    pools[1].unsafe.mockImplementation(() => fakeQuery("b", true)); // pool b goes bad later
+    const r2 = Promise.resolve(handle.unsafe("select 2"));
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(r2).resolves.toEqual([{ v: "c" }]);
+    expect(n).toBe(3);
+    const s = poolStats().find((x) => x.label === "interval");
+    expect(s?.swaps).toBe(2);
+  });
+
+  it("caps retries in flight", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let n = 0;
+    const handle = attachPostgresPool(() => fakePool(`q${n++}`, true), "budget", 100) as unknown as ReturnType<typeof fakePool>;
+    const reads = Array.from({ length: MAX_CONCURRENT_RETRIES + 5 }, (_, i) => Promise.resolve(handle.unsafe(`select ${i}`)).then(() => "ok", (e: Error) => e.message));
+    await vi.advanceTimersByTimeAsync(250); // first wait + the retries' own wait
+    const results = await Promise.all(reads);
+    expect(results.filter((m) => /after a retry/.test(m))).toHaveLength(MAX_CONCURRENT_RETRIES);
+    expect(results.filter((m) => /retry budget exhausted/.test(m))).toHaveLength(5);
+    expect(n).toBe(2); // one swap for all of them
   });
 });

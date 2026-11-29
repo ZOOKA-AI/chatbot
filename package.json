@@ -85,7 +85,7 @@
     "orderedmap": "^2.1.1",
     "papaparse": "^5.5.2",
     "playwright-core": "^1.55.1",
-    "postgres": "^3.4.4",
+    "postgres": "^3.4.9",
     "prosemirror-example-setup": "^1.2.3",
     "prosemirror-inputrules": "^1.4.0",
     "prosemirror-markdown": "^1.13.1",
