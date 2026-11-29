@@ -1,7 +1,17 @@
 import { captureException } from "@sentry/nextjs";
 import { after, NextResponse } from "next/server";
-import { handleSupportMessage, recordSupportSendResult } from "@/lib/support/inbox";
-import { claimWebhookEvent, releaseWebhookEvent } from "@/lib/webhooks/events";
+
+import {
+  claimWebhookEvent,
+  markWebhookEventProcessed,
+  releaseWebhookEvent,
+} from "@/lib/webhooks/events";
+import {
+  createMemoryLimiter,
+  createSharedRateLimiter,
+  postgresRateLimitStore,
+} from "@/lib/webhooks/rate-limit";
+import { processInbound } from "@/lib/webhooks/whatsapp-inbound";
 import { verifyWhatsAppChallenge } from "@/lib/webhooks/whatsapp";
 import {
   type GatewayOutcome,
@@ -26,156 +36,30 @@ export const maxDuration = 60;
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 60;
-const hits = new Map<string, number[]>();
 
 /**
- * Best-effort per-instance limiter. Serverless instances each keep their own
- * window, so this blunts floods and abusive retries rather than enforcing a
- * global quota. Unauthorised attempts are also logged for alerting.
+ * Counted in Postgres so every serverless instance shares one window; the
+ * per-instance window is only the degraded path when the counter cannot be
+ * written. A blocked caller still cannot duplicate work, because message ids are
+ * claimed in the database too.
  */
-function isRateLimited(clientKey: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(clientKey) ?? []).filter(
-    (at) => now - at < RATE_LIMIT_WINDOW_MS
-  );
-  recent.push(now);
-  hits.set(clientKey, recent);
-  if (hits.size > 5000) {
-    for (const [key, times] of hits) {
-      if (times.every((at) => now - at >= RATE_LIMIT_WINDOW_MS)) {
-        hits.delete(key);
-      }
-    }
-  }
-  return recent.length > RATE_LIMIT_MAX;
-}
+const isRateLimited = createSharedRateLimiter({
+  store: postgresRateLimitStore(),
+  limit: RATE_LIMIT_MAX,
+  windowSeconds: RATE_LIMIT_WINDOW_MS / 1000,
+  fallback: createMemoryLimiter({
+    limit: RATE_LIMIT_MAX,
+    windowSeconds: RATE_LIMIT_WINDOW_MS / 1000,
+  }),
+  onSharedFailure: (error) => {
+    captureException(error, { tags: { area: "whatsapp-rate-limit" } });
+  },
+});
 
 function clientKeyOf(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for") ?? "";
   const first = forwarded.split(",")[0]?.trim();
   return first || request.headers.get("x-real-ip") || "unknown";
-}
-
-type InboundMessage = {
-  id: string;
-  from: string;
-  text: string;
-  profileName: string | null;
-};
-
-/** Reads only plain text messages; every other type is ignored, never guessed. */
-function extractInboundMessages(rawBody: string): InboundMessage[] {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
-    return [];
-  }
-  const out: InboundMessage[] = [];
-  const entries = (payload as { entry?: unknown[] })?.entry;
-  if (!Array.isArray(entries)) {
-    return out;
-  }
-  for (const entry of entries) {
-    const changes = (entry as { changes?: unknown[] })?.changes;
-    if (!Array.isArray(changes)) {
-      continue;
-    }
-    for (const change of changes) {
-      const value = (change as { value?: Record<string, unknown> })?.value;
-      if (!value) {
-        continue;
-      }
-      const contacts = value.contacts as
-        | { wa_id?: string; profile?: { name?: string } }[]
-        | undefined;
-      const messages = value.messages as
-        | { id?: string; from?: string; type?: string; text?: { body?: string } }[]
-        | undefined;
-      if (!Array.isArray(messages)) {
-        continue;
-      }
-      for (const message of messages) {
-        if (message?.type !== "text") {
-          continue;
-        }
-        const body = message.text?.body?.trim() ?? "";
-        if (!message.id || !message.from || !body) {
-          continue;
-        }
-        const profile = Array.isArray(contacts)
-          ? contacts.find((c) => c?.wa_id === message.from)?.profile?.name
-          : undefined;
-        out.push({
-          id: message.id,
-          from: message.from,
-          text: body,
-          profileName: profile ?? null,
-        });
-      }
-    }
-  }
-  return out;
-}
-
-async function sendWhatsAppText(to: string, body: string): Promise<boolean> {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  // Fail closed: the business number is always the configured one, never the
-  // one a payload claims.
-  if (!(token && phoneNumberId)) {
-    return false;
-  }
-  try {
-    const response = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          recipient_type: "individual",
-          to,
-          type: "text",
-          text: { body },
-        }),
-        signal: AbortSignal.timeout(12_000),
-      }
-    );
-    return response.ok;
-  } catch (error) {
-    captureException(error, { tags: { area: "whatsapp-gateway-send" } });
-    return false;
-  }
-}
-
-/** The whole inbound path: decide, send, record. Never throws to the caller. */
-async function processInbound(rawBody: string): Promise<void> {
-  const messages = extractInboundMessages(rawBody);
-  for (const message of messages) {
-    try {
-      const decision = await handleSupportMessage({
-        waId: message.from,
-        text: message.text,
-        messageId: message.id,
-        profileName: message.profileName,
-      });
-      if (!decision.send || !decision.reply) {
-        continue;
-      }
-      const ok = await sendWhatsAppText(message.from, decision.reply);
-      await recordSupportSendResult({
-        waId: message.from,
-        messageId: message.id,
-        ok,
-      });
-    } catch (error) {
-      captureException(error, { tags: { area: "whatsapp-gateway-inline" } });
-    }
-  }
 }
 
 async function forwardToN8n(
@@ -252,7 +136,7 @@ export async function POST(request: Request) {
         claimWebhookEvent({
           provider: "whatsapp-gateway",
           externalId,
-          payload: { externalId },
+          payload: { stage: "pending", raw: rawBody },
           failClosed: true,
         }),
       release: (externalId) =>
