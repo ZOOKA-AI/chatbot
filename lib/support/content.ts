@@ -9,8 +9,10 @@
  * - a ticket system (specified in docs/experience-2/SUPPORT-CENTER-SPEC.md,
  *   needs a database migration approved by the owner first).
  */
+import { CONTACT_EMAIL } from "@/lib/legal-entity";
 
-export const SUPPORT_EMAIL = "support@zooka-ai.com";
+// One monitored inbox for support, legal and billing (lib/legal-entity.ts).
+export const SUPPORT_EMAIL = CONTACT_EMAIL;
 export const GENERAL_EMAIL = "info@zooka-ai.com";
 export const REPO_ISSUES = "https://github.com/ZOOKA-AI/chatbot/issues/new";
 
@@ -186,8 +188,8 @@ export const SUPPORT_FAQ: FaqItem[] = [
   {
     q: { ar: "كيف أتواصل مع الدعم؟", en: "How do I contact support?" },
     a: {
-      ar: "راسلنا على support@zooka-ai.com، أو أبلغ عن مشكلة تقنية على GitHub. الدعم بالبريد وليس دعمًا مباشرًا على مدار الساعة.",
-      en: "Email support@zooka-ai.com, or report a technical issue on GitHub. Support is by email, not a live 24/7 channel.",
+      ar: "راسلنا على info@zooka-ai.com، أو أبلغ عن مشكلة تقنية على GitHub. الدعم بالبريد وليس دعمًا مباشرًا على مدار الساعة.",
+      en: "Email info@zooka-ai.com, or report a technical issue on GitHub. Support is by email, not a live 24/7 channel.",
     },
   },
   {
