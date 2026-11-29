@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai/execution-status";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { savePendingTask } from "@/lib/agent/pending-task";
 
 const TONE: Record<ExecutionStatus, string> = {
   AVAILABLE: "border-border text-muted-foreground",
@@ -41,6 +42,21 @@ type GenericToolPart = {
   errorText?: string;
   approval?: { id: string; approved?: boolean };
 };
+
+/**
+ * Before leaving for a consent screen from a tool card, keep the chat's current request so it is
+ * resumed on return (see lib/agent/pending-task.ts). The chat comes from the link's returnTo.
+ */
+function keepRequestForReturn(url: string, output: unknown) {
+  try {
+    const returnTo = new URL(url, window.location.origin).searchParams.get("returnTo") ?? window.location.pathname;
+    const chatId = /^\/chat\/([A-Za-z0-9-]{1,64})$/.exec(returnTo)?.[1];
+    const provider = (output as { providerId?: unknown } | null)?.providerId;
+    if (chatId && typeof provider === "string") savePendingTask(chatId, provider);
+  } catch {
+    // resuming is a convenience; the link still works
+  }
+}
 
 function reauthorizeUrlOf(output: unknown): string | null {
   if (!output || typeof output !== "object") return null;
@@ -119,6 +135,7 @@ export function ToolExecutionCard({
         <a
           className="mt-3 inline-block rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
           data-testid="tool-reconnect"
+          onClick={() => keepRequestForReturn(reconnect, part.output)}
           href={reconnect}
         >
           ربط / إعادة التفويض

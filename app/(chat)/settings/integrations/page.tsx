@@ -8,6 +8,7 @@ import { GoogleDriveConnectionControl } from "@/components/google-drive-connecti
 import { N8nConnectionControl } from "@/components/n8n-connection-control";
 import { OAuthConnectionControl } from "@/components/oauth-connection-control";
 import { TokenConnectionControl } from "@/components/token-connection-control";
+import { SmartConnectCenter } from "@/components/smart-connect/smart-connect-center";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { dirOf, fontOf, getLang } from "@/lib/i18n";
 import { getGoogleDriveCallbackFeedback } from "@/lib/integrations/google-drive/callback-feedback";
@@ -177,6 +178,22 @@ async function IntegrationsPage({
           {oauthFeedback.text}
         </p>
       )}
+
+      <section
+        aria-label={isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}
+        className="flex flex-col gap-3 rounded-xl border p-3 sm:p-4"
+        data-testid="smart-connect-section"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="font-semibold text-lg">{isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}</h2>
+          <p className="text-muted-foreground text-sm">
+            {isArabic
+              ? "زر ربط واحد لكل خدمة: نختار طريقة الاتصال المناسبة، ونعرض الصلاحيات قبل الموافقة، ونتحقق بقراءة حية آمنة."
+              : "One Connect button per service: we pick the right way to connect, show the permissions before you approve, and verify with a safe live read."}
+          </p>
+        </div>
+        <SmartConnectCenter />
+      </section>
 
       <section
         aria-label={isArabic ? "حالة التكاملات" : "Integration status"}
