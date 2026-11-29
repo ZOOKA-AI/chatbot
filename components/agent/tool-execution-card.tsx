@@ -106,7 +106,7 @@ export function ToolExecutionCard({
       )}
       {entry && (
         <p className="mt-2 font-mono text-[11px] text-muted-foreground" dir="ltr">
-          {entry.toolCallId.slice(0, 24)} · {entry.durationMs}ms
+          <span title={`toolCallId ${entry.toolCallId}`}>{(entry.executionId ?? entry.toolCallId).slice(0, 28)}</span> · {entry.durationMs}ms
           {entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""}
           {entry.connectorState ? ` · ${entry.connectorState}` : ""}
         </p>

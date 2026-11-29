@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { chatModels } from "@/lib/ai/models";
+import { GATEWAY_FALLBACK_MODEL } from "@/lib/ai/providers";
 import { delistedModelIds, gatewayDeniedModelIds } from "@/lib/ai/routing/registry";
 
 /**
@@ -21,6 +22,8 @@ export function GET() {
           ...gatewayDeniedModelIds(),
         ]),
       ],
+      // The model a denied manual pick is served by, so the selector can name it honestly.
+      fallback: GATEWAY_FALLBACK_MODEL,
     },
     { headers: { "Cache-Control": "public, max-age=300" } }
   );

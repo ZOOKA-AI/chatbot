@@ -47,7 +47,26 @@ const defaultLogger: Logger = (line) => {
   console.info(JSON.stringify(line));
 };
 
-export function createExecutionLedger(options: { context?: Record<string, string>; log?: Logger } = {}) {
+/**
+ * The model used to report "Execution ID: N/A" (or a project id) because the id never reached it.
+ * A plain-object result now carries the server's executionId, so the reply can quote the real one.
+ * Arrays, primitives and streams are returned untouched.
+ */
+export function withExecutionId(output: unknown, id: string): unknown {
+  if (!output || typeof output !== "object" || Array.isArray(output) || Symbol.asyncIterator in output) {
+    return output;
+  }
+  return { ...(output as Record<string, unknown>), executionId: id };
+}
+
+export function createExecutionLedger(
+  options: {
+    context?: Record<string, string>;
+    log?: Logger;
+    /** Called after a call that succeeded, with its entry (never the payload). Must not throw. */
+    onSuccess?: (entry: ExecutionLogEntry) => void;
+  } = {}
+) {
   const entries: ExecutionLogEntry[] = [];
   const log = options.log ?? defaultLogger;
 
@@ -87,8 +106,16 @@ export function createExecutionLedger(options: { context?: Record<string, string
               output && typeof output === "object" && Symbol.asyncIterator in output
                 ? { status: "SUCCESS" as const }
                 : classifyToolOutput(output);
-            record({ ...base, durationMs: Date.now() - started, ...describeOutput(output), ...outcome });
-            return output;
+            const entry = { ...base, durationMs: Date.now() - started, ...describeOutput(output), ...outcome };
+            record(entry);
+            if (entry.status === "SUCCESS" && options.onSuccess) {
+              try {
+                options.onSuccess(entry);
+              } catch {
+                // Bookkeeping must never fail the tool call.
+              }
+            }
+            return withExecutionId(output, base.executionId);
           } catch (error) {
             const message =
               error instanceof Error && error.message ? error.message.slice(0, 500) : "The tool threw an error.";
