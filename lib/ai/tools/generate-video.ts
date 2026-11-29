@@ -1,6 +1,11 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { createVideoJob, getVideoJobState, settleVideoJob } from "@/lib/db/queries";
+import {
+  attachVideoJobReceipt,
+  getVideoJobState,
+  reserveVideoJob,
+  settleVideoJob,
+} from "@/lib/db/queries";
 import {
   cancelVideoJob,
   estimateVideoCost,
@@ -11,7 +16,11 @@ import {
   videoProviderReadiness,
   type VideoMode,
 } from "@/lib/media/video-provider";
-import { paidGenerationEnabled, spendCapUsd } from "@/lib/studio/paid-switch";
+import {
+  paidGenerationEnabled,
+  spendCapUsd,
+  videoMonthlyCapUsd,
+} from "@/lib/studio/paid-switch";
 
 /**
  * Video generation for the chat agent.
@@ -47,7 +56,7 @@ const NOT_A_VIDEO_NOTE =
 
 export type GenerateVideoResult =
   | { state: "NOT_CONFIGURED"; provider: string; missingEnv: string[]; error: string; modelNote: string }
-  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap" | "provider_balance" | "provider_auth"; error: string; estimatedCostUsd?: number; capUsd?: number; modelNote: string }
+  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap" | "monthly_cap" | "provider_balance" | "provider_auth"; error: string; estimatedCostUsd?: number; capUsd?: number; spentUsd?: number; modelNote: string }
   | { state: "FAILED"; error: string; modelNote: string }
   | { state: "QUEUED"; jobId: string | null; requestId: string; provider: string; model: string; seconds: number; estimatedCostUsd: number; modelNote: string };
 
@@ -98,6 +107,30 @@ export async function generateVideoForAgent(input: {
     return { state: "FAILED", error: "image-to-video needs an imageUrl.", modelNote: NOT_A_VIDEO_NOTE };
   }
 
+  // Reserve before calling the provider: the month-to-date budget is checked
+  // and the job row exists first, so no billed request can go untracked.
+  const monthlyCapUsd = videoMonthlyCapUsd();
+  const reservation = await reserveVideoJob({
+    organizationId: input.organizationId,
+    prompt: input.prompt,
+    provider: "fal",
+    model: videoModelFor(mode),
+    estimatedCostUsd,
+    monthlyCapUsd,
+  });
+  if (!reservation.id) {
+    return {
+      state: "BLOCKED",
+      reason: "monthly_cap",
+      error: `This workspace has used ${reservation.spentUsd} USD of its ${monthlyCapUsd} USD monthly video budget; a ${estimatedCostUsd} USD clip would exceed it, so nothing was submitted.`,
+      estimatedCostUsd,
+      capUsd: monthlyCapUsd,
+      spentUsd: reservation.spentUsd,
+      modelNote: NOT_A_VIDEO_NOTE,
+    };
+  }
+  const jobId = reservation.id;
+
   let submitted: Awaited<ReturnType<typeof submitVideoJob>>;
   try {
     submitted = await submitVideoJob({
@@ -107,17 +140,26 @@ export async function generateVideoForAgent(input: {
       seconds,
     });
   } catch (error) {
+    // The reserved job is closed at zero cost (nothing was billed), then the
+    // refusal is classified as before: out of credit / bad key -> BLOCKED,
+    // anything else -> FAILED.
+    const detail = error instanceof Error ? error.message : "unknown error";
+    await settleVideoJob({
+      id: jobId,
+      organizationId: input.organizationId,
+      status: "failed",
+      error: `provider_rejected: ${detail}`.slice(0, 500),
+      costUsd: 0,
+    }).catch(() => null);
     const failure = classifyProviderFailure(error);
     return { ...failure, modelNote: NOT_A_VIDEO_NOTE };
   }
 
-  const jobId = await createVideoJob({
+  await attachVideoJobReceipt({
+    id: jobId,
     organizationId: input.organizationId,
-    prompt: input.prompt,
-    provider: "fal",
     providerRef: JSON.stringify(submitted.receipt),
     model: submitted.model,
-    estimatedCostUsd,
   });
 
   return {
