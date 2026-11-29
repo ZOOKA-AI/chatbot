@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { buildN8nAdminOverview } from "@/lib/integrations/n8n/admin-overview";
 import { getN8nCredentials } from "@/lib/integrations/n8n/store";
 
 /**
@@ -9,6 +10,28 @@ import { getN8nCredentials } from "@/lib/integrations/n8n/store";
  */
 export function createN8nTools(organizationId: string) {
   return {
+    listN8nWorkflows: tool({
+      description:
+        "List the workflows on this workspace's own n8n server: name, active flag, last update. Read-only; respects the workspace's workflow scope (another project's workflows are not shown). Never runs a workflow.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const overview = await buildN8nAdminOverview(organizationId);
+        if (overview.stage === "not_configured" || overview.probeError) {
+          return {
+            ok: false,
+            stage: overview.stage,
+            error: overview.probeError ?? "n8n is not connected for this workspace.",
+          };
+        }
+        return {
+          ok: true,
+          stage: overview.stage,
+          workflowCount: overview.workflows.length,
+          activeWorkflowCount: overview.workflows.filter((w) => w.active).length,
+          workflows: overview.workflows.slice(0, 25).map(({ id, name, active, updatedAt }) => ({ id, name, active, updatedAt })),
+        };
+      },
+    }),
     runN8nWorkflow: tool({
       description:
         "Trigger a workflow on the workspace's own n8n server through its webhook path (for example \"/webhook/my-flow\"). Use it when the user asks to run, start or publish something through their n8n automation.",
