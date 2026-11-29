@@ -117,16 +117,32 @@ describe("Agent mode is remembered", () => {
     return map;
   }
 
-  it("per chat, with the last choice as the default for another chat", async () => {
+  it("per user and per chat, with that user's last choice as the default for another chat", async () => {
     const { readAgentModePreference, writeAgentModePreference } = await import("@/lib/agent/agent-mode-preference");
     fakeWindow();
-    expect(readAgentModePreference("chat-a")).toBeNull();
-    writeAgentModePreference("chat-a", true);
-    expect(readAgentModePreference("chat-a")).toBe(true);
-    expect(readAgentModePreference("chat-b")).toBe(true);
-    writeAgentModePreference("chat-b", false);
-    expect(readAgentModePreference("chat-a")).toBe(true);
-    expect(readAgentModePreference("chat-b")).toBe(false);
+    expect(readAgentModePreference("u1", "chat-a")).toBeNull();
+    writeAgentModePreference("u1", "chat-a", true);
+    expect(readAgentModePreference("u1", "chat-a")).toBe(true);
+    expect(readAgentModePreference("u1", "chat-b")).toBe(true);
+    writeAgentModePreference("u1", "chat-b", false);
+    expect(readAgentModePreference("u1", "chat-a")).toBe(true);
+    expect(readAgentModePreference("u1", "chat-b")).toBe(false);
+  });
+
+  it("another account on the same browser never inherits the choice", async () => {
+    const { readAgentModePreference, writeAgentModePreference } = await import("@/lib/agent/agent-mode-preference");
+    fakeWindow();
+    writeAgentModePreference("u1", "chat-a", true);
+    expect(readAgentModePreference("u2", "chat-a")).toBeNull();
+    expect(readAgentModePreference("u2", "chat-new")).toBeNull();
+  });
+
+  it("without a known user nothing is read or written", async () => {
+    const { readAgentModePreference, writeAgentModePreference } = await import("@/lib/agent/agent-mode-preference");
+    const store = fakeWindow();
+    writeAgentModePreference(null, "chat-a", true);
+    expect(store.size).toBe(0);
+    expect(readAgentModePreference(undefined, "chat-a")).toBeNull();
   });
 
   it("storage failures mean 'not remembered', never a crash", async () => {
@@ -141,14 +157,14 @@ describe("Agent mode is remembered", () => {
         },
       },
     });
-    expect(readAgentModePreference("x")).toBeNull();
-    expect(() => writeAgentModePreference("x", true)).not.toThrow();
+    expect(readAgentModePreference("u1", "x")).toBeNull();
+    expect(() => writeAgentModePreference("u1", "x", true)).not.toThrow();
   });
 
   it("the chat restores it after mount and saves only the user's own toggle", () => {
     const chat = readFileSync(join(process.cwd(), "components/chat.tsx"), "utf8");
-    expect(chat).toMatch(/readAgentModePreference\(id\)/);
-    expect(chat).toMatch(/writeAgentModePreference\(id, next\)/);
+    expect(chat).toMatch(/readAgentModePreference\(sessionUserId, id\)/);
+    expect(chat).toMatch(/writeAgentModePreference\(sessionUserId, id, next\)/);
     expect(chat.match(/onAgentModeChange=\{changeAgentMode\}/g)).toHaveLength(2);
   });
 });
