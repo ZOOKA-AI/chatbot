@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "vitest";
 import { chatModels } from "@/lib/ai/models";
 import { classifyTask } from "@/lib/ai/routing/classifier";
-import { isCircuitOpen, recordModelFailure, resetModelHealth } from "@/lib/ai/routing/health";
+import { isAccessDenied, isAccessDeniedError, isCircuitOpen, recordModelAccessDenied, recordModelFailure, resetModelHealth } from "@/lib/ai/routing/health";
 import { costUsd, delistedModelIds, MODEL_REGISTRY, registryModel } from "@/lib/ai/routing/registry";
 import { costCeilingFor, parseRoutingSelection, routeModel, type RouteInput } from "@/lib/ai/routing/router";
 
@@ -66,7 +66,8 @@ describe("router", () => {
     const simpleModel = registryModel(simple.modelId)!;
     const codingModel = registryModel(coding.modelId)!;
     assert.ok(codingModel.quality >= simpleModel.quality, `${coding.modelId} vs ${simple.modelId}`);
-    assert.equal(coding.modelId, "anthropic/claude-haiku-4.5");
+    // claude-haiku-4.5 is refused by the free-tier gateway account, so the free plan gets gpt-4.1-mini.
+    assert.equal(coding.modelId, "openai/gpt-4.1-mini");
   });
   test("never picks a delisted, tool-less or paid model on a free plan", () => {
     for (const mode of ["auto", "fast", "balanced", "powerful", "economy"] as const) {
@@ -101,5 +102,28 @@ describe("router", () => {
     const second = routeModel(base("اكتب دالة TypeScript"));
     assert.notEqual(second.modelId, first.modelId);
     assert.ok(second.rejected.some((r) => r.id === first.modelId && /circuit/.test(r.why)));
+  });
+  test("never routes to a model the gateway account is denied", () => {
+    for (const mode of ["auto", "fast", "balanced", "powerful", "economy"] as const) {
+      for (const allowPaid of [false, true]) {
+        const decision = routeModel(base("اكتب دالة TypeScript وافتح المشاريع", { mode, allowPaid, costCeilingUsd: 0.1 }, true));
+        assert.notEqual(decision.modelId, "anthropic/claude-haiku-4.5", `${mode}/${allowPaid}`);
+      }
+    }
+  });
+  test("an access refusal from the provider removes that model for hours", () => {
+    const reason = "GatewayInternalServerError: Free tier users do not have access to this model. Add AI Gateway credits";
+    assert.equal(isAccessDeniedError(reason), true);
+    assert.equal(isAccessDeniedError("ECONNRESET"), false);
+    const first = routeModel(base("اكتب دالة TypeScript"));
+    recordModelAccessDenied(first.modelId);
+    assert.equal(isAccessDenied(first.modelId), true);
+    assert.equal(isAccessDenied(first.modelId, Date.now() + 7 * 3600_000), false);
+    const second = routeModel(base("اكتب دالة TypeScript"));
+    assert.notEqual(second.modelId, first.modelId);
+  });
+  test("manual still honors a denied model; only the provider fallback applies", () => {
+    const decision = routeModel(base("x", { mode: "manual", manualModelId: "anthropic/claude-haiku-4.5" }));
+    assert.equal(decision.modelId, "anthropic/claude-haiku-4.5");
   });
 });

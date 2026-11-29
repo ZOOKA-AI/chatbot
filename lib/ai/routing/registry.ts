@@ -27,14 +27,21 @@ export type RegistryModel = {
   quality: number;
   /** Needs a paid plan (same list as paidModelIds). */
   paid: boolean;
+  /**
+   * Whether this deployment's AI Gateway account may call the model. The account is on the
+   * gateway's free tier: on 2026-11-29 production returned "Free tier users do not have access
+   * to this model" for anthropic/claude-haiku-4.5, while gemini-2.5-flash-lite and gpt-4.1-mini
+   * answered. "denied" is never routed to; set it back to "unknown" once gateway credits exist.
+   */
+  gatewayAccess?: "verified" | "denied" | "unknown";
 };
 
 export const REGISTRY_SNAPSHOT_DATE = "2026-11-28";
 
 export const MODEL_REGISTRY: RegistryModel[] = [
-  { id: "google/gemini-2.5-flash-lite", provider: "google", listed: true, tools: true, vision: true, reasoning: true, contextWindow: 1_048_576, inUsdPerMTok: 0.1, outUsdPerMTok: 0.4, tier: "economy", quality: 2, paid: false },
-  { id: "openai/gpt-4.1-mini", provider: "openai", listed: true, tools: true, vision: true, reasoning: false, contextWindow: 1_047_576, inUsdPerMTok: 0.4, outUsdPerMTok: 1.6, tier: "fast", quality: 3, paid: false },
-  { id: "anthropic/claude-haiku-4.5", provider: "anthropic", listed: true, tools: true, vision: true, reasoning: true, contextWindow: 200_000, inUsdPerMTok: 1, outUsdPerMTok: 5, tier: "balanced", quality: 4, paid: false },
+  { id: "google/gemini-2.5-flash-lite", provider: "google", listed: true, tools: true, vision: true, reasoning: true, contextWindow: 1_048_576, inUsdPerMTok: 0.1, outUsdPerMTok: 0.4, tier: "economy", quality: 2, paid: false, gatewayAccess: "verified" },
+  { id: "openai/gpt-4.1-mini", provider: "openai", listed: true, tools: true, vision: true, reasoning: false, contextWindow: 1_047_576, inUsdPerMTok: 0.4, outUsdPerMTok: 1.6, tier: "fast", quality: 3, paid: false, gatewayAccess: "verified" },
+  { id: "anthropic/claude-haiku-4.5", provider: "anthropic", listed: true, tools: true, vision: true, reasoning: true, contextWindow: 200_000, inUsdPerMTok: 1, outUsdPerMTok: 5, tier: "balanced", quality: 4, paid: false, gatewayAccess: "denied" },
   { id: "openai/gpt-5-mini", provider: "openai", listed: true, tools: true, vision: true, reasoning: true, contextWindow: 400_000, inUsdPerMTok: 0.25, outUsdPerMTok: 2, tier: "powerful", quality: 4, paid: true },
   { id: "groq/gpt-oss-120b", provider: "groq", listed: true, tools: true, vision: false, reasoning: true, contextWindow: 131_072, inUsdPerMTok: 0.1, outUsdPerMTok: 0.5, tier: "economy", quality: 3, paid: false },
   { id: "groq/gpt-oss-20b", provider: "groq", listed: true, tools: true, vision: false, reasoning: true, contextWindow: 131_072, inUsdPerMTok: 0.03, outUsdPerMTok: 0.14, tier: "economy", quality: 2, paid: false },

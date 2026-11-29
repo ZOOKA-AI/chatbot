@@ -1,5 +1,5 @@
 import type { TaskClassification, TaskType } from "./classifier";
-import { isCircuitOpen } from "./health";
+import { isAccessDenied, isCircuitOpen } from "./health";
 import { costUsd, MODEL_REGISTRY, type ModelTier, type RegistryModel } from "./registry";
 
 /**
@@ -106,6 +106,8 @@ export function routeModel(input: RouteInput): RouteDecision {
       ? "not served by the gateway"
       : input.unavailable.has(model.id)
         ? "provider not configured"
+        : model.gatewayAccess === "denied" || isAccessDenied(model.id)
+          ? "gateway account has no access"
         : model.paid && !input.allowPaid
           ? "needs a paid plan"
           : !model.tools
