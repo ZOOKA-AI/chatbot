@@ -8,10 +8,13 @@
  * roughly sixty tools and a three-part instruction answers from general knowledge instead of
  * planning.
  *
- * This narrows the tools exposed for that turn to the families the message actually names, plus
- * the tools every multi-step run needs. It never restricts a single-family or a general request:
- * focus applies only when two or more connector families are named, which is exactly the case
- * that failed. Everything else keeps the full toolset.
+ * This narrows the tools exposed for that turn to the connector families the message actually
+ * names. It narrows *connector* tools only: everything that is not a connector tool (documents,
+ * web search, memory, images, the browser, task planning, workspace and platform inspection) is
+ * always kept, because a request that names two connectors may also ask for a document, a search
+ * or a screenshot. It never restricts a single-family or a general request: focus applies only
+ * when two or more connector families are named, which is exactly the case that failed.
+ * Everything else keeps the full toolset.
  */
 
 type Family = {
@@ -40,18 +43,10 @@ const FAMILIES: Family[] = [
   { id: "x", tool: /^postToX$|^readXProfile$/i, words: /\btwitter\b|\bX\b|تويتر/i },
 ];
 
-/**
- * Tools a multi-step run needs whatever the family: the plan card, and the two calls that prove
- * a connection or explain a provider. They are cheap and the model is told to use them.
- */
-const ALWAYS = [
-  "showTaskProgress",
-  "testConnectorConnection",
-  "listConnectorMatrix",
-  "describeConnector",
-  "readPlatformSections",
-  "load_skill",
-];
+/** True when this tool belongs to a connector family, so it may be narrowed away. */
+function isConnectorTool(name: string): boolean {
+  return FAMILIES.some((family) => family.tool.test(name));
+}
 
 export function detectFamilies(text: string): string[] {
   const ids: string[] = [];
@@ -67,6 +62,10 @@ export function detectFamilies(text: string): string[] {
  * Null means "do not restrict": no family detected, or only one. A multi-connector request is the
  * only case where a narrowed set measurably helps, and restricting anything else would hide a
  * tool the user did not name.
+ *
+ * Only connector tools are ever removed. A request that names Gmail and Drive and also asks for a
+ * document keeps createDocument; one that names Vercel and GitHub and also asks to look something
+ * up keeps webSearch. Removing those would trade one silent failure for another.
  */
 export function focusToolNames(text: string, allNames: readonly string[]): string[] | null {
   if (!text.trim()) return null;
@@ -74,11 +73,13 @@ export function focusToolNames(text: string, allNames: readonly string[]): strin
   if (families.length < 2) return null;
 
   const wanted = FAMILIES.filter((family) => families.includes(family.id));
-  const focused = allNames.filter(
-    (name) => ALWAYS.includes(name) || wanted.some((family) => family.tool.test(name)),
-  );
   // A family the message names may have no tools in this deployment (not connected, not built).
-  // If narrowing leaves nothing beyond the always-on core, keep the full set rather than hiding
-  // everything: the model must still be able to answer and say what is unavailable.
-  return focused.filter((name) => !ALWAYS.includes(name)).length >= 2 ? focused : null;
+  // Narrowing would then hide every tool that could still answer the rest of the request, so
+  // keep the full set and let the model say which part is unavailable.
+  if (wanted.some((family) => !allNames.some((name) => family.tool.test(name)))) return null;
+
+  const focused = allNames.filter(
+    (name) => !isConnectorTool(name) || wanted.some((family) => family.tool.test(name)),
+  );
+  return focused.length >= 2 ? focused : null;
 }
