@@ -64,6 +64,9 @@ jobs:
 
       - name: Diagnose (read-only)
         if: inputs.mode == 'diagnose'
+        env:
+          PROBE_CHAT_ID: 9224785d-4994-4a4e-9049-6510f81a2558
+          PROBE_ORG_ID: 786e49db-5400-42b1-9bf2-f41ab1b864ca
         run: node scripts/release/db-diagnose.mjs
 
       - name: Plan (read-only)

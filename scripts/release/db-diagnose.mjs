@@ -37,6 +37,17 @@ try {
     ORDER BY "createdAt" DESC
     LIMIT 10`);
   console.log(`== migrate audit rows: ${audit.length}`);
+  // Chat persistence check for one production chat seen in the logs (ids and counts only, no content).
+  const probeChat = process.env.PROBE_CHAT_ID;
+  const probeOrg = process.env.PROBE_ORG_ID;
+  if (probeChat) {
+    const rows = await sql.begin("read only", async (tx) => ({
+      chat: await tx`select count(*)::int as n, min("createdAt") as created from "Chat" where id = ${probeChat}`,
+      msgs: await tx`select role, count(*)::int as n from "Message_v2" where "chatId" = ${probeChat} group by role order by role`,
+      projects: probeOrg ? await tx`select count(*)::int as n, max("createdAt") as newest from "Project" where "organizationId" = ${probeOrg} and "createdAt" >= '2026-11-29T06:11:00Z' and "createdAt" < '2026-11-29T06:12:00Z'` : [],
+    }));
+    console.log(`== chat persistence: chat_rows=${rows.chat[0].n} created=${rows.chat[0].created ? new Date(rows.chat[0].created).toISOString() : "-"} messages=${JSON.stringify(rows.msgs)} projects_created_06_11=${JSON.stringify(rows.projects)}`);
+  }
   for (const r of audit) console.log(`audit ${new Date(r.createdAt).toISOString()} action=${r.action} outcome=${r.outcome} metadata=${JSON.stringify(r.metadata)}`);
 } finally {
   await sql.end();
