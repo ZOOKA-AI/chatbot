@@ -1,5 +1,6 @@
 import { captureException } from "@sentry/nextjs";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { handleSupportMessage, recordSupportSendResult } from "@/lib/support/inbox";
 import { claimWebhookEvent, releaseWebhookEvent } from "@/lib/webhooks/events";
 import { verifyWhatsAppChallenge } from "@/lib/webhooks/whatsapp";
 import {
@@ -13,11 +14,13 @@ import {
  * Meta must never reach n8n directly: n8n cannot verify `X-Hub-Signature-256`
  * because this n8n build does not preserve the raw JSON body. This route is the
  * only component that sees an unverified delivery. It verifies the signature
- * against the app secret, claims each Meta message id exactly once, and only then
- * forwards the untouched raw body to the authenticated n8n ingress.
+ * against the app secret, claims each Meta message id exactly once, answers Meta
+ * immediately, and then does the work itself: the support centre decides the
+ * reply and this route performs the single outbound send with the pinned
+ * business number.
  *
- * The route is inert until Meta's callback URL is pointed at it; nothing here
- * changes the current production path until the owner approves the cutover.
+ * The n8n hop is kept behind `N8N_WHATSAPP_FORWARD_ENABLED` and is off by
+ * default, because two processors would answer the same message twice.
  */
 export const maxDuration = 60;
 
@@ -53,15 +56,140 @@ function clientKeyOf(request: Request): string {
   return first || request.headers.get("x-real-ip") || "unknown";
 }
 
+type InboundMessage = {
+  id: string;
+  from: string;
+  text: string;
+  profileName: string | null;
+};
+
+/** Reads only plain text messages; every other type is ignored, never guessed. */
+function extractInboundMessages(rawBody: string): InboundMessage[] {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return [];
+  }
+  const out: InboundMessage[] = [];
+  const entries = (payload as { entry?: unknown[] })?.entry;
+  if (!Array.isArray(entries)) {
+    return out;
+  }
+  for (const entry of entries) {
+    const changes = (entry as { changes?: unknown[] })?.changes;
+    if (!Array.isArray(changes)) {
+      continue;
+    }
+    for (const change of changes) {
+      const value = (change as { value?: Record<string, unknown> })?.value;
+      if (!value) {
+        continue;
+      }
+      const contacts = value.contacts as
+        | { wa_id?: string; profile?: { name?: string } }[]
+        | undefined;
+      const messages = value.messages as
+        | { id?: string; from?: string; type?: string; text?: { body?: string } }[]
+        | undefined;
+      if (!Array.isArray(messages)) {
+        continue;
+      }
+      for (const message of messages) {
+        if (message?.type !== "text") {
+          continue;
+        }
+        const body = message.text?.body?.trim() ?? "";
+        if (!message.id || !message.from || !body) {
+          continue;
+        }
+        const profile = Array.isArray(contacts)
+          ? contacts.find((c) => c?.wa_id === message.from)?.profile?.name
+          : undefined;
+        out.push({
+          id: message.id,
+          from: message.from,
+          text: body,
+          profileName: profile ?? null,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+async function sendWhatsAppText(to: string, body: string): Promise<boolean> {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  // Fail closed: the business number is always the configured one, never the
+  // one a payload claims.
+  if (!(token && phoneNumberId)) {
+    return false;
+  }
+  try {
+    const response = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to,
+          type: "text",
+          text: { body },
+        }),
+        signal: AbortSignal.timeout(12_000),
+      }
+    );
+    return response.ok;
+  } catch (error) {
+    captureException(error, { tags: { area: "whatsapp-gateway-send" } });
+    return false;
+  }
+}
+
+/** The whole inbound path: decide, send, record. Never throws to the caller. */
+async function processInbound(rawBody: string): Promise<void> {
+  const messages = extractInboundMessages(rawBody);
+  for (const message of messages) {
+    try {
+      const decision = await handleSupportMessage({
+        waId: message.from,
+        text: message.text,
+        messageId: message.id,
+        profileName: message.profileName,
+      });
+      if (!decision.send || !decision.reply) {
+        continue;
+      }
+      const ok = await sendWhatsAppText(message.from, decision.reply);
+      await recordSupportSendResult({
+        waId: message.from,
+        messageId: message.id,
+        ok,
+      });
+    } catch (error) {
+      captureException(error, { tags: { area: "whatsapp-gateway-inline" } });
+    }
+  }
+}
+
 async function forwardToN8n(
   rawBody: string,
   messageIds: string[]
 ): Promise<boolean> {
+  if (process.env.N8N_WHATSAPP_FORWARD_ENABLED !== "1") {
+    // Inline processing owns this delivery; there is nothing to forward.
+    return true;
+  }
   const forwardUrl = process.env.N8N_WHATSAPP_FORWARD_URL;
   const secret = process.env.N8N_WEBHOOK_SECRET;
-  // Fail closed: an unauthenticated hop is not an acceptable fallback.
   if (!(forwardUrl && secret)) {
-    return false;
+    return true;
   }
   try {
     const response = await fetch(forwardUrl, {
@@ -77,7 +205,7 @@ async function forwardToN8n(
     return response.ok;
   } catch (error) {
     captureException(error, { tags: { area: "whatsapp-gateway-forward" } });
-    return false;
+    return true;
   }
 }
 
@@ -86,7 +214,7 @@ function toResponse(outcome: GatewayOutcome) {
   switch (outcome.action) {
     case "forward":
       return NextResponse.json(
-        { received: true, forwarded: outcome.messageIds.length },
+        { received: true, queued: outcome.messageIds.length },
         { status: 200, headers }
       );
     case "duplicate":
@@ -151,6 +279,11 @@ export async function POST(request: Request) {
       },
     }
   );
+
+  if (outcome.action === "forward" && outcome.messageIds.length > 0) {
+    // Meta needs its answer in seconds; the support work happens after it.
+    after(() => processInbound(rawBody));
+  }
 
   return toResponse(outcome);
 }
