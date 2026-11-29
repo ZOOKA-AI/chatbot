@@ -27,6 +27,7 @@ import { useGuestQuota } from "@/hooks/use-guest-quota";
 import { localizeAgentModeErrorCause } from "@/lib/ai/agent-mode-errors";
 import { CHAT_TEXT_TOO_LONG, chatTextLimitMessage } from "@/lib/chat-input-limit";
 import { refreshAgentQuotaIfNeeded } from "@/lib/ai/agent-quota-refresh";
+import { useSession } from "next-auth/react";
 import { readAgentModePreference, writeAgentModePreference } from "@/lib/agent/agent-mode-preference";
 import { rememberLastUserMessage, restorePendingTask, takePendingTask } from "@/lib/agent/pending-task";
 import { modelSupportsTools } from "@/lib/ai/models";
@@ -62,6 +63,8 @@ export function Chat({
   autoResume: boolean;
 }) {
   const router = useRouter();
+  const { data: session } = useSession();
+  const sessionUserId = session?.user?.id ?? null;
 
   const { visibilityType } = useChatVisibility({
     chatId: id,
@@ -118,19 +121,20 @@ export function Chat({
   // The server still decides on every request whether Agent mode may run.
   useEffect(() => {
     if (searchParams.get("mode") === "work") return;
-    const remembered = readAgentModePreference(id);
+    if (!sessionUserId) return;
+    const remembered = readAgentModePreference(sessionUserId, id);
     if (remembered && canUseAgentMode && modelSupportsTools(currentModelIdRef.current)) {
       setAgentMode(true);
     }
-    // Once per chat: later changes come from the toggle itself.
+    // Once per chat and user (the session loads after mount): later changes come from the toggle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, sessionUserId]);
   const changeAgentMode = useCallback(
     (next: boolean) => {
       setAgentMode(next);
-      writeAgentModePreference(id, next);
+      writeAgentModePreference(sessionUserId, id, next);
     },
-    [id],
+    [id, sessionUserId],
   );
 
   const {
