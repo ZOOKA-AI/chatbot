@@ -37,6 +37,18 @@ try {
     ORDER BY "createdAt" DESC
     LIMIT 10`);
   console.log(`== migrate audit rows: ${audit.length}`);
+  // Owner discovery (read-only): platform roles, their workspaces, roles and plans. Emails masked.
+  {
+    const mask = (e) => (typeof e === "string" && e.includes("@") ? `${e.slice(0, 2)}***@${e.split("@")[1]}` : "-");
+    const o = await sql.begin("read only", async (tx) => ({
+      roles: await tx`select pr."userId", pr.role, u.email from "PlatformRole" pr join "User" u on u.id = pr."userId" order by pr.role`.catch(() => []),
+      members: await tx`select m."userId", m."organizationId", m.role, o.name, s.plan, s.status from "OrganizationMember" m join "Organization" o on o.id = m."organizationId" left join "Subscription" s on s."organizationId" = m."organizationId" where m."userId" in (select "userId" from "PlatformRole") or m."organizationId" in (${process.env.CONNECTOR_ORG_ID ?? null}::uuid, 'd5b2ccbd-341a-4091-b3c2-d1e251394189'::uuid) order by m.role`.catch((e) => [{ name: "query_failed " + String(e.message).slice(0, 60) }]),
+      approvals: await tx`select status, count(*)::int as n from "AgentApproval" group by status`.catch(() => []),
+    }));
+    for (const r of o.roles) console.log(`owner platformRole user=${r.userId} role=${r.role} email=${mask(r.email)}`);
+    for (const m of o.members) console.log(`owner member user=${m.userId} org=${m.organizationId} role=${m.role} name=${m.name} plan=${m.plan ?? "-"} status=${m.status ?? "-"}`);
+    for (const a of o.approvals) console.log(`owner approvals status=${a.status} n=${a.n}`);
+  }
   // Connector evidence for one workspace: which providers hold a credential (names, scopes, dates;
   // never an encrypted column) and the stored results of real connector calls in one chat.
   const connOrg = process.env.CONNECTOR_ORG_ID;
