@@ -84,6 +84,13 @@ import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { focusToolNames } from "@/lib/ai/tools/focus";
 import { progressGuard } from "@/lib/ai/agent/progress-guard";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
+import {
+  createCancelVideoGeneration,
+  createGenerateVideo,
+  createGetImageGenerationStatus,
+  createGetVideoGenerationStatus,
+} from "@/lib/ai/tools/generate-video";
+
 import { createSaveMemory } from "@/lib/ai/tools/save-memory";
 import { createLoadSkill, workspaceSkillsPrompt } from "@/lib/ai/tools/load-skill";
 import { listAgentMemories } from "@/lib/db/agent-memory";
@@ -751,6 +758,18 @@ async function POSTImpl(request: Request) {
             organizationId: workspaceContext.organizationId,
           }),
           generateImage: createGenerateImage({
+            organizationId: workspaceContext.organizationId,
+          }),
+          generateVideo: createGenerateVideo({
+            organizationId: workspaceContext.organizationId,
+          }),
+          getVideoGenerationStatus: createGetVideoGenerationStatus({
+            organizationId: workspaceContext.organizationId,
+          }),
+          getImageGenerationStatus: createGetImageGenerationStatus({
+            organizationId: workspaceContext.organizationId,
+          }),
+          cancelVideoGeneration: createCancelVideoGeneration({
             organizationId: workspaceContext.organizationId,
           }),
           saveMemory: createSaveMemory({
