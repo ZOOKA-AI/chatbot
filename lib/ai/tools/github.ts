@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getIntegrationTokens } from "@/lib/integrations/catalog";
-import { getOAuthAccessToken } from "@/lib/integrations/oauth/store";
+import { getOAuthAccessToken, getStoredOAuthTokenBundle } from "@/lib/integrations/oauth/store";
 import { type ConnectorState, reauthorizationUrl } from "@/lib/agent/connector-status";
 
 /**
@@ -52,10 +52,18 @@ type GhResult = { ok: true; data: unknown; status: number } | GhFailure;
  * pasted a token saw "connected" on the card and "not connected" here.
  */
 async function githubToken(organizationId: string) {
-  const oauth = await getOAuthAccessToken(organizationId, "github");
-  if (oauth) return oauth;
+  // An expired OAuth token was preferred over a working one: production 2026-11-29, the OAuth row
+  // expired on 2026-11-19 and every GitHub read answered "GitHub rejected the stored token" while
+  // a valid token sat in integration_connection. The OAuth token is used only while it is current.
+  const bundle = await getStoredOAuthTokenBundle(organizationId, "github").catch(() => null);
+  const oauthCurrent =
+    bundle?.tokens.accessToken &&
+    (!bundle.tokenExpiresAt || bundle.tokenExpiresAt.getTime() > Date.now() + 60_000);
+  if (oauthCurrent) return bundle.tokens.accessToken as string;
   const stored = await getIntegrationTokens(organizationId, "github").catch(() => null);
-  return typeof stored?.accessToken === "string" && stored.accessToken ? stored.accessToken : null;
+  if (typeof stored?.accessToken === "string" && stored.accessToken) return stored.accessToken;
+  // Nothing else stored: the expired token still yields an honest AUTH_EXPIRED from GitHub.
+  return (bundle?.tokens.accessToken as string | undefined) ?? (await getOAuthAccessToken(organizationId, "github"));
 }
 
 async function gh(

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { chatModels } from "@/lib/ai/models";
-import { delistedModelIds } from "@/lib/ai/routing/registry";
+import { delistedModelIds, gatewayDeniedModelIds } from "@/lib/ai/routing/registry";
 
 /**
  * Model ids this deployment cannot serve, so the selector can hide them instead
@@ -18,6 +18,7 @@ export function GET() {
         ...new Set([
           ...unavailableModelIds(chatModels.map((model) => model.id), process.env),
           ...delistedModelIds(),
+          ...gatewayDeniedModelIds(),
         ]),
       ],
     },

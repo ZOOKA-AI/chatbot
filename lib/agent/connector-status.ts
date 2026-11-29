@@ -199,3 +199,65 @@ export function providerForTool(toolName: string, input?: unknown): string | nul
   }
   return null;
 }
+
+/** The six states the in-chat connector panel shows. */
+export const PANEL_STATES = [
+  "CONNECTED",
+  "VERIFIED",
+  "AUTH_EXPIRED",
+  "PERMISSION_DENIED",
+  "UNSUPPORTED",
+  "NOT_CONFIGURED",
+] as const;
+export type PanelState = (typeof PANEL_STATES)[number];
+
+export const PANEL_STATE_LABELS: Record<PanelState, { ar: string; en: string }> = {
+  CONNECTED: { ar: "متصل (لم يُتحقق)", en: "Connected (not verified)" },
+  VERIFIED: { ar: "مُتحقق بقراءة حية", en: "Verified by a live read" },
+  AUTH_EXPIRED: { ar: "انتهى التفويض", en: "Authorization expired" },
+  PERMISSION_DENIED: { ar: "صلاحية مرفوضة", en: "Permission denied" },
+  UNSUPPORTED: { ar: "غير مدعوم هنا", en: "Unsupported here" },
+  NOT_CONFIGURED: { ar: "غير مُعد", en: "Not configured" },
+};
+
+/**
+ * Maps a stored status or a live probe result onto the panel's six states. Only a live read that
+ * answered is VERIFIED; a stored credential alone is CONNECTED. A provider with no live read path
+ * is UNSUPPORTED rather than "failed", and an unreachable provider stays CONNECTED (the credential
+ * may be fine) so the user retries instead of reconnecting for nothing.
+ */
+export function panelState(input: {
+  stored: "connected" | "needs_reconnect" | "none";
+  probe?: { state: ConnectorState; code?: string | null } | null;
+}): PanelState {
+  const probe = input.probe;
+  if (probe) {
+    if (probe.code === "no_probe") return "UNSUPPORTED";
+    switch (probe.state) {
+      case "VERIFIED":
+        return "VERIFIED";
+      case "AUTH_EXPIRED":
+        return "AUTH_EXPIRED";
+      case "PERMISSION_DENIED":
+        return "PERMISSION_DENIED";
+      case "NOT_CONNECTED":
+        return "NOT_CONFIGURED";
+      default:
+        return input.stored === "none" ? "NOT_CONFIGURED" : "CONNECTED";
+    }
+  }
+  if (input.stored === "needs_reconnect") return "AUTH_EXPIRED";
+  return input.stored === "connected" ? "CONNECTED" : "NOT_CONFIGURED";
+}
+
+/** Providers the in-chat panel lists, in order. */
+export const PANEL_PROVIDERS = [
+  "github",
+  "gmail",
+  "google_drive",
+  "google_calendar",
+  "google_ads",
+  "n8n",
+  "vercel",
+  "supabase",
+] as const;

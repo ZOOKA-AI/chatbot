@@ -42,9 +42,11 @@ import { classifyTask } from "@/lib/ai/routing/classifier";
 import { isAccessDeniedError, recordModelAccessDenied, recordModelFailure, recordModelSuccess } from "@/lib/ai/routing/health";
 import { costUsd } from "@/lib/ai/routing/registry";
 import { costCeilingFor, parseRoutingSelection, type RouteDecision, routeModel } from "@/lib/ai/routing/router";
+import { gatewayDeniedModelIds } from "@/lib/ai/routing/registry";
 import { type RequestHints, systemPrompt } from "@/lib/ai/prompts";
 import {
   describeModelRoute,
+  GATEWAY_FALLBACK_MODEL,
   getLanguageModel,
   type ModelFallbackEvent,
   modelIdentityLine,
@@ -119,6 +121,14 @@ import { CHAT_TEXT_TOO_LONG } from "@/lib/chat-input-limit";
 // no explanation. At 240s inside a 60s route the graceful "this ran long, say
 // continue" message could never be sent.
 const RESPONSE_TIMEOUT_MS = 55_000;
+
+/** The read-only connector health tools, offered outside Agent mode (no content, no writes). */
+const CONNECTOR_STATUS_TOOL_NAMES = ["listConnectorMatrix", "testConnectorConnection", "describeConnector"] as const;
+function pickConnectorStatusTools<T extends Record<string, unknown>>(all: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(all).filter(([name]) => (CONNECTOR_STATUS_TOOL_NAMES as readonly string[]).includes(name)),
+  ) as Partial<T>;
+}
 
 export const maxDuration = 60;
 
@@ -260,6 +270,24 @@ async function POSTImpl(request: Request) {
         "bad_request:api",
         `Model ${selectedChatModel} is not available on this deployment`,
       ).toResponse();
+    }
+    // A manual pick the gateway is known to refuse failed on every step of every reply before
+    // falling over (production 2026-11-29: anthropic/claude-haiku-4.5, 2-3 failures per reply).
+    // Substitute once, up front, and report the switch so the reply still names both models.
+    const requestedModel = selectedChatModel;
+    let knownDeniedFallback: ModelFallbackEvent | undefined;
+    if (
+      routingMode === "manual" &&
+      selectedChatModel !== GATEWAY_FALLBACK_MODEL &&
+      gatewayDeniedModelIds().includes(selectedChatModel) &&
+      describeModelRoute(selectedChatModel).provider === "gateway"
+    ) {
+      knownDeniedFallback = {
+        from: selectedChatModel,
+        to: GATEWAY_FALLBACK_MODEL,
+        reason: "gateway_access_denied: this model is refused for this account, substituted before the call",
+      };
+      selectedChatModel = GATEWAY_FALLBACK_MODEL;
     }
     const supportsTools = modelSupportsTools(selectedChatModel);
 
@@ -561,6 +589,22 @@ async function POSTImpl(request: Request) {
     const connectorTools = agentAccessAuthorized
       ? createConnectorTools(workspaceContext.organizationId, session.user.id, { chatId: id })
       : {};
+    // Connector health outside Agent mode: whether each connection exists and authenticates, by a
+    // live identity call, never the user's content. Production 2026-11-29: with Agent mode off (it
+    // was off on every reply that day) the model had no connector tool at all and answered that
+    // connectors were unavailable. Content reads and every write stay behind Agent mode and approval.
+    // Same audience as POST /api/integrations/[provider]/probe: owners and admins of an entitled
+    // workspace.
+    const connectorStatusEnabled =
+      !agentAccessAuthorized &&
+      platformToolsEnabled &&
+      entitlements.canConnectIntegrations &&
+      (workspaceContext.role === "owner" || workspaceContext.role === "admin");
+    const connectorStatusTools = connectorStatusEnabled
+      ? pickConnectorStatusTools(
+          createConnectorTools(workspaceContext.organizationId, session.user.id, { chatId: id }),
+        )
+      : {};
     const browserTools = agentAccessAuthorized
       ? createBrowserTools({
           organizationId: workspaceContext.organizationId,
@@ -618,7 +662,7 @@ async function POSTImpl(request: Request) {
     // What actually answers, decided by the server and reported with the reply. The selector
     // only says what was asked for; the route can change it, and the gateway can fall back.
     const modelRoute = describeModelRoute(selectedChatModel);
-    let modelFallback: ModelFallbackEvent | undefined;
+    let modelFallback: ModelFallbackEvent | undefined = knownDeniedFallback;
 
     // One handler for both layers: model errors arrive as stream chunks through
     // toUIMessageStream, and errors thrown in execute through createUIMessageStream.
@@ -715,6 +759,7 @@ async function POSTImpl(request: Request) {
           ...googleAdsTools,
           ...integrationSetupTools,
           ...connectorTools,
+          ...connectorStatusTools,
           ...platformTools,
           ...browserTools,
         });
@@ -754,7 +799,11 @@ async function POSTImpl(request: Request) {
             agentAccessAuthorized
               ? "You are in Agent mode. Follow a clear workflow: briefly state your understanding and intended next step, use available tools when useful, then summarize what actually succeeded and what remains. Report tool errors honestly, distinguish verified results from assumptions, and cite sources returned by tools. Google Drive is read-only and Gmail supports search, read and send, all only when a tool returns data; never claim a mail was sent unless sendGmailMessage returns an id; GitHub supports reading repositories and issues, and writing only after the user approves each action (issues, comments, commits to a non-default branch, and pull requests); never merge and never claim a GitHub write happened unless the tool returns a url; Notion and Shopify are unavailable. Never claim to have accessed data unless a tool confirms it. ZOOKA platform sections: call readPlatformSections to see which sections you can read or act on; read projects, agents, skills, scheduled tasks, usage, approvals and integration health with the list/read tools; createWorkspaceProject creates a project after the user approves the call in the chat; call it directly when asked, the chat shows Approve and Deny buttons, so do not ask for confirmation in text first. To check a connector (GitHub, n8n, Vercel, Supabase, Gmail, Google Drive, Google Ads...) call testConnectorConnection; only state VERIFIED means it works, and when it returns reauthorizeUrl tell the user to use the reconnect button. Do not say tool execution or browser control is unavailable when the tools listed for this reply include them; if a tool you need is missing, name it and say NOT AVAILABLE for this request."
               : platformToolsEnabled
-                ? "ZOOKA workspace tools are available in this chat: call readPlatformSections, listWorkspaceProjects, listWorkspaceAgents, listScheduledTasks, readWorkspaceUsage and the other list/read tools to answer about this workspace from real data, and createWorkspaceProject to create a project. When the user asks for a project, call createWorkspaceProject directly: the chat shows the user Approve and Deny buttons for that call, so do not ask for confirmation in text first. Never say you cannot access the user's projects or platform data while these tools are listed. Connectors and external actions need Agent mode."
+                ? `ZOOKA workspace tools are available in this chat: call readPlatformSections, listWorkspaceProjects, listWorkspaceAgents, listScheduledTasks, readWorkspaceUsage and the other list/read tools to answer about this workspace from real data, and createWorkspaceProject to create a project. When the user asks for a project, call createWorkspaceProject directly: the chat shows the user Approve and Deny buttons for that call, so do not ask for confirmation in text first. Never say you cannot access the user's projects or platform data while these tools are listed. ${
+                    connectorStatusEnabled
+                      ? "Connector health is available here: call testConnectorConnection for a provider (github, gmail, google_drive, google_calendar, google_ads, n8n, vercel, supabase...) to get its real state, HTTP status and a reauthorizeUrl, and listConnectorMatrix for what exists. "
+                      : ""
+                  }Reading a connector's content (mail, files, repositories, workflows) and every external action need Agent mode, which is OFF for this message. When asked for that, do not say it is unavailable or impossible: say "Agent mode is off" and tell the user to turn on the Agent mode button under the message box, then ask again.`
                 : ""
           }`,
           messages: modelMessages,
@@ -826,7 +875,7 @@ async function POSTImpl(request: Request) {
             : null;
         const report: RunReport = {
           model: {
-            requested: selectedChatModel,
+            requested: requestedModel,
             served,
             ...(providerModelId ? { providerModelId } : {}),
             provider: modelRoute.provider,

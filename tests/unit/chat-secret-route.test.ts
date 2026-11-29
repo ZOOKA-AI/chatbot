@@ -60,6 +60,7 @@ vi.mock("@/lib/ai/provider-diagnostics", () => ({
 vi.mock("@/lib/ai/generate-chat-title", () => ({ generateChatTitle: mocks.title }));
 vi.mock("@/lib/ai/private-image-messages", () => ({ resolvePrivateImageMessages: async (messages: unknown) => messages }));
 vi.mock("@/lib/ai/providers", () => ({
+  GATEWAY_FALLBACK_MODEL: "openai/gpt-4.1-mini",
   getLanguageModel: () => ({}),
   describeModelRoute: (id: string) => ({ provider: "test", expected: id }),
   modelIdentityLine: (id: string) => `model ${id}`,

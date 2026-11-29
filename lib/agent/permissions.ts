@@ -43,6 +43,8 @@ const EXPLICIT: Record<string, AgentAction> = {
   // The registered tool name (route.ts); reads an enabled skill's instructions, changes nothing.
   load_skill: "READ",
   requestSuggestions: "READ",
+  // Static registry matrix: lists what exists, reads nothing from any provider.
+  listConnectorMatrix: "READ",
   testConnectorConnection: "READ",
   runConnectorRead: "READ",
   describeConnector: "READ",
