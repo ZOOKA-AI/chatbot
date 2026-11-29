@@ -58,7 +58,11 @@ vi.mock("@/lib/ai/provider-diagnostics", () => ({
 }));
 vi.mock("@/lib/ai/generate-chat-title", () => ({ generateChatTitle: mocks.title }));
 vi.mock("@/lib/ai/private-image-messages", () => ({ resolvePrivateImageMessages: async (messages: unknown) => messages }));
-vi.mock("@/lib/ai/providers", () => ({ getLanguageModel: () => ({}) }));
+vi.mock("@/lib/ai/providers", () => ({
+  getLanguageModel: () => ({}),
+  describeModelRoute: (id: string) => ({ provider: "test", expected: id }),
+  modelIdentityLine: (id: string) => `model ${id}`,
+}));
 vi.mock("@/lib/ai/tracing", () => ({
   createChatTracing: () => ({ flush: () => {}, streamText: mocks.model }),
 }));
@@ -95,7 +99,10 @@ beforeEach(() => {
   mocks.chat.mockResolvedValue(null);
   mocks.prior.mockResolvedValue([]);
   mocks.title.mockResolvedValue(null);
-  mocks.model.mockReturnValue({ toUIMessageStream: () => ({}) });
+  mocks.model.mockReturnValue({
+    toUIMessageStream: () => (async function* () {})(),
+    response: Promise.resolve({ modelId: "chat-model" }),
+  });
 });
 
 describe("chat POST secret handling", () => {

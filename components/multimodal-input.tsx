@@ -40,7 +40,11 @@ import {
   modelSupportsTools,
   modelsByProvider,
 } from "@/lib/ai/models";
-import { MAX_CHAT_TEXT_LENGTH, chatTextLimitMessage } from "@/lib/chat-input-limit";
+import {
+  MAX_CHAT_TEXT_LENGTH,
+  chatTextCounterState,
+  chatTextLimitMessage,
+} from "@/lib/chat-input-limit";
 import { AGENT_DRAFT_KEY, parseAgentDraft } from "@/lib/studio-media";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -584,6 +588,28 @@ function PureMultimodalInput({
             rows={1}
             value={input}
           />
+          {chatTextCounterState(input.length) !== "hidden" ? (
+            <div
+              aria-live="polite"
+              className={cn(
+                "px-2 pb-1 text-end text-xs tabular-nums",
+                chatTextCounterState(input.length) === "over"
+                  ? "font-semibold text-destructive"
+                  : chatTextCounterState(input.length) === "warning"
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-muted-foreground"
+              )}
+              data-testid="chat-char-counter"
+            >
+              {input.length.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")} /{" "}
+              {MAX_CHAT_TEXT_LENGTH.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}
+              {chatTextCounterState(input.length) === "over"
+                ? lang === "ar"
+                  ? " — قسّم الرسالة"
+                  : " — split the message"
+                : null}
+            </div>
+          ) : null}
         </div>
         <PromptInputToolbar className="min-w-0 items-end gap-2 border-top-0! border-t-0! p-0 shadow-none dark:border-0 dark:border-transparent!">
           <PromptInputTools className="min-w-0 flex-1 flex-wrap gap-0 sm:gap-0.5">

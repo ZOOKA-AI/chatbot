@@ -24,6 +24,8 @@ import { MessageEditor } from "./message-editor";
 import { MessageReasoning } from "./message-reasoning";
 import { PreviewAttachment } from "./preview-attachment";
 import { Weather } from "./weather";
+import { RunReportPanel } from "./agent/run-report";
+import { ToolExecutionCard } from "./agent/tool-execution-card";
 
 const GITHUB_WRITE_TOOLS = new Set([
   "createGitHubIssue",
@@ -54,6 +56,10 @@ const PurePreviewMessage = ({
   requiresScrollPadding: boolean;
 }) => {
   const [mode, setMode] = useState<"view" | "edit">("view");
+
+  const runReport = message.parts.find((part) => part.type === "data-run-report") as
+    | { type: "data-run-report"; data: import("@/lib/ai/execution-status").RunReport }
+    | undefined;
 
   const attachmentsFromMessage = message.parts.filter(
     (part) => part.type === "file"
@@ -732,8 +738,22 @@ const PurePreviewMessage = ({
               );
             }
 
+            if (typeof type === "string" && type.startsWith("tool-")) {
+              return (
+                <ToolExecutionCard
+                  addToolApprovalResponse={addToolApprovalResponse}
+                  isReadonly={isReadonly}
+                  key={(part as { toolCallId?: string }).toolCallId ?? `tool-${index}`}
+                  ledger={runReport?.data.executions}
+                  part={part as never}
+                />
+              );
+            }
+
             return null;
           })}
+
+          {message.role === "assistant" && runReport && <RunReportPanel report={runReport.data} />}
 
           {!isReadonly && (
             <MessageActions

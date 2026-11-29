@@ -11,6 +11,13 @@ import { getN8nCredentials } from "@/lib/integrations/n8n/store";
 import { OAUTH_PROVIDERS, isOAuthProviderId } from "@/lib/integrations/oauth/config";
 import { getOAuthAccessToken } from "@/lib/integrations/oauth/store";
 import { TOKEN_PROVIDERS, isTokenProviderId } from "@/lib/integrations/token-providers";
+import { listGoogleAdsCustomers } from "@/lib/integrations/ryze/api";
+import {
+  type ConnectorState,
+  connectorStateFrom,
+  httpStatusFromText,
+  resolveProviderId,
+} from "@/lib/agent/connector-status";
 
 /**
  * One real call per integration, and the honest answer that comes back.
@@ -46,6 +53,10 @@ export type ProbeResult = {
   latencyMs: number;
   checkedAt: string;
   error: string | null;
+  /** The provider's own HTTP status, when a call reached it. Null when no call was made. */
+  httpStatus: number | null;
+  /** The one connector state every surface shows for this result. */
+  state: ConnectorState;
 };
 
 const PROBE_TIMEOUT_MS = 8_000;
@@ -76,17 +87,31 @@ async function timed<T>(work: (signal: AbortSignal) => Promise<T>): Promise<Time
   }
 }
 
-function failure(providerId: string, code: ProbeCode, error: string, latencyMs: number): ProbeResult {
+function failure(
+  providerId: string,
+  code: ProbeCode,
+  error: string,
+  latencyMs: number,
+  httpStatus: number | null = httpStatusFromText(error),
+  detail: ProbeResult["detail"] = {}
+): ProbeResult {
   return {
     providerId,
     code,
     ok: false,
     account: null,
-    detail: {},
+    detail,
     latencyMs,
     checkedAt: nowIso(),
     error,
+    httpStatus,
+    state: connectorStateFrom({ code, ok: false, httpStatus, error }),
   };
+}
+
+/** Success results: the state is VERIFIED only here, after a live call answered. */
+function verified(result: Omit<ProbeResult, "state" | "ok" | "code" | "error">): ProbeResult {
+  return { ...result, ok: true, code: "ok", error: null, state: "VERIFIED" };
 }
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
@@ -156,16 +181,14 @@ async function probeGoogle(providerId: string, workspaceId: string): Promise<Pro
   } catch {
     account = null;
   }
-  return {
+  return verified({
     providerId,
-    code: "ok",
-    ok: true,
     account,
     detail: { scopes: health.providers.join(",") },
     latencyMs: outcome.latencyMs,
     checkedAt: nowIso(),
-    error: null,
-  };
+    httpStatus: null,
+  });
 }
 
 /** OAuth providers (GitHub, Vercel): call the provider's own identity endpoint. */
@@ -201,7 +224,13 @@ async function probeOAuth(providerId: string, workspaceId: string): Promise<Prob
       cache: "no-store",
       signal,
     });
-    return { status: response.status, payload: await readJson(response) };
+    return {
+      status: response.status,
+      payload: await readJson(response),
+      // GitHub OAuth Apps list the granted scopes on every response; the value is a scope
+      // list, not a secret, and it is how a missing `repo` scope is told apart from a bad token.
+      scopes: response.headers.get("x-oauth-scopes"),
+    };
   });
   if ("error" in outcome) {
     return failure(
@@ -211,9 +240,32 @@ async function probeOAuth(providerId: string, workspaceId: string): Promise<Prob
       outcome.latencyMs
     );
   }
-  const { status, payload } = outcome.value;
+  const { status, payload, scopes } = outcome.value;
+  const grantKind = providerId === "github" ? (credentialSource === "oauth" ? "github_oauth_app" : "github_pasted_token") : credentialSource;
   if (status === 401 || status === 403) {
-    return failure(providerId, "unauthorized", `provider returned ${status}`, outcome.latencyMs);
+    return failure(
+      providerId,
+      status === 401 ? "unauthorized" : "provider_error",
+      `provider returned ${status}`,
+      outcome.latencyMs,
+      status,
+      { credentialSource, grantKind }
+    );
+  }
+  if (providerId === "github" && status >= 200 && status < 300 && typeof scopes === "string") {
+    const granted = scopes.split(",").map((scope) => scope.trim()).filter(Boolean);
+    // A fine-grained or GitHub App token answers with no x-oauth-scopes at all; only an
+    // OAuth token that lists scopes without `repo` is a proven missing permission.
+    if (credentialSource === "oauth" && !granted.includes("repo")) {
+      return failure(
+        providerId,
+        "provider_error",
+        "GitHub token lacks the repo scope required for repository access",
+        outcome.latencyMs,
+        403,
+        { credentialSource, grantKind, scopes: granted.join(",") }
+      );
+    }
   }
   if (status < 200 || status >= 300) {
     return failure(providerId, "provider_error", `provider returned ${status}`, outcome.latencyMs);
@@ -227,20 +279,20 @@ async function probeOAuth(providerId: string, workspaceId: string): Promise<Prob
   } catch {
     described = null;
   }
-  return {
+  return verified({
     providerId,
-    code: "ok",
-    ok: true,
     account: described?.accountName ?? null,
     detail: {
       status,
       accountId: described?.accountId ?? pick(payload, ["id", "user.id"]),
       credentialSource,
+      grantKind,
+      ...(typeof scopes === "string" ? { scopes } : {}),
     },
     latencyMs: outcome.latencyMs,
     checkedAt: nowIso(),
-    error: null,
-  };
+    httpStatus: status,
+  });
 }
 
 /** Pasted-token providers: the same validate URL and auth shape the connect card uses. */
@@ -300,16 +352,14 @@ async function probeToken(providerId: string, workspaceId: string): Promise<Prob
   } catch {
     account = null;
   }
-  return {
+  return verified({
     providerId,
-    code: "ok",
-    ok: true,
     account,
     detail: { status, ...(renewed ? { renewed: true } : {}) },
     latencyMs: outcome.latencyMs,
     checkedAt: nowIso(),
-    error: null,
-  };
+    httpStatus: status,
+  });
 }
 
 async function probeN8n(providerId: string, workspaceId: string): Promise<ProbeResult> {
@@ -337,16 +387,50 @@ async function probeN8n(providerId: string, workspaceId: string): Promise<ProbeR
       outcome.latencyMs
     );
   }
-  return {
+  return verified({
     providerId,
-    code: "ok",
-    ok: true,
     account: credentials.baseUrl,
     detail: { workflows: result.workflowCount ?? null },
     latencyMs: outcome.latencyMs,
     checkedAt: nowIso(),
-    error: null,
-  };
+    httpStatus: null,
+  });
+}
+
+/**
+ * Google Ads runs through the workspace's Ryze connection (Ryze holds the Google Ads developer
+ * token). The probe is the same read the agent tool makes - list accessible customers - and it
+ * returns only the count, never account names.
+ */
+async function probeGoogleAds(providerId: string, workspaceId: string): Promise<ProbeResult> {
+  const outcome = await timed(async () => listGoogleAdsCustomers(workspaceId));
+  if ("error" in outcome) {
+    return failure(
+      providerId,
+      outcome.timedOut ? "timeout" : "network_error",
+      outcome.error,
+      outcome.latencyMs
+    );
+  }
+  const result = outcome.value;
+  if (!result.ok) {
+    const notConnected = /not connected|connect ryze|ryze is not/i.test(result.error);
+    const notConfigured = /not configured/i.test(result.error);
+    return failure(
+      providerId,
+      notConnected ? "not_connected" : notConfigured ? "no_probe" : "provider_error",
+      result.error,
+      outcome.latencyMs
+    );
+  }
+  return verified({
+    providerId,
+    account: null,
+    detail: { via: "ryze", customers: result.data.count },
+    latencyMs: outcome.latencyMs,
+    checkedAt: nowIso(),
+    httpStatus: null,
+  });
 }
 
 /**
@@ -383,10 +467,8 @@ async function probeStripePlatform(providerId: string): Promise<ProbeResult> {
       outcome.latencyMs
     );
   }
-  return {
+  return verified({
     providerId,
-    code: "ok",
-    ok: true,
     account: pick(payload, ["settings.dashboard.display_name", "id", "email"]),
     detail: {
       status,
@@ -395,8 +477,8 @@ async function probeStripePlatform(providerId: string): Promise<ProbeResult> {
     },
     latencyMs: outcome.latencyMs,
     checkedAt: nowIso(),
-    error: null,
-  };
+    httpStatus: status,
+  });
 }
 
 /**
@@ -411,7 +493,9 @@ export async function probeIntegration(input: {
   providerId: string;
   userId?: string | null;
 }): Promise<ProbeResult> {
-  const { providerId, workspaceId } = input;
+  const workspaceId = input.workspaceId;
+  // "GitHub", "Google Drive", "google-ads": every spelling reaches the same stored id.
+  const providerId = resolveProviderId(input.providerId);
 
   if (getConnectorSpec(providerId)) {
     const outcome = await timed(async () =>
@@ -433,19 +517,21 @@ export async function probeIntegration(input: {
           : result.code === "network_error"
             ? "network_error"
             : "provider_error";
-      return failure(providerId, code, result.error, outcome.latencyMs);
+      const status =
+        "status" in result && typeof (result as { status?: unknown }).status === "number"
+          ? (result as { status: number }).status
+          : undefined;
+      return failure(providerId, code, result.error, outcome.latencyMs, status);
     }
     const summary = (result.summary ?? {}) as Record<string, unknown>;
-    return {
+    return verified({
       providerId,
-      code: "ok",
-      ok: true,
       account: typeof summary.accountName === "string" ? summary.accountName : null,
       detail: { status: result.status },
       latencyMs: outcome.latencyMs,
       checkedAt: nowIso(),
-      error: null,
-    };
+      httpStatus: typeof result.status === "number" ? result.status : null,
+    });
   }
 
   if (["google_drive", "gmail", "google_calendar"].includes(providerId)) {
@@ -470,6 +556,9 @@ export async function probeIntegration(input: {
   }
   if (providerId === "n8n") {
     return probeN8n(providerId, workspaceId);
+  }
+  if (providerId === "google_ads") {
+    return probeGoogleAds(providerId, workspaceId);
   }
   return failure(providerId, "no_probe", "no read path is implemented for this provider yet", 0);
 }
