@@ -104,8 +104,12 @@ export function attachPostgresPool<T>(
   events: PoolEvents = {}
 ): T {
   let current = create() as unknown as PoolLike;
+  let generation = 0;
 
-  const recycle = () => {
+  /** Swaps the pool once per generation: many reads stuck on the same pool cause one swap, not many. */
+  const recycle = (stuckOn: number) => {
+    if (stuckOn !== generation) return;
+    generation++;
     const old = current;
     const fresh = create() as unknown as PoolLike;
     Object.assign(fresh.options.parsers, old.options.parsers);
@@ -122,21 +126,27 @@ export function attachPostgresPool<T>(
   };
 
   /** Settles like `query`, or retries once on a fresh pool when it is stuck. */
-  const watch = (query: QueryLike, args: unknown[], originalThen: QueryLike["then"], retried: boolean): Promise<unknown> =>
+  const watch = (
+    query: QueryLike,
+    args: unknown[],
+    originalThen: QueryLike["then"],
+    retried: boolean,
+    issuedOn: number
+  ): Promise<unknown> =>
     new Promise((resolve, reject) => {
       let done = false;
       const timer = setTimeout(() => {
         if (done) return;
         done = true;
         events.onStuck?.({ label, retried });
-        console.error("db query stuck, recycling pool", label, retried ? "after retry" : "retrying");
-        recycle();
+        console.error("db query stuck", label, retried ? "after retry" : "retrying", issuedOn === generation ? "recycling pool" : "pool already recycled");
+        recycle(issuedOn);
         if (retried) {
           reject(new Error(`${label}: query did not answer within ${stuckAfterMs}ms (after a retry)`));
           return;
         }
         const again = replay(args, query.isRaw);
-        watch(again, args, again.then, true).then(resolve, reject);
+        watch(again, args, again.then, true, generation).then(resolve, reject);
       }, stuckAfterMs);
       originalThen.call(
         query,
@@ -157,6 +167,7 @@ export function attachPostgresPool<T>(
 
   const unsafe = (...args: unknown[]) => {
     holdUntilIdle();
+    const issuedOn = generation;
     const query = (current.unsafe as (...a: unknown[]) => QueryLike)(...args);
     if (typeof args[0] !== "string" || !READ.test(args[0])) return query;
     const originalThen = query.then;
@@ -166,7 +177,7 @@ export function attachPostgresPool<T>(
     Object.defineProperty(query, "then", {
       configurable: true,
       value(onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) {
-        settled ??= watch(query, args, originalThen, false);
+        settled ??= watch(query, args, originalThen, false, issuedOn);
         return settled.then(onFulfilled, onRejected);
       },
     });
