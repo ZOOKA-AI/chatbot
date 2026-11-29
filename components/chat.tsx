@@ -28,6 +28,7 @@ import { localizeAgentModeErrorCause } from "@/lib/ai/agent-mode-errors";
 import { CHAT_TEXT_TOO_LONG, chatTextLimitMessage } from "@/lib/chat-input-limit";
 import { refreshAgentQuotaIfNeeded } from "@/lib/ai/agent-quota-refresh";
 import { readAgentModePreference, writeAgentModePreference } from "@/lib/agent/agent-mode-preference";
+import { rememberLastUserMessage, restorePendingTask, takePendingTask } from "@/lib/agent/pending-task";
 import { modelSupportsTools } from "@/lib/ai/models";
 import { templateChatPrompt } from "@/lib/studio";
 import type { Vote } from "@/lib/db/schema";
@@ -284,10 +285,56 @@ export function Chat({
       if (!isGuest && agentModeRef.current) {
         agentRunPendingRef.current = true;
       }
+      const sent = args[0] as { parts?: Array<{ type: string; text?: string }> } | undefined;
+      const sentText = (sent?.parts ?? []).filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
+      if (sentText) rememberLastUserMessage(id, sentText);
       return rawSendMessage(...args);
     },
-    [isGuest, guestQuota, rawSendMessage],
+    [isGuest, guestQuota, rawSendMessage, id],
   );
+
+  // Back from a provider's consent screen (?connected=<provider> or ?connect_error=<provider>):
+  // check the connection live, then resume the request that needed it. A failed check keeps the
+  // request so Repair can resume it later; nothing is resent without a VERIFIED connection.
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    const connected = searchParams.get("connected");
+    const failed = searchParams.get("connect_error");
+    if (resumedRef.current || (!connected && !failed)) return;
+    resumedRef.current = true;
+    window.history.replaceState({}, "", `/chat/${id}`);
+    if (failed) {
+      toast({
+        type: "error",
+        description: lang === "ar" ? `لم يكتمل ربط ${failed}. استخدم «إصلاح الاتصال» من لوحة الموصلات.` : `Connecting ${failed} did not complete. Use Repair connection in the Connectors panel.`,
+      });
+      return;
+    }
+    const provider = connected as string;
+    const task = takePendingTask(id, provider);
+    void fetch(`/api/integrations/${encodeURIComponent(provider)}/probe`, { method: "POST", cache: "no-store" })
+      .then((response) => response.json().catch(() => null))
+      .then((result: { state?: string; httpStatus?: number | null } | null) => {
+        if (result?.state === "VERIFIED") {
+          toast({
+            type: "success",
+            description: lang === "ar" ? `تم التحقق من ${provider} بقراءة حية.${task ? " نستأنف طلبك." : ""}` : `${provider} verified by a live read.${task ? " Resuming your request." : ""}`,
+          });
+          if (task) {
+            sendMessage({ role: "user", parts: [{ type: "text", text: task.text }] });
+          }
+          return;
+        }
+        if (task) restorePendingTask(task);
+        toast({
+          type: "error",
+          description: lang === "ar" ? `${provider}: ${result?.state ?? "لم يُتحقق"} (HTTP ${result?.httpStatus ?? "—"}). لم نستأنف الطلب.` : `${provider}: ${result?.state ?? "not verified"} (HTTP ${result?.httpStatus ?? "—"}). The request was not resumed.`,
+        });
+      })
+      .catch(() => {
+        if (task) restorePendingTask(task);
+      });
+  }, [searchParams, id, lang, sendMessage]);
 
   const urlQuery = searchParams.get("query");
   // A studio template card hands the whole template over as chat context.

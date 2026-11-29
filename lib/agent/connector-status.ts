@@ -212,12 +212,12 @@ export const PANEL_STATES = [
 export type PanelState = (typeof PANEL_STATES)[number];
 
 export const PANEL_STATE_LABELS: Record<PanelState, { ar: string; en: string }> = {
-  CONNECTED: { ar: "متصل (لم يُتحقق)", en: "Connected (not verified)" },
-  VERIFIED: { ar: "مُتحقق بقراءة حية", en: "Verified by a live read" },
-  AUTH_EXPIRED: { ar: "انتهى التفويض", en: "Authorization expired" },
+  CONNECTED: { ar: "متصل · لم يُتحقق بعد", en: "Connected · not verified yet" },
+  VERIFIED: { ar: "مُتحقق بقراءة حية", en: "Verified" },
+  AUTH_EXPIRED: { ar: "منتهي", en: "Expired" },
   PERMISSION_DENIED: { ar: "صلاحية مرفوضة", en: "Permission denied" },
   UNSUPPORTED: { ar: "غير مدعوم هنا", en: "Unsupported here" },
-  NOT_CONFIGURED: { ar: "غير مُعد", en: "Not configured" },
+  NOT_CONFIGURED: { ar: "يحتاج إعداداً", en: "Setup required" },
 };
 
 /**
