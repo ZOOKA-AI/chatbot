@@ -199,3 +199,12 @@ describe("run reports across an approval", () => {
     }
   });
 });
+
+describe("read-only tools are not put behind approval", () => {
+  test("load_skill (the registered name) is a read", async () => {
+    const { actionForTool, requiresHumanApproval } = await import("@/lib/agent/permissions");
+    assert.equal(actionForTool("load_skill"), "READ");
+    assert.equal(requiresHumanApproval("load_skill"), false);
+    assert.equal(requiresHumanApproval("createWorkspaceProject"), true);
+  });
+});
