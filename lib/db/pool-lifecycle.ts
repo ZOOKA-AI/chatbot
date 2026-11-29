@@ -58,24 +58,143 @@ export function poolLifecycleOptions(idleSeconds: number = POOL_IDLE_TIMEOUT_SEC
   };
 }
 
-type QueryEntryPoints = {
+/**
+ * A read that has not answered after this long is treated as stuck, not slow. In production the
+ * stuck ones sit in Postgres as `active` / `ClientRead` on a parameterized statement: postgres.js
+ * with prepare:false sends Parse+Describe+Flush and waits for the parameter description before
+ * Bind/Execute, and through the pooler that answer sometimes never arrives (porsager/postgres#970).
+ * Nothing has executed at that point, so a read is safe to run again.
+ */
+export const QUERY_STUCK_AFTER_MS = 6000;
+
+/** The pieces of a postgres.js client this module touches. */
+type PoolLike = {
+  (...args: never[]): unknown;
   unsafe: (...args: never[]) => unknown;
   begin: (...args: never[]) => unknown;
+  end: (options?: { timeout?: number }) => Promise<void>;
+  options: { parsers: Record<string, unknown>; serializers: Record<string, unknown> };
 };
 
-/** Wraps a postgres.js client so every query and transaction keeps the instance awake until idle. */
-export function attachPostgresPool<T extends QueryEntryPoints>(
-  client: T,
-  idleSeconds: number = POOL_IDLE_TIMEOUT_SECONDS
+type QueryLike = PromiseLike<unknown> & { isRaw?: boolean | "values"; values?: () => unknown; raw?: () => unknown };
+
+const READ = /^\s*\(?\s*select\b/i;
+
+export type PoolEvents = {
+  onStuck?: (info: { label: string; retried: boolean }) => void;
+};
+
+/**
+ * A postgres.js pool that replaces itself when a query gets stuck.
+ *
+ * - Every query keeps the instance awake until idle connections close (holdUntilIdle).
+ * - A SELECT that does not settle within `stuckAfterMs` is abandoned: the pool is swapped for a
+ *   fresh one (the old one gets 5s to finish other work, then its sockets are destroyed, which also
+ *   frees the stuck backend), and the read runs once more on the fresh pool.
+ * - Writes and transactions are not timed: re-running them is not safe in general.
+ *
+ * Callers keep one object for the life of the process: drizzle holds it, so the swap is invisible
+ * to them. Type parsers and serializers set on the first pool (by drizzle and drizzleDateSafe) are
+ * carried over to each replacement.
+ */
+export function attachPostgresPool<T>(
+  create: () => T,
+  label = "db",
+  stuckAfterMs: number = QUERY_STUCK_AFTER_MS,
+  events: PoolEvents = {}
 ): T {
-  const target = client as unknown as Record<"unsafe" | "begin", (...args: unknown[]) => unknown>;
-  for (const name of ["unsafe", "begin"] as const) {
-    const original = target[name];
-    if (typeof original !== "function") continue;
-    target[name] = (...args: unknown[]) => {
-      holdUntilIdle(idleSeconds);
-      return original.apply(client, args);
-    };
-  }
-  return client;
+  let current = create() as unknown as PoolLike;
+
+  const recycle = () => {
+    const old = current;
+    const fresh = create() as unknown as PoolLike;
+    Object.assign(fresh.options.parsers, old.options.parsers);
+    Object.assign(fresh.options.serializers, old.options.serializers);
+    current = fresh;
+    old.end({ timeout: 5 }).catch(() => {});
+  };
+
+  const replay = (args: unknown[], mode: QueryLike["isRaw"]) => {
+    const again = (current.unsafe as (...a: unknown[]) => QueryLike)(...args);
+    if (mode === "values") again.values?.();
+    else if (mode === true) again.raw?.();
+    return again;
+  };
+
+  /** Settles like `query`, or retries once on a fresh pool when it is stuck. */
+  const watch = (query: QueryLike, args: unknown[], originalThen: QueryLike["then"], retried: boolean): Promise<unknown> =>
+    new Promise((resolve, reject) => {
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        events.onStuck?.({ label, retried });
+        console.error("db query stuck, recycling pool", label, retried ? "after retry" : "retrying");
+        recycle();
+        if (retried) {
+          reject(new Error(`${label}: query did not answer within ${stuckAfterMs}ms (after a retry)`));
+          return;
+        }
+        const again = replay(args, query.isRaw);
+        watch(again, args, again.then, true).then(resolve, reject);
+      }, stuckAfterMs);
+      originalThen.call(
+        query,
+        (value: unknown) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+
+  const unsafe = (...args: unknown[]) => {
+    holdUntilIdle();
+    const query = (current.unsafe as (...a: unknown[]) => QueryLike)(...args);
+    if (typeof args[0] !== "string" || !READ.test(args[0])) return query;
+    const originalThen = query.then;
+    let settled: Promise<unknown> | null = null;
+    // postgres.js queries run when first awaited; .values()/.raw() are set before that, so the
+    // replay can repeat them. catch/finally go through then.
+    Object.defineProperty(query, "then", {
+      configurable: true,
+      value(onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) {
+        settled ??= watch(query, args, originalThen, false);
+        return settled.then(onFulfilled, onRejected);
+      },
+    });
+    return query;
+  };
+
+  const begin = (...args: unknown[]) => {
+    holdUntilIdle();
+    return (current.begin as (...a: unknown[]) => unknown)(...args);
+  };
+
+  const handle = new Proxy(function pool() {} as unknown as PoolLike, {
+    apply(_target, _this, args: unknown[]) {
+      holdUntilIdle();
+      return (current as unknown as (...a: unknown[]) => unknown)(...args);
+    },
+    get(_target, prop) {
+      if (prop === "unsafe") return unsafe;
+      if (prop === "begin") return begin;
+      const value = Reflect.get(current as object, prop);
+      return typeof value === "function" ? value.bind(current) : value;
+    },
+    set(_target, prop, value) {
+      return Reflect.set(current as object, prop, value);
+    },
+    has(_target, prop) {
+      return Reflect.has(current as object, prop);
+    },
+  });
+  return handle as unknown as T;
 }

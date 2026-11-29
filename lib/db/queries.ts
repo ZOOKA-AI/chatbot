@@ -80,12 +80,14 @@ const connectionString =
 // attachPostgresPool + short idle/lifetime: see lib/db/pool-lifecycle.ts. A connection that
 // survived an instance freeze used to hang every page that touched it until the 300s timeout.
 const client = attachPostgresPool(
-  postgres(connectionString, {
+  () =>
+    postgres(connectionString, {
     prepare: false,
     max: 5,
     connect_timeout: 10,
     ...poolLifecycleOptions(),
-  })
+  }),
+    "main"
 );
 const sharedDb = drizzleDateSafe(client);
 
