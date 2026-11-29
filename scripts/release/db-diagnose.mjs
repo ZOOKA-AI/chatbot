@@ -28,6 +28,16 @@ try {
   console.log(`== connections: ${conns[0].total} of max ${conns[0].max}`);
   const timeouts = await sql`select name, setting from pg_settings where name in ('statement_timeout','lock_timeout','idle_in_transaction_session_timeout')`;
   for (const r of timeouts) console.log(`setting ${r.name}=${r.setting}`);
+  // Audit trail of /api/admin/migrate, read in a READ ONLY transaction (Postgres refuses any write).
+  // Metadata holds step names only (requested / applied / failed); no tokens are ever written there.
+  const audit = await sql.begin("read only", (tx) => tx`
+    SELECT action, outcome, metadata, "createdAt"
+    FROM "PlatformAuditLog"
+    WHERE action LIKE 'schema.migrate.%'
+    ORDER BY "createdAt" DESC
+    LIMIT 10`);
+  console.log(`== migrate audit rows: ${audit.length}`);
+  for (const r of audit) console.log(`audit ${new Date(r.createdAt).toISOString()} action=${r.action} outcome=${r.outcome} metadata=${JSON.stringify(r.metadata)}`);
 } finally {
   await sql.end();
 }
