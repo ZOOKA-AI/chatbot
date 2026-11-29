@@ -1,3 +1,4 @@
+import { publicCheckoutEnabled } from "@/lib/saas/commercial-launch";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/marketing/site-header";
@@ -183,7 +184,9 @@ export default async function PricingPage({
                   <li key={feature}>✓ {feature}</li>
                 ))}
               </ul>
-              {isPaid ? (
+              {isPaid && !publicCheckoutEnabled() ? (
+                <p>{lang === "ar" ? "الاشتراكات المدفوعة غير متاحة حاليًا" : "Paid subscriptions are not open yet"}</p>
+              ) : isPaid ? (
                 <PricingCheckoutButton
                   label={`${t.upgradeTo} ${t.plans[planKey].name}`}
                   plan={planKey}
