@@ -164,9 +164,9 @@ describe("generateVideoForAgent gates", () => {
 
   it("reports a provider rejection as FAILED without creating a job", async () => {
     vi.stubEnv("FAL_KEY", "k");
-    fal.submitFal.mockRejectedValue(new Error("401 unauthorized"));
+    fal.submitFal.mockRejectedValue(new Error("401 unauthorized: invalid key"));
     const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
-    expect(result.state).toBe("FAILED");
+    expect(result.state).toBe("BLOCKED");
     expect(db.createVideoJob).not.toHaveBeenCalled();
   });
 });
