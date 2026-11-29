@@ -259,6 +259,7 @@ describe("classifyProviderFailure", () => {
       new Error('403 {"detail":"User is locked. Reason: Exhausted balance. Top up your balance"}')
     );
     expect(out.state).toBe("BLOCKED");
+    if (out.state !== "BLOCKED") throw new Error("expected BLOCKED");
     expect(out.reason).toBe("provider_balance");
     expect(out.error).toMatch(/no credit/i);
     expect(out.error).toMatch(/nothing was charged/i);
@@ -267,6 +268,7 @@ describe("classifyProviderFailure", () => {
   it("treats a rejected credential as BLOCKED", () => {
     const out = classifyProviderFailure(new Error("401 invalid key"));
     expect(out.state).toBe("BLOCKED");
+    if (out.state !== "BLOCKED") throw new Error("expected BLOCKED");
     expect(out.reason).toBe("provider_auth");
   });
 
