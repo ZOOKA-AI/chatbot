@@ -53,7 +53,8 @@ export interface GatewayDeps {
   expectedPhoneNumberId: string | undefined;
   maxBodyBytes?: number;
   verify?: typeof verifyHmacSha256;
-  isRateLimited: (clientKey: string) => boolean;
+  /** May be async: the production limiter counts in Postgres. */
+  isRateLimited: (clientKey: string) => boolean | Promise<boolean>;
   claim: (externalId: string) => Promise<boolean>;
   release: (externalId: string) => Promise<void>;
   forward: (rawBody: string, messageIds: string[]) => Promise<boolean>;
@@ -155,7 +156,7 @@ export async function processDelivery(
   if (Buffer.byteLength(rawBody, "utf8") > maxBytes) {
     return reject("payload_too_large", clientKey, deps.onRejected);
   }
-  if (deps.isRateLimited(clientKey)) {
+  if (await deps.isRateLimited(clientKey)) {
     return reject("rate_limited", clientKey, deps.onRejected);
   }
 
