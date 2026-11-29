@@ -55,6 +55,15 @@ export function registryModel(id: string): RegistryModel | undefined {
   return MODEL_REGISTRY.find((model) => model.id === id);
 }
 
+/**
+ * Ids this deployment's AI Gateway account refuses (gatewayAccess "denied", verified against
+ * production logs). A request to one always fails, then falls over to the fallback model on every
+ * step, so the chat route substitutes before the call and the picker shows it as unavailable.
+ */
+export function gatewayDeniedModelIds(): string[] {
+  return MODEL_REGISTRY.filter((model) => model.gatewayAccess === "denied").map((model) => model.id);
+}
+
 /** Selectable ids the gateway no longer serves. */
 export function delistedModelIds(): string[] {
   return MODEL_REGISTRY.filter((model) => !model.listed).map((model) => model.id);

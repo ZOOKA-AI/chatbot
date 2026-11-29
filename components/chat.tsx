@@ -27,6 +27,7 @@ import { useGuestQuota } from "@/hooks/use-guest-quota";
 import { localizeAgentModeErrorCause } from "@/lib/ai/agent-mode-errors";
 import { CHAT_TEXT_TOO_LONG, chatTextLimitMessage } from "@/lib/chat-input-limit";
 import { refreshAgentQuotaIfNeeded } from "@/lib/ai/agent-quota-refresh";
+import { readAgentModePreference, writeAgentModePreference } from "@/lib/agent/agent-mode-preference";
 import { modelSupportsTools } from "@/lib/ai/models";
 import { templateChatPrompt } from "@/lib/studio";
 import type { Vote } from "@/lib/db/schema";
@@ -112,6 +113,24 @@ export function Chat({
       setAgentMode(false);
     }
   }, [agentMode, canUseAgentMode]);
+  // Restore the user's own choice after mount (never during render: storage is browser-only).
+  // The server still decides on every request whether Agent mode may run.
+  useEffect(() => {
+    if (searchParams.get("mode") === "work") return;
+    const remembered = readAgentModePreference(id);
+    if (remembered && canUseAgentMode && modelSupportsTools(currentModelIdRef.current)) {
+      setAgentMode(true);
+    }
+    // Once per chat: later changes come from the toggle itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  const changeAgentMode = useCallback(
+    (next: boolean) => {
+      setAgentMode(next);
+      writeAgentModePreference(id, next);
+    },
+    [id],
+  );
 
   const {
     messages,
@@ -399,7 +418,7 @@ export function Chat({
               chatId={id}
               input={input}
               messages={messages}
-              onAgentModeChange={setAgentMode}
+              onAgentModeChange={changeAgentMode}
               onModelChange={(modelId) => {
                 setCurrentModelId(modelId);
                 if (!modelSupportsTools(modelId)) {
@@ -431,7 +450,7 @@ export function Chat({
         input={input}
         isReadonly={isReadonly}
         messages={messages}
-        onAgentModeChange={setAgentMode}
+        onAgentModeChange={changeAgentMode}
         onRetry={() => {
           setResponseStopped(false);
           regenerate().catch(() => undefined);

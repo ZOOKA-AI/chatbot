@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { memo } from "react";
 import { useWindowSize } from "usehooks-ts";
+import { ConnectorStatusPanel } from "@/components/agent/connector-status-panel";
 import { useBilling } from "@/components/billing-provider";
 import { ManageAccountButton } from "@/components/manage-account-button";
 import { SidebarToggle } from "@/components/sidebar-toggle";
@@ -54,6 +55,7 @@ function PureChatHeader({
       )}
 
       <div className="order-3 ml-auto flex items-center gap-2">
+        {!isReadonly && !isGuest && <ConnectorStatusPanel chatId={chatId} />}
         <ManageAccountButton />
         <UpgradeButton />
       </div>

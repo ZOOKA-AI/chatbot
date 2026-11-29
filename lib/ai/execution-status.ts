@@ -115,6 +115,11 @@ export function mergeRunReports(reports: RunReport[]): RunReport | undefined {
  * Failures that mean "could not run here" rather than "ran and broke": missing connection,
  * missing configuration, missing permission, plan or quota limits, a pending or refused approval.
  */
+/** Connector states and codes that mean "could not run here", never "ran and broke". */
+// A refused credential (AUTH_EXPIRED) stays FAILED: the call ran and the provider said no.
+const BLOCKED_STATES = new Set(["NOT_CONNECTED", "PERMISSION_DENIED"]);
+const BLOCKED_CODES = new Set(["not_connected", "permission_denied", "no_probe", "not_configured"]);
+
 const BLOCKED_PATTERN =
   /not connected|not configured|not granted|reconnect|no n8n connection|permission|unauthori[sz]ed|forbidden|requires? (?:a )?(?:pro|business|paid|plan)|plan required|quota|rate.?limit|approval|denied|غير مُ?عدّ|غير مضبوط|غير متصل|غير مربوط|اربط|صلاحية|الحصة|الخطة/i;
 
@@ -141,6 +146,21 @@ export function classifyToolOutput(output: unknown): ToolOutcome {
     return { status: "SUCCESS" };
   }
   const record = output as Record<string, unknown>;
+
+  // Structured first: a connector result that names its state is classified by that state, not by
+  // how its error sentence happens to be worded (the same "not connected" read as FAILED for
+  // GitHub and BLOCKED for Gmail when only the text was matched).
+  const structuredState = typeof record.state === "string" ? record.state : null;
+  const structuredCode = typeof record.code === "string" ? record.code : null;
+  if (
+    (structuredState && BLOCKED_STATES.has(structuredState)) ||
+    (structuredCode && BLOCKED_CODES.has(structuredCode))
+  ) {
+    return {
+      status: "BLOCKED",
+      error: errorText(record.error) ?? `${structuredState ?? structuredCode}`,
+    };
+  }
 
   const explicitError = errorText(record.error);
   if (explicitError) {
