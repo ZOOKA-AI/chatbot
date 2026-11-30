@@ -14,7 +14,7 @@ Legend: ✅ done with evidence · 🔄 in progress (owner named) · ⛔ blocked 
 
 | # | Item | Status | Evidence / owner / blocker |
 |---|---|---|---|
-| 1 | Signed-in pages crash (from #378) | 🔄 | #381 gate running (run 46452631257). Owner: Claude (incident session) |
+| 1 | Signed-in pages crash (from #378) | ✅ code | #381 merged as `3cd7567` (15:48Z). Production promotion and live check belong to the incident session |
 | 2 | Sidebar / unified workspace (#359) | 🔄 | #360: earlier gate green, re-run in progress (46452648216); **awaiting owner UI approval** |
 | 3 | Chat at the top of the home page, centers below | 🔄 | Part of #360 |
 | 4 | Unified menus and navigation | 🔄 | Part of #360 (one navigation source) |
@@ -39,12 +39,12 @@ Legend: ✅ done with evidence · 🔄 in progress (owner named) · ⛔ blocked 
 | 23 | Subscriptions and billing | ⛔ | Real payment tests forbidden; acceptance only in test mode, needs owner approval |
 | 24 | Admin and monitoring | ❌ | **No Sentry DSN in Vercel envs** even though `@sentry/nextjs` is installed |
 | 25 | Daily operations report | ❌ | **No cron** in `vercel.json` or workflows; no code for a daily report |
-| 26 | Dependabot (6 alerts: 4 medium, 2 low, no high/critical) | 🔄 | #368 draft (Copilot). PR #7 and #9 are stale (#9 Vercel ❌) |
+| 26 | Dependabot (6 alerts: 4 medium, 2 low, no high/critical) | 🔄 | Taken over from #368 (Copilot draft, idle since 05:45Z, never ran the gate) and rebuilt on current main + esbuild (dev) + glob/minimatch through ultracite. Local: `pnpm audit` 0 (prod and dev), `tsc` ✅, unit 2023 passed / 169 skipped (need DB). Waiting for gate + CodeQL + preview |
 | 27 | Security #378 / #380 | ✅ | Merged; CodeQL #9 #10 #11 closed. #3 open: **dismissal is the owner's decision** |
 | 28 | #352 | ✅ | Merged `db5d519` |
 | 29 | Quota race (#331) | ❌ verification | Atomic pattern in CLAUDE.md; issue still open |
 | 30 | #375 scheduler records | ✅ gate | Gate green, branch behind main. Merge after the incident closes |
-| 31 | Backup and restore | ⛔ | Not proven. Supabase PITR/backups depend on the plan (possible cost) |
+| 31 | Backup and restore | ⛔ | Not proven. **The Supabase connector in the Claude session sees 0 projects** → backups can't be checked from here. Needs: connect the Supabase org to the session, or the owner sends a screenshot of Database → Backups |
 | 32 | Full test before delivery | ❌ | Waits for 1, 2, 7 |
 | 33 | Release tag v1.0.0 | ❌ | Per CLAUDE.md: deferred until phases 1–3 pass live |
 
@@ -60,5 +60,9 @@ Legend: ✅ done with evidence · 🔄 in progress (owner named) · ⛔ blocked 
 6. Approve #360's UI.
 7. Close or revive the 16 old PRs.
 
-## Execution order (no new scope)
-1 → 2 (incident and #360) → 26 → 30 → 7 → 8 → 24/25 → 32 → 33.
+## Owner-approved priorities (2026-11-30): move on when the gates pass, not by a fixed calendar
+- **P0 (stable core):** #360 + sidebar + chat on top + unified identity + removing the workspace footer · security/auth/isolation · backup/restore/rollback · Dependabot · billing test (test mode only) · multi-model test + automatic selection.
+- **P1:** Word/PDF/Excel engine · daily operations report · PowerPoint/CSV/HTML/ZIP · skills engine #371 · Tavily · project memory · agents and automation · integrations and MCP · Computer Use test · n8n test · unified admin panel.
+- **Conditional on engines:** video (fix without enabling paid) · FFmpeg · TTS (only with an approved engine) · sites/apps (an isolated basic version) · integrations that need external approval (suspended).
+- Any disabled feature is hidden or shown as NOT READY to the user, never as working.
+- Target release name: **ZOOKA AI 2.0 Stable**.
