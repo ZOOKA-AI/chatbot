@@ -7,6 +7,7 @@ import { useBilling } from "@/components/billing-provider";
 import { useSidebar } from "@/components/ui/sidebar";
 import {
   isWorkspaceNavigationPath,
+  type WorkspaceNavigationRole,
   workspaceNavigationFor,
 } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -20,8 +21,10 @@ import { cn } from "@/lib/utils";
  */
 export function MobileBottomNav({
   isPlatformAdmin,
+  role,
 }: {
   isPlatformAdmin: boolean;
+  role?: WorkspaceNavigationRole;
 }) {
   const pathname = usePathname() ?? "/";
   const { lang } = useBilling();
@@ -36,7 +39,7 @@ export function MobileBottomNav({
     return null;
   }
 
-  const items = workspaceNavigationFor(isPlatformAdmin).slice(0, 4);
+  const items = workspaceNavigationFor(isPlatformAdmin, role).slice(0, 4);
 
   return (
     <>

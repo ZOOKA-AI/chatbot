@@ -94,7 +94,10 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
         />
         <SidebarInset>
           {children}
-          <MobileBottomNav isPlatformAdmin={isPlatformAdmin} />
+          <MobileBottomNav
+            isPlatformAdmin={isPlatformAdmin}
+            role={context.role}
+          />
         </SidebarInset>
       </SidebarProvider>
     </BillingProvider>

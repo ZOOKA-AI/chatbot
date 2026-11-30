@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -26,7 +26,7 @@ describe("unified workspace navigation", () => {
     expect(sidebar).toContain('from "@/lib/navigation"');
     expect(sidebar).toContain("workspaceNavigation");
     expect(mobile).toContain('from "@/lib/navigation"');
-    expect(mobile).toContain("workspaceNavigationFor(isPlatformAdmin)");
+    expect(mobile).toContain("workspaceNavigationFor(isPlatformAdmin, role)");
     expect(mobile).toContain(".slice(0, 4)");
     expect(workspaceNavigation.slice(0, 4).map((item) => item.href)).toEqual([
       "/workspace/home",
@@ -115,6 +115,20 @@ describe("unified workspace navigation", () => {
     expect(
       workspaceNavigationFor(true).some((item) => item.href === "/admin")
     ).toBe(true);
+    expect(
+      workspaceNavigation.find((item) => item.id === "admin-center")
+    ).toMatchObject({ href: "/admin", platformAdminOnly: true });
+
+    expect(
+      workspaceNavigationFor(false, "member").some(
+        (item) => item.id === "n8n-admin"
+      )
+    ).toBe(false);
+    expect(
+      workspaceNavigationFor(false, "owner").some(
+        (item) => item.id === "n8n-admin"
+      )
+    ).toBe(true);
 
     const notifications = workspaceNavigation.find(
       (item) => item.id === "notifications"
@@ -125,34 +139,73 @@ describe("unified workspace navigation", () => {
 });
 
 describe("no orphaned app pages", () => {
-  it("every signed-in app page is reachable from the unified navigation", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { execSync } = await import("node:child_process");
-    const nav = readFileSync("lib/navigation.ts", "utf8");
-    const hrefs = new Set(
-      [...nav.matchAll(/href: "([^"#?]+)/g)].map((m) => m[1])
+  it("every non-marketing static app page is reachable from the unified navigation", () => {
+    const appDirectory = resolve(process.cwd(), "app");
+    const pageFiles = (directory: string): string[] =>
+      readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+        const path = resolve(directory, entry.name);
+        return entry.isDirectory()
+          ? pageFiles(path)
+          : entry.name === "page.tsx"
+            ? [path]
+            : [];
+      });
+    const marketingRoutes = [
+      "/about",
+      "/ar",
+      "/blog",
+      "/compare",
+      "/contact",
+      "/cookies",
+      "/developer",
+      "/embed",
+      "/lp",
+      "/partners",
+      "/pricing",
+      "/privacy",
+      "/privacy-policy",
+      "/refund",
+      "/terms",
+      "/videos",
+    ];
+    const routes = pageFiles(appDirectory)
+      .map((file) => {
+        const relativePath = file.slice(appDirectory.length + 1);
+        const route = relativePath
+          .replace(/\/page\.tsx$/, "")
+          .split("/")
+          .filter(
+            (segment) => !(segment.startsWith("(") && segment.endsWith(")"))
+          )
+          .join("/");
+        return { file: relativePath, route: route ? `/${route}` : "/" };
+      })
+      .filter(
+        ({ file, route }) =>
+          !file.split("/").includes("(auth)") &&
+          !route.split("/").some((segment) => segment.includes("[")) &&
+          !marketingRoutes.some(
+            (prefix) => route === prefix || route.startsWith(`${prefix}/`)
+          )
+      );
+    const hrefs = workspaceNavigation.map(
+      (item) => item.href.split(/[?#]/, 1)[0]
     );
-    const pages = execSync("git ls-files 'app/**/page.tsx'", {
-      encoding: "utf8",
-    })
-      .trim()
-      .split("\n");
-    const appRoutes = pages
-      .map(
-        (f) =>
-          f
-            .replace(/^app/, "")
-            .replace(/\/page\.tsx$/, "")
-            .replace(/\/\([^)]+\)/g, "") || "/"
+    const missing = routes
+      .filter(
+        ({ route }) =>
+          !hrefs.some(
+            (href) =>
+              route === href ||
+              (href !== "/" &&
+                href !== "/workspace" &&
+                href !== "/settings" &&
+                route.startsWith(`${href}/`))
+          )
       )
-      .filter((r) => !r.includes("["))
-      // Marketing, auth, legal and admin-console pages live outside the app shell or under /admin.
-      .filter((r) => /^\/(workspace|settings|dashboard)(\/|$)/.test(r));
-    const items = nav.slice(nav.indexOf("export const workspaceNavigation"));
-    const ids = [...items.matchAll(/\bid: "([^"]+)"/g)].map((m) => m[1]);
-    const missing = appRoutes.filter(
-      (r) => ![...hrefs].some((h) => h === r || r.startsWith(`${h}/`))
-    );
+      .map(({ route }) => route);
+    const ids = workspaceNavigation.map((item) => item.id);
+
     expect(new Set(ids).size).toBe(ids.length);
     expect(missing).toEqual([]);
   });

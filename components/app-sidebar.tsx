@@ -85,7 +85,9 @@ export function AppSidebar({
     : isGuest
       ? "/pricing"
       : "/workspace/billing";
-  const navItems = workspaceNavigationFor(isPlatformAdmin);
+  const navItems = workspaceNavigationFor(isPlatformAdmin, role).filter(
+    (item) => item.id !== "n8n-admin"
+  );
   const navigationSections = workspaceNavigationSections.map((section) => ({
     label: isArabic ? section.labelAr : section.labelEn,
     items: navItems
@@ -213,6 +215,7 @@ export function AppSidebar({
             <WorkspaceNavigationSearch
               isPlatformAdmin={isPlatformAdmin}
               onNavigate={() => setOpenMobile(false)}
+              role={role}
               workAssistantHref={workAssistantHref}
             />
           </div>

@@ -34,7 +34,15 @@ interface NavigationItem {
   section: NavigationSection;
   capability?: boolean;
   platformAdminOnly?: boolean;
+  workspaceAdminOnly?: boolean;
 }
+
+export type WorkspaceNavigationRole =
+  | "owner"
+  | "admin"
+  | "member"
+  | null
+  | undefined;
 
 export const navigationSections: {
   id: NavigationSection;
@@ -119,6 +127,15 @@ export const workspaceNavigation: NavigationItem[] = [
     icon: Bell,
     labelAr: "قنوات التواصل",
     labelEn: "Channels",
+    workspaceOnly: true,
+    section: "workspace",
+  },
+  {
+    id: "mcp",
+    href: "/settings/mcp",
+    icon: Cable,
+    labelAr: "ربط MCP",
+    labelEn: "MCP connection",
     workspaceOnly: true,
     section: "workspace",
   },
@@ -249,6 +266,16 @@ export const workspaceNavigation: NavigationItem[] = [
     workspaceOnly: true,
     section: "workspace",
     platformAdminOnly: true,
+  },
+  {
+    id: "n8n-admin",
+    href: "/workspace/admin/n8n",
+    icon: Cable,
+    labelAr: "أتمتة n8n",
+    labelEn: "n8n automation",
+    workspaceOnly: true,
+    section: "workspace",
+    workspaceAdminOnly: true,
   },
   {
     id: "live-browser",
@@ -386,6 +413,15 @@ export const workspaceNavigation: NavigationItem[] = [
     section: "workspace",
   },
   {
+    id: "rewards",
+    href: "/workspace/rewards",
+    icon: Sparkles,
+    labelAr: "المكافآت والإحالات",
+    labelEn: "Rewards and referrals",
+    workspaceOnly: true,
+    section: "workspace",
+  },
+  {
     id: "leads",
     href: "/settings/leads",
     icon: Users,
@@ -437,10 +473,14 @@ export const workspaceCapabilities = workspaceNavigation.filter(
 );
 
 export function workspaceNavigationFor(
-  isPlatformAdmin: boolean
+  isPlatformAdmin: boolean,
+  role?: WorkspaceNavigationRole
 ): NavigationItem[] {
   return workspaceNavigation.filter(
-    (item) => item.workspaceOnly && (!item.platformAdminOnly || isPlatformAdmin)
+    (item) =>
+      item.workspaceOnly &&
+      (!item.platformAdminOnly || isPlatformAdmin) &&
+      (!item.workspaceAdminOnly || role === "owner" || role === "admin")
   );
 }
 

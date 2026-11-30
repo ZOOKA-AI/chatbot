@@ -13,14 +13,20 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { navigationSections, workspaceNavigationFor } from "@/lib/navigation";
+import {
+  navigationSections,
+  type WorkspaceNavigationRole,
+  workspaceNavigationFor,
+} from "@/lib/navigation";
 
 export function WorkspaceNavigationSearch({
   isPlatformAdmin,
+  role,
   workAssistantHref,
   onNavigate,
 }: {
   isPlatformAdmin: boolean;
+  role?: WorkspaceNavigationRole;
   workAssistantHref: string;
   onNavigate: () => void;
 }) {
@@ -28,11 +34,11 @@ export function WorkspaceNavigationSearch({
   const router = useRouter();
   const items = useMemo(
     () =>
-      workspaceNavigationFor(isPlatformAdmin).map((item) => ({
+      workspaceNavigationFor(isPlatformAdmin, role).map((item) => ({
         ...item,
         href: item.id === "work-assistant" ? workAssistantHref : item.href,
       })),
-    [isPlatformAdmin, workAssistantHref]
+    [isPlatformAdmin, role, workAssistantHref]
   );
   const { lang } = useBilling();
   const isArabic = lang === "ar";
