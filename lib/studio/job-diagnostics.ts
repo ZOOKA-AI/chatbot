@@ -8,6 +8,8 @@ const details = {
   unreadable_media: "The media probe could not read the file.",
   tts_failed: "The speech engine failed.",
   encode_failed: "The speech audio encoder failed.",
+  voice_not_configured: "The speech voice is not configured.",
+  voice_file_missing: "The speech voice files are unavailable.",
   storage_failed: "Media storage failed.",
   storage_not_configured: "Media storage is not configured.",
   timeout: "The media operation timed out.",
@@ -67,14 +69,15 @@ export async function recordStudioFailure(
     ? error.code as DiagnosticCode
     : "studio_failed";
   try {
-    const [job] = await db.insert(mediaJob).values({
-      organizationId,
-      actionType: operation,
-      prompt: "",
-      status: "failed",
-      error: jobDiagnostic(code),
-    }).returning({ id: mediaJob.id });
+    const [job] = await db.transaction((tx) => tx.insert(mediaJob).values({
+        organizationId,
+        actionType: operation,
+        prompt: "",
+        status: "failed",
+        error: jobDiagnostic(code),
+      }).returning({ id: mediaJob.id }));
     if (error instanceof StudioError && job) error.jobId = job.id;
+    return job?.id;
   } catch {
     // Preserve the original operation error when diagnostics cannot be saved.
   }

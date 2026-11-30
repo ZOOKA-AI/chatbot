@@ -197,6 +197,17 @@ describe("generateVideoForAgent gates", () => {
     expect(JSON.parse(saved.error).detail.length).toBeLessThanOrEqual(300);
   });
 
+  it.each([
+    ["timeout", { code: "timeout", status: null }],
+    ["provider_auth", { code: "unauthorized", status: 403 }],
+    ["provider_balance", { code: "invalid_request", status: 402 }],
+  ])("uses the structured provider error for %s", async (code, fields) => {
+    vi.stubEnv("FAL_KEY", "k");
+    fal.submitFal.mockRejectedValue(Object.assign(new Error("provider failure"), fields));
+    await generateVideoForAgent({ organizationId: "org-a", prompt: "private" });
+    expect(JSON.parse(db.settleVideoJob.mock.calls[0][0].error).code).toBe(code);
+  });
+
   it("blocks when the workspace monthly budget would be exceeded, before any provider call", async () => {
     vi.stubEnv("FAL_KEY", "k");
     db.reserveVideoJob.mockResolvedValue({ id: null, spentUsd: 0.45 });

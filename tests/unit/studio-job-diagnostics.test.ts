@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { access } from "node:fs/promises";
 
 const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   values: vi.fn(),
   persistFile: vi.fn(),
+  persistBytes: vi.fn(),
 }));
 
 vi.mock("node:child_process", async () => {
@@ -16,29 +18,32 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
   ...await importOriginal<typeof import("node:fs/promises")>(),
   access: vi.fn().mockResolvedValue(undefined),
   unlink: vi.fn().mockResolvedValue(undefined),
+  writeFile: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/db/queries", () => ({
-  db: {
+vi.mock("@/lib/db/queries", () => {
+  const db = {
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [
       { id: "asset", kind: "image", storagePath: "blob:source", projectId: null },
     ] }) }) }),
     insert: () => ({ values: mocks.values }),
-  },
-}));
+    transaction: (fn: (tx: { insert: () => { values: typeof mocks.values } }) => Promise<unknown>) => fn(db),
+  };
+  return { db };
+});
 
 vi.mock("@/lib/studio/storage", () => ({
   assertDurableStorageConfigured: vi.fn(),
   assertDurableStoragePath: (path: string) => path,
   deleteStoredBytes: vi.fn(),
   materialize: vi.fn().mockResolvedValue("/tmp/source"),
-  persistBytes: vi.fn(),
+  persistBytes: mocks.persistBytes,
   persistFile: mocks.persistFile,
   readStoredBytes: vi.fn(),
   withScratch: (fn: (directory: string) => Promise<unknown>) => fn("/tmp"),
 }));
 
-import { editImage } from "@/lib/studio/media";
+import { editImage, store } from "@/lib/studio/media";
 import { synthesizeArabic } from "@/lib/studio/tts";
 import { jobDiagnostic, readJobDiagnostic } from "@/lib/studio/job-diagnostics";
 import { StudioError } from "@/lib/studio/errors";
@@ -52,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("STUDIO_PIPER_VOICE", "/voice.onnx");
   mocks.values.mockReturnValue({ returning: async () => [{ id: "job-1" }] });
+  vi.mocked(access).mockResolvedValue(undefined);
 });
 
 describe("studio job diagnostics", () => {
@@ -83,6 +89,20 @@ describe("studio job diagnostics", () => {
     expect(stored().diagnostic.code).toBe("unreadable_media");
   });
 
+  it("returns the failed probe job id with an uploaded asset", async () => {
+    mocks.run.mockRejectedValue(Object.assign(new Error("not found"), { code: "ENOENT" }));
+    mocks.persistBytes.mockResolvedValue("blob:asset");
+    mocks.values
+      .mockReturnValueOnce({ returning: async () => [{ id: "job-1" }] })
+      .mockReturnValueOnce({ returning: async () => [{ id: "asset", status: "failed" }] });
+    const asset = await store({
+      organizationId: "org-a", projectId: null, createdBy: null,
+      mimeType: "audio/wav", bytes: Buffer.from("audio"),
+    });
+    expect(asset).toMatchObject({ status: "failed", jobId: "job-1" });
+    expect(JSON.parse(mocks.values.mock.calls[0][0].error).code).toBe("engine_missing");
+  });
+
   it("distinguishes storage failure from an encoder failure", async () => {
     mocks.run.mockResolvedValueOnce({ stdout: "" }).mockResolvedValueOnce({ stdout: '{"streams":[]}' });
     mocks.persistFile.mockRejectedValue(new StudioError("storage_failed", "upload failed ?token=abc"));
@@ -111,6 +131,16 @@ describe("studio job diagnostics", () => {
     await expect(synthesizeArabic({ organizationId: "org-a", text: "مرحبا" }))
       .rejects.toMatchObject({ code: "encode_failed", jobId: "job-1" });
     expect(stored().diagnostic.code).toBe("encode_failed");
+
+    vi.stubEnv("STUDIO_PIPER_VOICE", "");
+    await expect(synthesizeArabic({ organizationId: "org-a", text: "مرحبا" }))
+      .rejects.toMatchObject({ code: "voice_not_configured" });
+    expect(stored().diagnostic.code).toBe("voice_not_configured");
+    vi.stubEnv("STUDIO_PIPER_VOICE", "/voice.onnx");
+    vi.mocked(access).mockRejectedValueOnce(new Error("missing"));
+    await expect(synthesizeArabic({ organizationId: "org-a", text: "مرحبا" }))
+      .rejects.toMatchObject({ code: "voice_file_missing" });
+    expect(stored().diagnostic.code).toBe("voice_file_missing");
   });
 
   it("reads only allowlisted diagnostics and never trusts stored detail", () => {

@@ -104,7 +104,7 @@ export async function store(input: {
   mimeType: string;
   bytes: Buffer;
   label?: string | null;
-}): Promise<InferSelectModel<typeof schema.studioAsset>> {
+}): Promise<InferSelectModel<typeof schema.studioAsset> & { jobId?: string }> {
   const accepted = acceptUpload({ mimeType: input.mimeType, bytes: input.bytes.length });
   assertDurableStorageConfigured();
   const assetId = randomUUID();
@@ -112,6 +112,7 @@ export async function store(input: {
   // Images are measured from their header: Vercel has no ffprobe, and an image ffprobe cannot read
   // there would otherwise be marked failed and never open. Video and audio still need ffprobe.
   const headerSize = accepted.kind === "image" ? readImageSize(input.bytes, input.mimeType) : null;
+  let jobId: string | undefined;
   const { width, height, duration, status } = headerSize
     ? { width: headerSize.width, height: headerSize.height, duration: null, status: "ready" }
     : await withScratch(async (directory) => {
@@ -122,7 +123,7 @@ export async function store(input: {
           const details = await inspect(path);
           return { width: details.width, height: details.height, duration: details.durationSeconds, status: "ready" };
         } catch (error) {
-          await recordStudioFailure(input.organizationId, "studio_upload", error);
+          jobId = await recordStudioFailure(input.organizationId, "studio_upload", error);
           // A file ffprobe cannot read is kept and marked failed, never presented as usable.
           return { width: null, height: null, duration: null, status: "failed" };
         }
@@ -155,7 +156,7 @@ export async function store(input: {
       createdBy: input.createdBy,
     })
     .returning();
-  return row;
+  return jobId ? { ...row, jobId } : row;
 }
 
 export async function listAssets(

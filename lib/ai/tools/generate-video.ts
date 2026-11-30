@@ -145,11 +145,17 @@ export async function generateVideoForAgent(input: {
     // refusal is classified as before: out of credit / bad key -> BLOCKED,
     // anything else -> FAILED.
     const failure = classifyProviderFailure(error);
+    const providerCode = typeof error === "object" && error !== null && "code" in error ? error.code : null;
+    const providerStatus = typeof error === "object" && error !== null && "status" in error ? error.status : null;
+    const diagnosticCode = providerCode === "timeout" ? "timeout"
+      : failure.state === "BLOCKED" && failure.reason === "provider_balance" || providerStatus === 402 ? "provider_balance"
+      : failure.state === "BLOCKED" && failure.reason === "provider_auth" || providerCode === "unauthorized" || providerStatus === 401 || providerStatus === 403 ? "provider_auth"
+      : "provider_rejected";
     await settleVideoJob({
       id: jobId,
       organizationId: input.organizationId,
       status: "failed",
-      error: jobDiagnostic(failure.state === "BLOCKED" ? failure.reason : "provider_rejected"),
+      error: jobDiagnostic(diagnosticCode),
       costUsd: 0,
     }).catch(() => null);
     return { ...failure, jobId, modelNote: NOT_A_VIDEO_NOTE };
