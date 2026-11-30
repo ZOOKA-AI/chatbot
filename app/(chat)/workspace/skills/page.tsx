@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
+import { OperationalSkills } from "@/components/operational-skills";
 import { SkillsConsole } from "@/components/skills-console";
+import { WORKER_TOOLS } from "@/lib/agents/worker";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { dirOf, fontOf, getLang } from "@/lib/i18n";
 
@@ -20,6 +22,7 @@ export default async function WorkspaceSkillsPage() {
       style={{ fontFamily: fontOf(lang) }}
     >
       <SkillsConsole canManage={["owner", "admin"].includes(String(context.role))} lang={lang} />
+      <OperationalSkills lang={lang} registeredTools={new Set(Object.keys(WORKER_TOOLS))} />
     </main>
   );
 }
