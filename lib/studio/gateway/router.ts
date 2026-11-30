@@ -88,7 +88,7 @@ export async function routeGeneration(request: RouteRequest): Promise<RouteDecis
   }
 
   for (const provider of providers) {
-    const readiness = provider.readiness(env);
+    const readiness = await provider.readiness(env);
     if (!readiness.ready) {
       refused.push({ providerId: provider.id, reason: readiness.code });
       continue;
