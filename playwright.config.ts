@@ -98,7 +98,9 @@ export default defineConfig({
 
   /* Run your local dev server before starting the tests */
   webServer: {
-    command: "pnpm dev",
+    // CI acceptance runs against the production build (`pnpm start`): dev mode adds the error
+    // overlay and on-the-fly compilation, which made elements "unstable" and timed tests out.
+    command: process.env.PLAYWRIGHT_WEB_SERVER_COMMAND ?? "pnpm dev",
     url: `${baseURL}/ping`,
     timeout: 120 * 1000,
     reuseExistingServer: !process.env.CI,
