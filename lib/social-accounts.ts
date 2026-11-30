@@ -125,9 +125,9 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
   },
   {
     id: "repo",
-    label: "chatbot repo",
-    handle: "ZOOKA-AI/chatbot",
-    href: "https://github.com/ZOOKA-AI/chatbot",
+    label: "platform repo",
+    handle: "ZOOKA-AI/platform",
+    href: "https://github.com/ZOOKA-AI/platform",
     category: "developer",
     status: "live",
     path: "M4 4.5A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v16.5a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 0 4 23V4.5Zm2.5-.5a.5.5 0 0 0-.5.5V18h12V4H6.5Z",

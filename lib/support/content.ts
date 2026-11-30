@@ -14,7 +14,7 @@ import { CONTACT_EMAIL } from "@/lib/legal-entity";
 // One monitored inbox for support, legal and billing (lib/legal-entity.ts).
 export const SUPPORT_EMAIL = CONTACT_EMAIL;
 export const GENERAL_EMAIL = "info@zooka-ai.com";
-export const REPO_ISSUES = "https://github.com/ZOOKA-AI/chatbot/issues/new";
+export const REPO_ISSUES = "https://github.com/ZOOKA-AI/platform/issues/new";
 
 interface Bilingual {
   ar: string;
@@ -91,7 +91,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     links: [
       { href: "/settings/mcp", label: { ar: "مفاتيح MCP", en: "MCP keys" } },
       {
-        href: "https://github.com/ZOOKA-AI/chatbot",
+        href: "https://github.com/ZOOKA-AI/platform",
         label: { ar: "المستودع على GitHub", en: "GitHub repository" },
       },
     ],

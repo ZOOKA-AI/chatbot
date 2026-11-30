@@ -45,7 +45,7 @@ const COLUMNS: { id: string; ar: string; en: string; links: FooterLink[] }[] = [
     links: [
       { href: "/settings/mcp", ar: "MCP ومفاتيح الربط", en: "MCP and keys" },
       {
-        href: "https://github.com/ZOOKA-AI/chatbot",
+        href: "https://github.com/ZOOKA-AI/platform",
         ar: "GitHub",
         en: "GitHub",
         external: true,
