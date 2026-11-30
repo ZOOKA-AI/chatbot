@@ -33,7 +33,10 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
     cookies(),
     getLang(),
   ]);
-  const isCollapsed = cookieStore.get("sidebar_state")?.value !== "true";
+  // A first-time visitor has no sidebar_state cookie, so an absent cookie must
+  // mean "open": otherwise the desktop sidebar renders off-canvas (offcanvas
+  // collapsible) with no visible trigger and workspace navigation is unreachable.
+  const isCollapsed = cookieStore.get("sidebar_state")?.value === "false";
 
   const isGuest = !context || context.user.type === "guest";
   // Independent reads: run together rather than one after the other.
