@@ -85,6 +85,13 @@ async function openWorkspaceSearch(page: import("@playwright/test").Page) {
 }
 
 async function signIn(page: import("@playwright/test").Page) {
+  // Surface client crashes in the log: a red gate once showed only "This page couldn't load".
+  page.on("pageerror", (error) =>
+    console.log(`PAGEERROR ${page.url()} ${error.name}: ${error.message}\n${(error.stack ?? "").split("\n").slice(0, 6).join("\n")}`)
+  );
+  page.on("console", (message) => {
+    if (message.type() === "error") console.log(`CONSOLE ${message.text().slice(0, 400)}`);
+  });
   // Answer the first-visit consent banner up front (as a returning user would have):
   // on a phone it sits over the lower half of the sign-in form.
   await page.addInitScript(() => {
