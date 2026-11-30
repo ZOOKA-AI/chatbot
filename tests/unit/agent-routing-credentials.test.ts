@@ -148,3 +148,23 @@ describe("arguments for a tool chosen from the task text", () => {
     expect(argumentsFromText("github_repo_inspect", task({ title: "anything" }))).toEqual({});
   });
 });
+
+describe("the owner's acceptance phrase", () => {
+  const config = { tool: "github_repo_inspect" } as never;
+  const task = (over: Record<string, unknown>) =>
+    ({ id: "t", organizationId: ORG, createdAt: new Date(), payload: null, ...over }) as never;
+  it("'افحص المنصة' runs the platform-audit skill through skill_run, with a readiness label", () => {
+    const t = task({ title: "افحص المنصة", instruction: "افحص المنصة وقدم تقريرًا موثقًا" });
+    expect(toolForTask(t, config)).toBe("skill_run");
+    expect(argumentsFromText("skill_run", t)).toEqual({
+      skillId: "platform-audit",
+      mode: "read_only",
+      toolPayloads: { workspace_readiness_inspect: { label: "افحص المنصة" } },
+    });
+  });
+  it("an explicit 'skill_run <id>' picks that skill", () => {
+    const t = task({ title: "Deploy check", instruction: "run skill_run production-deploy-verification please" });
+    expect(toolForTask(t, config)).toBe("skill_run");
+    expect((argumentsFromText("skill_run", t) as { skillId: string }).skillId).toBe("production-deploy-verification");
+  });
+});
