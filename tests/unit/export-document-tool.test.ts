@@ -1,8 +1,18 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const put = vi.fn();
+const entitlements = vi.fn();
+const usageCount = vi.fn();
+const trackUsage = vi.fn();
 
 vi.mock("@vercel/blob", () => ({ put: (...args: unknown[]) => put(...args) }));
+vi.mock("@/lib/saas/entitlements", () => ({
+  getWorkspaceEntitlements: (...args: unknown[]) => entitlements(...args),
+}));
+vi.mock("@/lib/db/queries", () => ({
+  countWorkspaceUsageSince: (...args: unknown[]) => usageCount(...args),
+  trackWorkspaceUsage: (...args: unknown[]) => trackUsage(...args),
+}));
 
 const { createExportDocument, exportDocumentInput } = await import(
   "@/lib/ai/tools/export-document"
@@ -23,7 +33,10 @@ const arabicBlocks = [
 ];
 
 function tool() {
-  return createExportDocument({ organizationId: "org-1" }) as unknown as {
+  return createExportDocument({
+    organizationId: "org-1",
+    userId: "user-1",
+  }) as unknown as {
     execute: (input: unknown) => Promise<Record<string, unknown>>;
   };
 }
@@ -31,6 +44,12 @@ function tool() {
 beforeEach(() => {
   put.mockReset();
   put.mockImplementation(async (pathname: string) => ({ pathname }));
+  entitlements.mockReset();
+  entitlements.mockResolvedValue({ canUseAgentMode: true });
+  usageCount.mockReset();
+  usageCount.mockResolvedValue(0);
+  trackUsage.mockReset();
+  trackUsage.mockResolvedValue(undefined);
 });
 
 describe("exportDocument tool", () => {
@@ -98,5 +117,81 @@ describe("exportDocument tool", () => {
     });
     expect(result.url).toBeUndefined();
     expect(result.error).toBe("storage");
+  });
+});
+
+describe("exportDocument server-side gates", () => {
+  test("refuses without agent mode and writes nothing", async () => {
+    entitlements.mockResolvedValue({ canUseAgentMode: false });
+    const result = await tool().execute({
+      title: "تقرير",
+      format: "pdf",
+      blocks: arabicBlocks,
+    });
+    expect(result.error).toBe("upgrade_required");
+    expect(put).not.toHaveBeenCalled();
+    expect(trackUsage).not.toHaveBeenCalled();
+  });
+
+  test("refuses at the daily cap and writes nothing", async () => {
+    usageCount.mockResolvedValue(50);
+    const result = await tool().execute({
+      title: "تقرير",
+      format: "docx",
+      blocks: arabicBlocks,
+    });
+    expect(result.error).toBe("quota_exhausted");
+    expect(result.usedToday).toBe(50);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  test("records usage once, only after the bytes exist", async () => {
+    const result = await tool().execute({
+      title: "تقرير",
+      format: "xlsx",
+      blocks: arabicBlocks,
+    });
+    expect(result.url).toMatch(/^\/api\/files\/org-1\/exports\//);
+    expect(trackUsage).toHaveBeenCalledTimes(1);
+    expect(trackUsage.mock.calls[0][0]).toMatchObject({
+      organizationId: "org-1",
+      userId: "user-1",
+      event: "export_document",
+      quantity: 1,
+    });
+  });
+
+  test("does not consume quota when storage fails", async () => {
+    put.mockRejectedValue(new Error("blob down"));
+    const result = await tool().execute({
+      title: "تقرير",
+      format: "pdf",
+      blocks: arabicBlocks,
+    });
+    expect(result.error).toBe("storage");
+    expect(result.url).toBeUndefined();
+    expect(trackUsage).not.toHaveBeenCalled();
+  });
+
+  test("stores under the workspace prefix so another tenant cannot read it", async () => {
+    await tool().execute({ title: "تقرير", format: "docx", blocks: arabicBlocks });
+    const pathname = put.mock.calls[0][0] as string;
+    expect(pathname.startsWith("org-1/exports/")).toBe(true);
+    expect(put.mock.calls[0][2]).toMatchObject({ access: "private" });
+  });
+
+  test("the approval gate treats it as an action that needs approval", async () => {
+    const { requiresHumanApproval } = await import("@/lib/agent/permissions");
+    expect(requiresHumanApproval("exportDocument")).toBe(true);
+  });
+
+  test("returns a preview of the document for the conversation", async () => {
+    const result = await tool().execute({
+      title: "تقرير",
+      format: "pdf",
+      blocks: arabicBlocks,
+    });
+    expect(String(result.preview)).toContain("خطة تسويق أسبوعية");
+    expect(String(result.preview)).toContain("تحليل المنافسين");
   });
 });
