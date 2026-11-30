@@ -21,9 +21,14 @@
 
 <br/>
 
-> **Status:** live in production at [zooka-ai.com](https://zooka-ai.com) (verified 2026-11-23).
+> **Status:** live in production at [zooka-ai.com](https://zooka-ai.com) and
+> [platform.zooka-ai.com](https://platform.zooka-ai.com) (verified 2026-11-30).
 > This README describes what the software does today. Anything that is not implemented is listed
 > under [Known gaps](#known-gaps) rather than described as a feature.
+>
+> **Repository:** this project lives at `ZOOKA-AI/platform`. It was renamed from
+> `ZOOKA-AI/chatbot` on 2026-11-30, and GitHub redirects the old path; see
+> [docs/REPO_RENAME_20261130.md](docs/REPO_RENAME_20261130.md).
 
 ## What it solves
 
