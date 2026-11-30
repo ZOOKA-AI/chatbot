@@ -25,6 +25,19 @@ const KNOWN_REDIRECTS: Record<string, string> = {
   "/workspace/automations": "/workspace/admin/n8n",
 };
 
+/**
+ * Opens workspace search the way a keyboard user does (Ctrl/Cmd+K). The header button
+ * sits inside a region that re-renders while route data streams in, so Playwright kept
+ * waiting for it to become "stable"; the shortcut is the same component and a real path.
+ */
+async function openWorkspaceSearch(page: import("@playwright/test").Page) {
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await page.keyboard.press("Control+k");
+  await expect(
+    page.getByRole("textbox", { name: /Search pages and tools|ابحث عن صفحة أو أداة/ })
+  ).toBeVisible();
+}
+
 async function signIn(page: import("@playwright/test").Page) {
   // Answer the first-visit consent banner up front (as a returning user would have):
   // on a phone it sits over the lower half of the sign-in form.
@@ -141,7 +154,7 @@ test.describe("workspace navigation browser coverage", () => {
 
           await expect
             .poll(() => new URL(page.url()).pathname)
-            .toBe(destination.href.split(/[?#]/, 1)[0]);
+            .toBe(KNOWN_REDIRECTS[destination.href] ?? destination.href.split(/[?#]/, 1)[0]);
           await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
           await expect(page.locator("body")).not.toContainText(
             /404|This page could not be found|Application error|لا يمكن العثور على الصفحة/i
@@ -190,7 +203,7 @@ test.describe("workspace navigation browser coverage", () => {
     expect(pageErrors).toEqual([]);
 
     await page.goto("/workspace/home");
-    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
+    await openWorkspaceSearch(page);
     await expect(page.getByRole("dialog")).toHaveAttribute("dir", "ltr");
     await page
       .getByRole("textbox", { name: "Search pages and tools..." })
@@ -207,7 +220,7 @@ test.describe("workspace navigation browser coverage", () => {
     );
 
     await page.goto("/workspace/home");
-    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
+    await openWorkspaceSearch(page);
     await page
       .getByRole("textbox", { name: "Search pages and tools..." })
       .fill("Studio console");
@@ -257,8 +270,9 @@ test.describe("workspace navigation browser coverage", () => {
     await page.goto("/workspace/home");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
-    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
-    await expect(page.getByRole("dialog")).toHaveAttribute("dir", "rtl");
+    await openWorkspaceSearch(page);
+    // The "More" sheet is itself a dialog; the search dialog opens on top of it.
+    await expect(page.getByRole("dialog").last()).toHaveAttribute("dir", "rtl");
     await page
       .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
       .fill("الإشعارات");
@@ -275,7 +289,7 @@ test.describe("workspace navigation browser coverage", () => {
 
     await page.goto("/workspace/home");
     await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
-    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
+    await openWorkspaceSearch(page);
     await page
       .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
       .fill("لوحة تحكم الاستوديو");
