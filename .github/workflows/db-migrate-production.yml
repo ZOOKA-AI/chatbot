@@ -62,6 +62,10 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
 
+      - name: Database origin (read-only, host suffix only)
+        if: inputs.mode == 'diagnose'
+        run: node scripts/release/db-origin.mjs
+
       - name: Diagnose (read-only)
         if: inputs.mode == 'diagnose'
         run: bash scripts/release/restore-test.sh
