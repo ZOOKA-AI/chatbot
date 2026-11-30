@@ -823,6 +823,7 @@ async function POSTImpl(request: Request) {
           // workspace prefix; the URL it returns is the only proof a file exists.
           exportDocument: createExportDocument({
             organizationId: workspaceContext.organizationId,
+            userId: session.user.id,
           }),
           createDocument: createDocument({ session, dataStream }),
           updateDocument: updateDocument({ session, dataStream }),

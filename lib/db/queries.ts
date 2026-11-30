@@ -854,6 +854,29 @@ export async function getGuestUsage(key: string) {
   }
 }
 
+/** How much of a named usage event this workspace has recorded since a moment. */
+export async function countWorkspaceUsageSince({
+  organizationId,
+  event,
+  since,
+}: {
+  organizationId: string;
+  event: string;
+  since: Date;
+}) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(usageEvent)
+    .where(
+      and(
+        eq(usageEvent.organizationId, organizationId),
+        eq(usageEvent.event, event),
+        gte(usageEvent.createdAt, since)
+      )
+    );
+  return Number(row?.n ?? 0);
+}
+
 export function trackWorkspaceUsage({
   organizationId,
   userId,
