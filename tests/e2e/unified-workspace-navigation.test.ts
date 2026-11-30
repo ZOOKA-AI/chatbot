@@ -87,10 +87,13 @@ async function openWorkspaceSearch(page: import("@playwright/test").Page) {
 async function signIn(page: import("@playwright/test").Page) {
   // Surface client crashes in the log: a red gate once showed only "This page couldn't load".
   page.on("pageerror", (error) =>
-    console.log(`PAGEERROR ${page.url()} ${error.name}: ${error.message}\n${(error.stack ?? "").split("\n").slice(0, 6).join("\n")}`)
+    console.log(
+      `PAGEERROR ${page.url()} ${error.name}: ${error.message}\n${(error.stack ?? "").split("\n").slice(0, 6).join("\n")}`
+    )
   );
   page.on("console", (message) => {
-    if (message.type() === "error") console.log(`CONSOLE ${message.text().slice(0, 400)}`);
+    if (message.type() === "error")
+      console.log(`CONSOLE ${message.text().slice(0, 400)}`);
   });
   // Answer the first-visit consent banner up front (as a returning user would have):
   // on a phone it sits over the lower half of the sign-in form.
@@ -150,7 +153,8 @@ test.describe("workspace navigation browser coverage", () => {
         sidebars: document.querySelectorAll('[data-sidebar="sidebar"]').length,
         rail: document.querySelectorAll('[data-testid="sidebar-rail"]').length,
         centers: document.querySelectorAll("[data-center]").length,
-        bottomNav: document.querySelectorAll('[data-testid^="mobile-center-"]').length,
+        bottomNav: document.querySelectorAll('[data-testid^="mobile-center-"]')
+          .length,
         width: window.innerWidth,
       }))
       .catch(() => null);
@@ -341,6 +345,55 @@ test.describe("workspace navigation browser coverage", () => {
     await expect(workspaceStudio).toBeVisible();
     await workspaceStudio.click();
     await expect(page).toHaveURL(/\/workspace\/studio$/);
+  });
+
+  test("the marketing footer stays on the public site, not inside the app", async ({
+    page,
+    context,
+    baseURL,
+    browser,
+  }) => {
+    const origin = baseURL ?? "http://localhost:3000";
+    await context.addCookies([
+      { name: "zooka_lang", value: "en", url: origin },
+    ]);
+    await signIn(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of [
+      "/",
+      "/workspace/home",
+      "/workspace/agents",
+      "/settings",
+    ]) {
+      await page.goto(path);
+      await expect(
+        page
+          .getByTestId("workspace-navigation-search")
+          .filter({ visible: true })
+          .first()
+      ).toBeVisible();
+      await expect(
+        page.locator("[data-site-footer]").filter({ visible: true }),
+        `${path} shows no marketing footer`
+      ).toHaveCount(0);
+      await expect(page.getByTestId("home-site-section")).toHaveCount(0);
+    }
+    // Legal pages remain one click away inside the app.
+    await page.goto("/settings");
+    for (const href of ["/privacy", "/terms", "/refund", "/cookies"]) {
+      await expect(
+        page.locator(`a[href="${href}"]`).filter({ visible: true }).first()
+      ).toBeVisible();
+    }
+
+    // A visitor who is not signed in still gets the footer on public pages.
+    const visitor = await browser.newContext({ baseURL: origin });
+    const publicPage = await visitor.newPage();
+    await publicPage.goto("/privacy");
+    await expect(
+      publicPage.locator('[data-site-footer="global"]').first()
+    ).toBeVisible();
+    await visitor.close();
   });
 
   test("Ctrl+K inside the app opens workspace search, not a second palette", async ({
