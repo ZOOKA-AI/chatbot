@@ -3,8 +3,8 @@ import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import {
   appendAgentMessage,
   getAgentHistory,
-  getWorkspaceBilling,
-  trackWorkspaceUsage,
+  reserveWorkspaceUsage,
+  settleWorkspaceUsageReservation,
 } from "@/lib/db/queries";
 import { ChatbotError } from "@/lib/errors";
 import {
@@ -82,25 +82,52 @@ async function POSTImpl(request: Request) {
   }
 
   // Same entitlement source as the usage and billing pages.
-  const [{ usage }, entitlements] = await Promise.all([
-    getWorkspaceBilling(context.organizationId),
-    getWorkspaceEntitlements(context.organizationId),
-  ]);
+  const entitlements = await getWorkspaceEntitlements(context.organizationId);
   const plan = entitlements.plan;
   const limit = (workspacePlans[plan] ?? workspacePlans.free).monthlyAgentRuns;
 
-  if (usage.agentRuns >= limit) {
+  // Atomic quota (#331): the monthly agent-run check and the UsageEvent it
+  // counts are written in one transaction under a per-workspace, per-feature
+  // lock, before any work (search, history, upstream call). The previous
+  // check-then-record let concurrent requests read the same total and all
+  // pass. The reserved row IS this run's recorded unit, so the success path
+  // below must never record it a second time.
+  const reservation = await reserveWorkspaceUsage({
+    organizationId: context.organizationId,
+    userId: context.user.id,
+    event: "agent_run",
+    limit,
+  });
+
+  if (!reservation.allowed) {
     return Response.json(
       {
         error: "plan_limit_reached",
         plan,
         limit,
-        used: usage.agentRuns,
+        used: reservation.used,
         upgrade: "/workspace/billing",
       },
       { status: 429, headers: { "cache-control": "no-store" } }
     );
   }
+
+  const reservationId = reservation.reservationId;
+
+  // A run that fails before it delivers an answer has never been billed, so
+  // the reserved unit is voided rather than kept. Releasing is bookkeeping: it
+  // must not replace the response the caller needs, hence the swallowed error.
+  const releaseReservation = async () => {
+    try {
+      await settleWorkspaceUsageReservation({
+        reservationId,
+        organizationId: context.organizationId,
+        outcome: "void",
+      });
+    } catch {
+      // Usage accounting must never mask the real failure.
+    }
+  };
 
   // The n8n agent has no search tool, so fresh information is fetched here
   // and passed in as untrusted context. Search failures never block the task.
@@ -146,6 +173,7 @@ async function POSTImpl(request: Request) {
       cache: "no-store",
     });
   } catch {
+    await releaseReservation();
     return Response.json(
       { error: "agent_unreachable" },
       { status: 502, headers: { "cache-control": "no-store" } }
@@ -153,6 +181,7 @@ async function POSTImpl(request: Request) {
   }
 
   if (!upstream.ok) {
+    await releaseReservation();
     return Response.json(
       { error: "agent_error", status: upstream.status },
       { status: 502, headers: { "cache-control": "no-store" } }
@@ -163,6 +192,7 @@ async function POSTImpl(request: Request) {
   try {
     data = (await upstream.json()) as AgentResponse;
   } catch {
+    await releaseReservation();
     return Response.json(
       { error: "agent_bad_response" },
       { status: 502, headers: { "cache-control": "no-store" } }
@@ -171,6 +201,7 @@ async function POSTImpl(request: Request) {
 
   const reply = (data.reply ?? "").trim();
   if (!reply) {
+    await releaseReservation();
     return Response.json(
       { error: "agent_empty_reply" },
       { status: 502, headers: { "cache-control": "no-store" } }
@@ -201,15 +232,8 @@ async function POSTImpl(request: Request) {
     organizationId: context.organizationId,
   }).catch(() => undefined);
 
-  try {
-    await trackWorkspaceUsage({
-      organizationId: context.organizationId,
-      userId: context.user.id,
-      event: "agent_run",
-    });
-  } catch {
-    // Usage accounting must never break a delivered answer.
-  }
+  // The unit was already reserved before the upstream call; recording it here
+  // as well would bill the run twice.
 
   return Response.json(
     {
@@ -218,7 +242,7 @@ async function POSTImpl(request: Request) {
       sources: sources.map(({ title, url }) => ({ title, url })),
       plan,
       limit,
-      used: usage.agentRuns + 1,
+      used: reservation.used + 1,
     },
     { headers: { "cache-control": "no-store" } }
   );
