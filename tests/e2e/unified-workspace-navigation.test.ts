@@ -37,6 +37,7 @@ async function openWorkspaceSearch(page: import("@playwright/test").Page) {
   const button = page.getByTestId("workspace-navigation-search").filter({ visible: true });
   await expect(button).toBeVisible();
   await expect(button).toBeEnabled();
+  await button.scrollIntoViewIfNeeded();
   await button.click({ force: true });
   await expect(
     page.getByRole("textbox", { name: /Search pages and tools|ابحث عن صفحة أو أداة/ })
@@ -54,9 +55,9 @@ async function signIn(page: import("@playwright/test").Page) {
     }
   });
   await page.goto("/login");
-  await page.getByPlaceholder(/user@acme\.com/i).fill(email);
-  await page.getByLabel(/password|كلمة المرور/i).fill(password);
-  await page.getByRole("button", { name: /sign in|دخول/i }).click();
+  await page.getByPlaceholder(/user@acme\.com/i).filter({ visible: true }).fill(email);
+  await page.getByLabel(/password|كلمة المرور/i).filter({ visible: true }).fill(password);
+  await page.getByRole("button", { name: /sign in|دخول/i }).filter({ visible: true }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
     timeout: 30_000,
   });
@@ -135,26 +136,31 @@ test.describe("workspace navigation browser coverage", () => {
               await page.getByTestId(`mobile-center-${section.id}`).filter({ visible: true }).click();
             } else {
               await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
-              const centerGroup = page.locator(
-                `[data-sidebar="sidebar"] [data-center="${section.id}"]`
-              );
-              const trigger = centerGroup.getByRole("button").first();
+              // The sidebar exists twice in the DOM (desktop rail + mobile sheet); use the one on screen.
+              const centerGroup = page
+                .locator(`[data-sidebar="sidebar"] [data-center="${section.id}"]`)
+                .filter({ visible: true });
+              const trigger = centerGroup.getByRole("button").filter({ visible: true }).first();
               if ((await trigger.getAttribute("data-state")) !== "open") {
                 await trigger.click();
               }
               await centerGroup
                 .locator(`a[href="${destination.href}"]`)
+                .filter({ visible: true })
                 .click();
             }
           } else {
-            const centerGroup = page.locator(
-              `[data-sidebar="sidebar"] [data-center="${section.id}"]`
-            );
-            const trigger = centerGroup.getByRole("button").first();
+            const centerGroup = page
+              .locator(`[data-sidebar="sidebar"] [data-center="${section.id}"]`)
+              .filter({ visible: true });
+            const trigger = centerGroup.getByRole("button").filter({ visible: true }).first();
             if ((await trigger.getAttribute("data-state")) !== "open") {
               await trigger.click();
             }
-            await centerGroup.locator(`a[href="${destination.href}"]`).click();
+            await centerGroup
+              .locator(`a[href="${destination.href}"]`)
+              .filter({ visible: true })
+              .click();
           }
 
           await expect
@@ -193,8 +199,10 @@ test.describe("workspace navigation browser coverage", () => {
       await page.goto("/");
       const link = page
         .getByRole("navigation", { name: "Workspace capabilities" })
-        .locator(`a[href="${capability.href}"]`);
+        .locator(`a[href="${capability.href}"]`)
+        .filter({ visible: true });
       await expect(link).toBeVisible();
+      await link.scrollIntoViewIfNeeded();
       await link.click();
       await expect
         .poll(() => new URL(page.url()).pathname)
@@ -258,8 +266,10 @@ test.describe("workspace navigation browser coverage", () => {
       await page.goto("/");
       const link = page
         .getByRole("navigation", { name: "إمكانات مساحة العمل" })
-        .locator(`a[href="${capability.href}"]`);
+        .locator(`a[href="${capability.href}"]`)
+        .filter({ visible: true });
       await expect(link).toBeVisible();
+      await link.scrollIntoViewIfNeeded();
       await link.click();
       await expect
         .poll(() => new URL(page.url()).pathname)
