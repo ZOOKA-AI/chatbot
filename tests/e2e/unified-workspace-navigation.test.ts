@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { workspaceCapabilities } from "@/lib/navigation";
+import {
+  navigationSections,
+  primaryNavigationCenters,
+  workspaceCapabilities,
+  workspaceNavigationFor,
+} from "@/lib/navigation";
 import { requireAcceptanceCredentials } from "./acceptance-guard";
 
 const email = process.env.ZOOKA_TEST_USER_EMAIL ?? "";
@@ -24,12 +29,115 @@ async function signIn(page: import("@playwright/test").Page) {
   });
 }
 
+const centerDestinations = navigationSections.map((section) => {
+  const destination =
+    section.id === "chat"
+      ? workspaceNavigationFor(false, "member").find(
+          (item) => item.id === "chat"
+        )
+      : workspaceNavigationFor(false, "member").find(
+          (item) => item.section === section.id
+        );
+
+  if (!destination) {
+    throw new Error(`Missing navigation destination for ${section.id} center`);
+  }
+
+  return { section, destination };
+});
+
 test.describe("workspace navigation browser coverage", () => {
   // biome-ignore lint/suspicious/noSkippedTests: authenticated route checks require workspace credentials.
   test.skip(
     !hasTestAccount,
     "Set ZOOKA_TEST_USER_EMAIL and ZOOKA_TEST_USER_PASSWORD for authenticated navigation coverage."
   );
+
+  for (const viewport of [
+    { name: "desktop", width: 1440, height: 1000 },
+    { name: "mobile", width: 390, height: 844 },
+  ]) {
+    for (const lang of ["en", "ar"] as const) {
+      test(`${viewport.name} navigation opens one destination in every center (${lang})`, async ({
+        page,
+        context,
+        baseURL,
+      }) => {
+        await page.setViewportSize({
+          width: viewport.width,
+          height: viewport.height,
+        });
+        const origin = baseURL ?? "http://localhost:3000";
+        await context.addCookies([
+          { name: "zooka_lang", value: lang, url: origin },
+          { name: "sidebar_state", value: "true", url: origin },
+        ]);
+        await signIn(page);
+
+        const isMobile = viewport.name === "mobile";
+        const direction = lang === "ar" ? "rtl" : "ltr";
+        const pageErrors: string[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
+
+        if (isMobile) {
+          await page.goto("/workspace/home");
+          const primaryCenters = primaryNavigationCenters(false, "member");
+          for (const center of primaryCenters) {
+            const link = page.getByTestId(`mobile-center-${center.id}`);
+            await expect(link).toBeVisible();
+            await expect(link).toHaveAttribute("href", center.href);
+            await expect(link).toContainText(
+              lang === "ar" ? center.labelAr : center.labelEn
+            );
+          }
+        }
+
+        for (const { section, destination } of centerDestinations) {
+          await page.goto("/workspace/home");
+          if (isMobile) {
+            const primary = primaryNavigationCenters(false, "member").some(
+              (center) => center.id === section.id
+            );
+            if (primary) {
+              await page.getByTestId(`mobile-center-${section.id}`).click();
+            } else {
+              await page.getByRole("button", { name: /more|المزيد/i }).click();
+              const centerGroup = page.locator(
+                `[data-sidebar="sidebar"] [data-center="${section.id}"]`
+              );
+              const trigger = centerGroup.getByRole("button").first();
+              if ((await trigger.getAttribute("data-state")) !== "open") {
+                await trigger.click();
+              }
+              await centerGroup
+                .locator(`a[href="${destination.href}"]`)
+                .click();
+            }
+          } else {
+            const centerGroup = page.locator(
+              `[data-sidebar="sidebar"] [data-center="${section.id}"]`
+            );
+            const trigger = centerGroup.getByRole("button").first();
+            if ((await trigger.getAttribute("data-state")) !== "open") {
+              await trigger.click();
+            }
+            await centerGroup.locator(`a[href="${destination.href}"]`).click();
+          }
+
+          await expect
+            .poll(() => new URL(page.url()).pathname)
+            .toBe(destination.href.split(/[?#]/, 1)[0]);
+          await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+          await expect(page.locator("body")).not.toContainText(
+            /404|This page could not be found|Application error|لا يمكن العثور على الصفحة/i
+          );
+          await expect(page.locator("html")).toHaveAttribute("dir", direction);
+        }
+
+        expect(pageErrors).toEqual([]);
+      });
+    }
+  }
 
   test("desktop capability grid opens every primary destination without a 404", async ({
     page,

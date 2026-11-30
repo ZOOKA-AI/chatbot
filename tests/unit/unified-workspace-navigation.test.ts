@@ -7,6 +7,7 @@ import { CapabilityGrid } from "@/components/workspace-capabilities";
 import {
   isStudioProviderNotReady,
   isWorkspaceNavigationPath,
+  primaryNavigationCenters,
   workspaceCapabilities,
   workspaceNavigation,
   workspaceNavigationFor,
@@ -26,8 +27,18 @@ describe("unified workspace navigation", () => {
     expect(sidebar).toContain('from "@/lib/navigation"');
     expect(sidebar).toContain("workspaceNavigation");
     expect(mobile).toContain('from "@/lib/navigation"');
-    expect(mobile).toContain("workspaceNavigationFor(isPlatformAdmin, role)");
-    expect(mobile).toContain(".slice(0, 4)");
+    expect(mobile).toContain("primaryNavigationCenters(isPlatformAdmin, role)");
+    expect(
+      primaryNavigationCenters(false, "member").map((center) => center.id)
+    ).toEqual(["chat", "skills", "agents", "integrations"]);
+    expect(
+      primaryNavigationCenters(false, "member").map((center) => center.href)
+    ).toEqual([
+      "/",
+      "/workspace/skills",
+      "/workspace/agents",
+      "/workspace/integrations",
+    ]);
     expect(workspaceNavigation.slice(0, 4).map((item) => item.href)).toEqual([
       "/workspace/home",
       "/",

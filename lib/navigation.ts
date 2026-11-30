@@ -526,6 +526,22 @@ export function workspaceNavigationFor(
   );
 }
 
+export function primaryNavigationCenters(
+  isPlatformAdmin: boolean,
+  role?: WorkspaceNavigationRole
+) {
+  const items = workspaceNavigationFor(isPlatformAdmin, role);
+
+  return navigationSections.slice(0, 4).flatMap((section) => {
+    const item =
+      section.id === "chat"
+        ? items.find((entry) => entry.id === "chat")
+        : items.find((entry) => entry.section === section.id);
+
+    return item ? [{ ...section, href: item.href }] : [];
+  });
+}
+
 export function isWorkspaceNavigationPath(pathname: string): boolean {
   return (
     pathname === "/" ||

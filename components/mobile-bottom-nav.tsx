@@ -7,13 +7,13 @@ import { useBilling } from "@/components/billing-provider";
 import { useSidebar } from "@/components/ui/sidebar";
 import {
   isWorkspaceNavigationPath,
+  primaryNavigationCenters,
   type WorkspaceNavigationRole,
-  workspaceNavigationFor,
 } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * Persistent five-item navigation for phones.
+ * Persistent primary-center navigation for phones.
  *
  * Hidden on chat screens: the composer owns the bottom of the screen there, and
  * a second fixed bar would cover it when the keyboard opens. "More" opens the
@@ -39,7 +39,7 @@ export function MobileBottomNav({
     return null;
   }
 
-  const items = workspaceNavigationFor(isPlatformAdmin, role).slice(0, 4);
+  const items = primaryNavigationCenters(isPlatformAdmin, role);
 
   return (
     <>
@@ -53,8 +53,11 @@ export function MobileBottomNav({
         <ul className="mx-auto grid max-w-md grid-cols-5">
           {items.map((item) => {
             const active =
-              item.id !== "chat" &&
-              (pathname === item.href || pathname.startsWith(`${item.href}/`));
+              (item.id === "chat" &&
+                (pathname === "/" || pathname === "/workspace/home")) ||
+              (item.href !== "/" &&
+                (pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`)));
             return (
               <li key={item.id}>
                 <Link
@@ -65,6 +68,8 @@ export function MobileBottomNav({
                       ? "font-semibold text-violet-400"
                       : "text-muted-foreground"
                   )}
+                  data-center={item.id}
+                  data-testid={`mobile-center-${item.id}`}
                   href={item.href}
                 >
                   <item.icon aria-hidden="true" className="size-5" />
