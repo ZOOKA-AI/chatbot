@@ -102,3 +102,11 @@ describe("skill_run executes the real tools a skill declares", () => {
   });
 });
 
+
+describe("a passing run is what makes a skill OPERATIONAL", () => {
+  test("summaries carry the skill id so the execution row can be matched", async () => {
+    const { skillRun } = await import("@/lib/agents/worker-tools/skill-run");
+    const result = await skillRun.run(ctx({ skillId: "production-deploy-verification" }));
+    assert.match(result.summary, /^\[production-deploy-verification\] /);
+  });
+});

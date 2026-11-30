@@ -136,12 +136,12 @@ export const skillRun: WorkerTool = {
     return allOk
       ? {
           ok: true,
-          summary: `${skill.nameEn}: ${passed}/${steps.length} steps passed.`,
+          summary: `[${skill.id}] ${skill.nameEn}: ${passed}/${steps.length} steps passed.`,
           evidence,
         }
       : {
           ok: false,
-          summary: `${skill.nameEn}: ${passed}/${steps.length} steps passed. ${steps
+          summary: `[${skill.id}] ${skill.nameEn}: ${passed}/${steps.length} steps passed. ${steps
             .filter((s) => !s.ok)
             .map((s) => `${s.tool}: ${s.error ?? "failed"}`)
             .join("; ")}`,
