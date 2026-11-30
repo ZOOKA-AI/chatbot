@@ -1,0 +1,21 @@
+/**
+ * CI only: creates a throwaway workspace user in the gate's own Postgres service
+ * so the navigation acceptance suite can sign in. The password is generated per
+ * run by the workflow, masked in logs, and the database is destroyed with the
+ * job. It never touches Preview or Production and needs no repository secret.
+ */
+import { createUser } from "@/lib/db/queries";
+
+const email = process.env.ZOOKA_TEST_USER_EMAIL;
+const password = process.env.ZOOKA_TEST_USER_PASSWORD;
+if (!email || !password) {
+  console.error("ZOOKA_TEST_USER_EMAIL/PASSWORD must be set by the workflow step");
+  process.exit(1);
+}
+if (!/127\.0\.0\.1|localhost/.test(process.env.DATABASE_URL ?? "")) {
+  console.error("Refusing: this script only runs against the CI database");
+  process.exit(1);
+}
+await createUser(email, password);
+console.log("acceptance user created in the CI database");
+process.exit(0);
