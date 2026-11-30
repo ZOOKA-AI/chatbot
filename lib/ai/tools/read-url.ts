@@ -2,6 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { checkQuota, recordUsage } from "@/lib/saas/quota";
 import { webQuotaRefusal } from "@/lib/saas/quota-messages";
+import { guardedFetch } from "@/lib/studio/outbound-guard";
 
 const readUrlInputSchema = z.object({
   url: z.string().trim().url().max(2000).describe("Full http(s) URL to read"),
@@ -81,14 +82,17 @@ export function htmlToText(html: string) {
 
   return {
     title: titleMatch ? decodeEntities(titleMatch[1]).trim() : null,
-    description: descriptionMatch ? decodeEntities(descriptionMatch[1]).trim() : null,
+    description: descriptionMatch
+      ? decodeEntities(descriptionMatch[1]).trim()
+      : null,
     text,
   };
 }
 
 async function fetchPage(url: string) {
-  const response = await fetch(url, {
-    redirect: "follow",
+  // Every hop is assessed (DNS, private ranges, metadata) and redirects are
+  // re-checked before they are requested; a hostname string check is not enough.
+  const response = await guardedFetch(url, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: {
       "user-agent":
@@ -167,7 +171,8 @@ export function createReadUrl({
           reason: error instanceof Error ? error.name : "unknown",
         });
         return {
-          error: "تعذّر فتح الرابط الآن. تأكد أنه رابط عام ويبدأ بـ http أو https.",
+          error:
+            "تعذّر فتح الرابط الآن. تأكد أنه رابط عام ويبدأ بـ http أو https.",
         };
       }
     },
