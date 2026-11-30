@@ -64,6 +64,13 @@ describe("unified workspace navigation", () => {
           ));
       expect(pageExists, item.href).toBe(true);
     }
+
+    expect(
+      workspaceNavigation.find((item) => item.id === "studio")
+    ).toMatchObject({ href: "/studio", capability: true });
+    expect(
+      workspaceNavigation.find((item) => item.id === "workspace-studio")
+    ).toMatchObject({ href: "/workspace/studio" });
   });
 
   it("shows a bilingual Not ready badge only when local ffmpeg reports not ready", () => {
@@ -122,16 +129,30 @@ describe("no orphaned app pages", () => {
     const { readFileSync } = await import("node:fs");
     const { execSync } = await import("node:child_process");
     const nav = readFileSync("lib/navigation.ts", "utf8");
-    const hrefs = new Set([...nav.matchAll(/href: "([^"#?]+)/g)].map((m) => m[1]));
-    const pages = execSync("git ls-files 'app/**/page.tsx'", { encoding: "utf8" }).trim().split("\n");
+    const hrefs = new Set(
+      [...nav.matchAll(/href: "([^"#?]+)/g)].map((m) => m[1])
+    );
+    const pages = execSync("git ls-files 'app/**/page.tsx'", {
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n");
     const appRoutes = pages
-      .map((f) => f.replace(/^app/, "").replace(/\/page\.tsx$/, "").replace(/\/\([^)]+\)/g, "") || "/")
+      .map(
+        (f) =>
+          f
+            .replace(/^app/, "")
+            .replace(/\/page\.tsx$/, "")
+            .replace(/\/\([^)]+\)/g, "") || "/"
+      )
       .filter((r) => !r.includes("["))
       // Marketing, auth, legal and admin-console pages live outside the app shell or under /admin.
       .filter((r) => /^\/(workspace|settings|dashboard)(\/|$)/.test(r));
     const items = nav.slice(nav.indexOf("export const workspaceNavigation"));
     const ids = [...items.matchAll(/\bid: "([^"]+)"/g)].map((m) => m[1]);
-    const missing = appRoutes.filter((r) => ![...hrefs].some((h) => h === r || r.startsWith(`${h}/`)));
+    const missing = appRoutes.filter(
+      (r) => ![...hrefs].some((h) => h === r || r.startsWith(`${h}/`))
+    );
     expect(new Set(ids).size).toBe(ids.length);
     expect(missing).toEqual([]);
   });

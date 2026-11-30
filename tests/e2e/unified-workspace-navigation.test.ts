@@ -82,6 +82,18 @@ test.describe("workspace navigation browser coverage", () => {
     await expect(page.locator("body")).toContainText(
       "Notification preferences are not available yet."
     );
+
+    await page.goto("/workspace/home");
+    await page.getByTestId("workspace-navigation-search").click();
+    await page
+      .getByRole("textbox", { name: "Search pages and tools..." })
+      .fill("Studio console");
+    const workspaceStudio = page.locator(
+      '[data-testid="workspace-navigation-result"][data-href="/workspace/studio"]'
+    );
+    await expect(workspaceStudio).toBeVisible();
+    await workspaceStudio.click();
+    await expect(page).toHaveURL(/\/workspace\/studio$/);
   });
 
   test("mobile capability grid opens every primary destination in Arabic RTL", async ({
@@ -137,5 +149,18 @@ test.describe("workspace navigation browser coverage", () => {
     await expect(page.locator("body")).toContainText(
       "تفضيلات الإشعارات غير متاحة بعد."
     );
+
+    await page.goto("/workspace/home");
+    await page.getByRole("button", { name: /more|المزيد/i }).click();
+    await page.getByTestId("workspace-navigation-search").click();
+    await page
+      .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
+      .fill("لوحة تحكم الاستوديو");
+    const workspaceStudio = page.locator(
+      '[data-testid="workspace-navigation-result"][data-href="/workspace/studio"]'
+    );
+    await expect(workspaceStudio).toBeVisible();
+    await workspaceStudio.click();
+    await expect(page).toHaveURL(/\/workspace\/studio$/);
   });
 });
