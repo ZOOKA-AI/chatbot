@@ -75,6 +75,17 @@ describe.skipIf(!URL_)("atomic usage reservation under concurrency", () => {
     expect(await count(orgB, "chat_message")).toBe(3);
   });
 
+  it("5 simultaneous agent runs with exactly one unit left: one accepted (owner requirement)", async () => {
+    const org = randomUUID();
+    await admin`INSERT INTO "Organization" (id) VALUES (${org})`;
+    for (let i = 0; i < 4; i++) {
+      await admin`INSERT INTO "UsageEvent" ("organizationId", "userId", event) VALUES (${org}, ${user}, 'agent_run')`;
+    }
+    const results = await burst(org, "agent_run", 5, 5);
+    expect(results.filter((r) => r.allowed)).toHaveLength(1);
+    expect(await count(org, "agent_run")).toBe(5);
+  });
+
   it("a voided reservation frees its unit; a failed turn is relabelled and not counted", async () => {
     const [denied] = await burst(orgA, "agent_run", 3, 1);
     expect(denied.allowed).toBe(false);
