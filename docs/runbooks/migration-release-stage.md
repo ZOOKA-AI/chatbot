@@ -14,6 +14,13 @@ Schema changes are released separately from code. A Vercel deploy never runs DDL
    reviewers there (Settings > Environments) so it also waits for a GitHub approval.
 5. **Verify.** The workflow re-plans after applying; the issue is closed by hand with the run link.
 
+`pending/0075_fk_indexes.sql` targets the audited production schema and is skipped by the
+self-hosted runner. The production workflow applies its statements individually in autocommit;
+do not use a transaction-wrapping runner. An interrupted concurrent build can leave an invalid
+index: inspect `pg_index.indisvalid` and drop any invalid index concurrently before retrying,
+because `IF NOT EXISTS` does not repair it. Re-run the FK/index audit before and after applying
+to detect schema changes or already-covered keys; the plan cannot detect index-only migrations.
+
 ## `/api/admin/migrate`
 
 Kept for the steps that live in the route, but it no longer applies anything by default:

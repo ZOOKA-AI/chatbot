@@ -6,7 +6,8 @@
 //
 //   node scripts/release/migration-plan.mjs                 -> plan: list migrations whose tables are missing
 //   node scripts/release/migration-plan.mjs --apply a.sql,b.sql -> run exactly those files, in order,
-//                                                             each in its own transaction, then re-plan
+//                                                             each in its own transaction, except 0075
+//                                                             (one autocommit statement at a time)
 //
 // The connection string comes from DATABASE_URL and is never printed.
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
@@ -84,9 +85,13 @@ try {
         .split("--> statement-breakpoint")
         .map((s) => s.trim())
         .filter(Boolean);
-      await sql.begin(async (tx) => {
-        for (const statement of statements) await tx.unsafe(statement);
-      });
+      if (name.replace(/^lib\/db\/migrations\//, "") === "pending/0075_fk_indexes.sql") {
+        for (const statement of statements) await sql.unsafe(statement);
+      } else {
+        await sql.begin(async (tx) => {
+          for (const statement of statements) await tx.unsafe(statement);
+        });
+      }
       console.log(`Applied ${name} (${statements.length} statement(s)).`);
     }
     await plan("Plan after apply");
