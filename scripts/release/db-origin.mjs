@@ -11,3 +11,20 @@ const [r] = await sql`select current_setting('server_version') as v,
   current_setting('ssl', true) as ssl`;
 console.log(`DB_ORIGIN provider_by_host=${provider} host_suffix=${suffix} pg=${r.v} supabase_schemas=${r.supabase_schemas}/4 neon_ext=${r.neon_ext} ssl=${r.ssl}`);
 await sql.end();
+
+// ---- Read-only audit: counts and names only, never row data. ----
+const audit = postgres(url, { max: 1, prepare: false, ssl: "require" });
+const q = async (label, query) => { try { const r = await query; console.log(`AUDIT ${label} ${JSON.stringify(r)}`); } catch (e) { console.log(`AUDIT ${label} ERROR ${e.code ?? ""}`); } };
+await q("rls_off_public_tables", audit`select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity order by 1`);
+await q("rls_on_no_policy", audit`select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity and not exists (select 1 from pg_policy p where p.polrelid=c.oid) order by 1`);
+await q("counts", audit`select (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r')::int tables, (select count(*) from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public')::int policies, (select count(*) from pg_constraint where contype='f' and connamespace='public'::regnamespace)::int fks, (select count(*) from pg_constraint where contype='f' and connamespace='public'::regnamespace and not convalidated)::int fks_not_validated`);
+await q("tables_without_owner_column", audit`select t.table_name from information_schema.tables t where t.table_schema='public' and t.table_type='BASE TABLE' and not exists (select 1 from information_schema.columns c where c.table_schema='public' and c.table_name=t.table_name and c.column_name in ('organization_id','organizationId','org_id','workspace_id','workspaceId','user_id','userId')) order by 1`);
+await q("fk_without_index", audit`select conrelid::regclass::text tbl, conname from pg_constraint c where contype='f' and connamespace='public'::regnamespace and not exists (select 1 from pg_index i where i.indrelid=c.conrelid and (i.indkey::int2[])[0:array_length(c.conkey,1)-1] @> c.conkey) order by 1 limit 40`);
+await q("invalid_indexes", audit`select indexrelid::regclass::text from pg_index where not indisvalid`);
+await q("anon_authenticated_grants_public", audit`select grantee, count(*)::int from information_schema.role_table_grants where table_schema='public' and grantee in ('anon','authenticated') group by 1`);
+await q("roles_bypassrls", audit`select rolname from pg_roles where rolbypassrls and rolname not like 'pg_%' and rolname not in ('postgres','supabase_admin','service_role','supabase_replication_admin','supabase_read_only_user','supabase_etl_admin')`);
+await q("migrations", audit`select count(*)::int applied, max(created_at)::text last from drizzle.__drizzle_migrations`);
+await q("connections", audit`select state, count(*)::int from pg_stat_activity where datname=current_database() group by 1`);
+await q("top_seq_scans", audit`select relname, seq_scan, idx_scan, n_live_tup from pg_stat_user_tables where schemaname='public' and n_live_tup>1000 and seq_scan > coalesce(idx_scan,0) order by seq_scan desc limit 8`);
+await q("db_size", audit`select pg_size_pretty(pg_database_size(current_database())) size`);
+await audit.end();
