@@ -16,7 +16,7 @@ understated what is shipped.
 | Notices | `NOTICE`, `README.md` | rewritten |
 | Workflow comment | `.github/workflows/android.yml` | left as a comment; the push token has no `workflow` scope, so the file was not touched |
 | Vercel | project `chatbot`, team `zooka-ai1` | linked by `repoId`, not by name, so it followed the rename; no project, domain or database change was needed |
-| Branch protection | `main` | required context updated from `Vercel – chatbot` to `Vercel – platform` |
+| Branch protection | `main` | unchanged: the required context stays `Vercel – chatbot`, because the Vercel project keeps its name (owner instruction) and the check context follows the project, not the repository |
 
 ## What was not changed
 
