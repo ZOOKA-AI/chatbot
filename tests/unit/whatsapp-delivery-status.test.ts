@@ -27,30 +27,30 @@ describe("readDeliveryStatuses", () => {
   it("reads every known status in order", () => {
     const body = payload({
       statuses: [
-        { id: "wamid.A", status: "sent", recipient_id: "971563177803" },
-        { id: "wamid.B", status: "delivered", recipient_id: "971563177803" },
-        { id: "wamid.C", status: "read", recipient_id: "971563177803" },
+        { id: "wamid.A", status: "sent", recipient_id: "971500000001" },
+        { id: "wamid.B", status: "delivered", recipient_id: "971500000001" },
+        { id: "wamid.C", status: "read", recipient_id: "971500000001" },
       ],
     });
     expect(readDeliveryStatuses(body)).toEqual([
       {
         messageId: "wamid.A",
         status: "sent",
-        recipientId: "971563177803",
+        recipientId: "971500000001",
         errorCode: null,
         errorTitle: null,
       },
       {
         messageId: "wamid.B",
         status: "delivered",
-        recipientId: "971563177803",
+        recipientId: "971500000001",
         errorCode: null,
         errorTitle: null,
       },
       {
         messageId: "wamid.C",
         status: "read",
-        recipientId: "971563177803",
+        recipientId: "971500000001",
         errorCode: null,
         errorTitle: null,
       },
@@ -94,7 +94,7 @@ describe("hasOnlyStatuses", () => {
     expect(
       hasOnlyStatuses(
         payload({
-          messages: [{ id: "wamid.F", from: "971563177803", type: "text" }],
+          messages: [{ id: "wamid.F", from: "971500000001", type: "text" }],
         })
       )
     ).toBe(false);
