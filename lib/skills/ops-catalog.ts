@@ -158,6 +158,47 @@ export const OPS_SKILLS: OpsSkill[] = [
     verification: "Result extracted and screenshot attached to the run.", rollback: "Depends on site; irreversible submits require approval.",
     evidence: ["tests/unit/browser-runtime-live.test.ts"], costLimitUsd: 0.05, timeoutSec: 300,
   },
+  {
+    id: "pre-migration-backup", version: "1.0.0", nameAr: "نسخة احتياطية قبل الترحيل", nameEn: "Pre-Migration Backup",
+    category: "database", description: "Before any production migration: record the provider backup / PITR point, take a read-only export with row counts, SHA-256 and timestamp, prove restore in an isolated database, then migrate and verify.",
+    requiredTools: ["db_audit_readonly"], credentialRefs: ["secret:PRODUCTION_DATABASE_URL (GitHub Actions)"], modes: [...READ, "execute"], risk: "high", approval: "owner_only",
+    steps: ["Read backup plan / latest backup or PITR point", "Read-only export: per-table row counts + SHA-256 + UTC time", "Restore into a disposable PostgreSQL and compare counts", "Only then run the migration skill", "Re-verify counts after"],
+    verification: "Restore test counts equal production counts; checksum recorded in #344.",
+    rollback: "Restore from the recorded export or provider PITR point.",
+    evidence: ["Perplexity Computer task 61a59343 (procedure)", "scripts/release/restore-test.sh (RESTORE VERIFIED)"], costLimitUsd: 0, timeoutSec: 1800,
+  },
+  {
+    id: "agent-live-acceptance", version: "1.0.0", nameAr: "اختبار قبول الوكيل الحي", nameEn: "Agent Live Acceptance Test",
+    category: "diagnostics", description: "Ten live checks on a test account: a real tool returns a Tool Call ID; approval is requested before any create; the model shown is the model that answered; coding routes to a stronger model; provider failover is logged; no PASS is reported without a tool result.",
+    requiredTools: ["workspace_readiness_inspect", "vercel_deployment_inspect"], credentialRefs: ["owner-provided QA account (never the owner account)"], modes: ["read_only", "test", "monitor", "schedule"], risk: "medium", approval: "per_run",
+    steps: ["Sign in as the QA account", "Run the 10 scenarios", "Capture Tool Call IDs and execution log entries", "Mark each PASS only with tool evidence"],
+    verification: "10/10 with evidence links; any FAIL opens an issue.", rollback: "Cancel any queued task the test created from the command center.",
+    evidence: ["Perplexity Computer task 355a69d6: PRs #294 #296 #299 #300 #302"], costLimitUsd: 0.2, timeoutSec: 900,
+  },
+  {
+    id: "connector-probe-matrix", version: "1.0.0", nameAr: "مصفوفة فحص الموصلات", nameEn: "Connector Probe Matrix",
+    category: "integrations", description: "Exercise every token connector against unlinked / 401 / 403 / provider-down / network-down and require a clear status (expired, re-link) instead of a crash.",
+    requiredTools: ["connector_status"], credentialRefs: ["vault:workspace-secrets"], modes: READ, risk: "low", approval: "none",
+    steps: ["Enumerate connectors", "Simulate each failure state in tests", "Probe live where a test credential exists", "Report per connector"],
+    verification: "Every connector returns a typed status for every state; no unhandled exception.", rollback: "Not applicable.",
+    evidence: ["Perplexity Computer task 355a69d6 (12 connectors fixed)"], costLimitUsd: 0, timeoutSec: 600,
+  },
+  {
+    id: "n8n-workflow-repair", version: "1.0.0", nameAr: "إصلاح سير عمل n8n", nameEn: "n8n Workflow Repair",
+    category: "integrations", description: "Failed execution → failing node → root cause; test candidate credentials read-only; rebind credential (never inline tokens in node code); fix invalid wiring; back up the previous version; prove with a live execution. Only for workflows owned by the requesting project (ZOOKA ≠ Royal Haroon).",
+    requiredTools: ["connector_read", "connector_link"], credentialRefs: ["n8n credential ids (references only)"], modes: WRITE, risk: "high", approval: "per_run",
+    steps: ["Read the failed execution and node", "Classify: expired credential / inline secret / invalid wiring", "Back up workflow JSON", "Rebind native credential; remove inline secrets", "Run once and check every node output"],
+    verification: "A new execution succeeds and each node returns data.", rollback: "Re-import the backed-up workflow JSON.",
+    evidence: ["Solas (Base44) session 2026-11-30: executions 73866, 73869"], costLimitUsd: 0, timeoutSec: 900,
+  },
+  {
+    id: "agent-failover", version: "1.0.0", nameAr: "تحويل المهمة عند تعطل وكيل", nameEn: "Agent Failover",
+    category: "coordination", description: "Detect a failed or empty agent session from its run logs, classify the cause from evidence (safety refusal, no output, quota), stop the conflicting assignment, reassign to an available agent on the same branch, and resume from the #344 checkpoint.",
+    requiredTools: ["github_repo_inspect"], credentialRefs: ["connector:github"], modes: [...READ, "execute"], risk: "medium", approval: "none",
+    steps: ["Read the agent's Actions run log", "Classify from the error text, not by assumption", "Comment and stop the stalled assignment", "Reassign; continue on the existing branch (no duplicate branch)", "Record the checkpoint"],
+    verification: "The task has exactly one active owner and new commits within the next session.", rollback: "Return the task to the original agent.",
+    evidence: ["Copilot #362 run 46365372013 (safety refusal) → independent review → #372"], costLimitUsd: 0, timeoutSec: 300,
+  },
 ];
 
 export type SkillReadiness =
