@@ -2,6 +2,8 @@ import "server-only";
 
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
+import { Agent, fetch as undiciFetch } from "undici";
 
 import { assessUrl } from "@/lib/browser/url-policy";
 
@@ -29,14 +31,44 @@ const METADATA_ADDRESSES = new Set([
   "fd00:ec2::254", // AWS IPv6
 ]);
 
+/**
+ * One canonical form for an address before any check: no IPv6 brackets, and an
+ * IPv4 address embedded in IPv6 (::ffff:a.b.c.d, ::ffff:hhhh:hhhh, the expanded
+ * 0:0:0:0:0:ffff:… form, ::a.b.c.d and NAT64 64:ff9b::/96) is returned as plain
+ * IPv4. Without this, http://[::ffff:169.254.169.254]/ reached the metadata
+ * service and http://[::1]/ reached loopback.
+ */
+export function normalizeAddress(address: string): string {
+  let a = address.trim().toLowerCase();
+  if (a.startsWith("[") && a.endsWith("]")) a = a.slice(1, -1);
+  const zone = a.indexOf("%");
+  if (zone !== -1) a = a.slice(0, zone);
+  if (isIP(a) !== 6) return a;
+  const embedded =
+    a.match(/^(?:0{1,4}:){5}ffff:(.+)$/)?.[1] ??
+    a.match(/^::ffff:(.+)$/)?.[1] ??
+    a.match(/^64:ff9b::(.+)$/)?.[1] ??
+    a.match(/^::((?:\d{1,3}\.){3}\d{1,3})$/)?.[1];
+  if (!embedded) return a;
+  if (isIP(embedded) === 4) return embedded;
+  const hex = embedded.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (hex) {
+    const hi = Number.parseInt(hex[1], 16);
+    const lo = Number.parseInt(hex[2], 16);
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
+  return a;
+}
+
 /** The metadata endpoints and the usual private ranges, named so a refusal can say which one. */
 export function isMetadataAddress(address: string): boolean {
-  const normalized = address.trim().toLowerCase();
+  const normalized = normalizeAddress(address);
   if (METADATA_ADDRESSES.has(normalized)) return true;
   return normalized.startsWith("169.254.");
 }
 
-export function isPrivateAddress(address: string): boolean {
+export function isPrivateAddress(raw: string): boolean {
+  const address = normalizeAddress(raw);
   const version = isIP(address);
   if (version === 4) {
     const [a, b] = address.split(".").map(Number);
@@ -55,7 +87,8 @@ export function isPrivateAddress(address: string): boolean {
       normalized === "::1" ||
       normalized.startsWith("fc") ||
       normalized.startsWith("fd") ||
-      normalized.startsWith("fe80") ||
+      /^fe[89ab]/.test(normalized) || // link-local fe80::/10
+      normalized.startsWith("fec0") || // deprecated site-local
       normalized === "::"
     );
   }
@@ -96,11 +129,27 @@ export async function assessOutbound(
     }
   })();
 
+  // An IP-literal host is judged on its canonical form first, independently of the browser policy.
+  const hostAddress = normalizeAddress(rawHost);
+  if (isIP(hostAddress) !== 0) {
+    if (isMetadataAddress(hostAddress)) {
+      return { ok: false, reason: "metadata_endpoint", detail: hostAddress };
+    }
+    if (isPrivateAddress(hostAddress) && !privateAllowed(env)) {
+      return { ok: false, reason: "private_address", detail: hostAddress };
+    }
+  }
+
   const addresses = base.ok ? base.addresses : base.reason ? await safeResolve(raw, options.resolve) : [];
   for (const address of addresses) {
     if (isMetadataAddress(address) || isMetadataAddress(rawHost)) {
       return { ok: false, reason: "metadata_endpoint", detail: address };
     }
+  }
+
+  // Defence in depth: every resolved address is re-checked here, whatever the browser policy said.
+  if (!privateAllowed(env) && addresses.some((a) => isPrivateAddress(a))) {
+    return { ok: false, reason: "private_address", detail: addresses.find((a) => isPrivateAddress(a)) };
   }
 
   if (base.ok) return { ok: true, url: base.url, addresses: base.addresses };
@@ -133,12 +182,35 @@ async function safeResolve(
  *
  * Redirects are handled by hand so that a 302 to the metadata service is a refusal rather than a request.
  */
+/**
+ * A dispatcher whose only DNS answer is the set of addresses that just passed
+ * assessOutbound. fetch would otherwise resolve the hostname a second time, and a
+ * hostile DNS server could answer the check with a public address and the
+ * connection with 169.254.169.254 or 10.x (DNS rebinding / TOCTOU). The Host
+ * header and TLS SNI still carry the original hostname, so certificates verify.
+ */
+export function pinnedDispatcher(addresses: string[]): Agent {
+  const vetted: LookupAddress[] = addresses.map((address) => {
+    const canonical = normalizeAddress(address);
+    return { address: canonical, family: isIP(canonical) === 6 ? 6 : 4 };
+  });
+  return new Agent({
+    connect: {
+      lookup: (_hostname: string, opts: { all?: boolean }, callback: (...args: unknown[]) => void) => {
+        if (vetted.length === 0) return callback(new Error("outbound_blocked:no_vetted_address"));
+        if (opts?.all) return callback(null, vetted);
+        return callback(null, vetted[0].address, vetted[0].family);
+      },
+    } as never,
+  });
+}
+
 export async function guardedFetch(
   raw: string,
   init: RequestInit = {},
   options: { env?: GuardEnv; fetchImpl?: typeof fetch; maxHops?: number; resolve?: (hostname: string) => Promise<string[]> } = {}
 ): Promise<Response> {
-  const doFetch = options.fetchImpl ?? fetch;
+  const doFetch = options.fetchImpl ?? (undiciFetch as unknown as typeof fetch);
   const maxHops = options.maxHops ?? 3;
   let current = raw;
   let method = init.method ?? "GET";
@@ -158,7 +230,14 @@ export async function guardedFetch(
     // rather than weakening the check: tests/unit/outbound-guard.test.ts fails if
     // the assessment above is ever removed.
     // codeql[js/request-forgery]
-    const response = await doFetch(current, { ...hopInit, method, body, redirect: "manual" });
+    // The connection is pinned to the addresses assessed on this hop, never re-resolved.
+    const dispatcher = pinnedDispatcher(verdict.addresses ?? []);
+    let response: Response;
+    try {
+      response = await doFetch(current, { ...hopInit, method, body, redirect: "manual", dispatcher } as RequestInit);
+    } finally {
+      void dispatcher.close().catch(() => undefined);
+    }
 
     if (response.status < 300 || response.status >= 400) return response;
 
