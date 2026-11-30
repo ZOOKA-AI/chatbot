@@ -103,6 +103,14 @@ try {
     await target.unsafe(`do $$ begin if not exists (select 1 from pg_roles where rolname = '${role}') then create role ${role} nologin; end if; end $$;`);
   }
 
+  // Supabase provides auth.uid()/auth.role()/auth.jwt(), which some production policies
+  // reference. The throwaway target gets inert stand-ins so those policies restore too.
+  await target.unsafe(`
+    create schema if not exists auth;
+    create or replace function auth.uid() returns uuid language sql stable as 'select null::uuid';
+    create or replace function auth.role() returns text language sql stable as 'select null::text';
+    create or replace function auth.jwt() returns jsonb language sql stable as 'select null::jsonb';`);
+
   // Extensions living in public (e.g. pgvector's `vector` type) are not part of a
   // --schema=public dump: create the same ones in the target first.
   const extensions = await source`
