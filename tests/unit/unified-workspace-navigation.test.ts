@@ -32,7 +32,7 @@ describe("unified workspace navigation", () => {
       "/workspace/home",
       "/",
       "/workspace/agents",
-      "/workspace/studio",
+      "/studio",
     ]);
   });
 
@@ -57,7 +57,11 @@ describe("unified workspace navigation", () => {
       const route = item.href.slice(1);
       const pageExists =
         existsSync(resolve(process.cwd(), "app/(chat)", route, "page.tsx")) ||
-        existsSync(resolve(process.cwd(), "app", route, "page.tsx"));
+        existsSync(resolve(process.cwd(), "app", route, "page.tsx")) ||
+        (item.href === "/studio" &&
+          existsSync(
+            resolve(process.cwd(), "app/studio/[[...section]]/page.tsx")
+          ));
       expect(pageExists, item.href).toBe(true);
     }
   });
@@ -81,7 +85,7 @@ describe("unified workspace navigation", () => {
     );
 
     expect(english).toContain("Not ready");
-    expect(english).toContain('href="/workspace/studio"');
+    expect(english).toContain('href="/studio"');
     expect(english).toContain(">Agents</h2>");
     expect(english).toContain(">Work</h2>");
     expect(english).toContain(">Workspace</h2>");

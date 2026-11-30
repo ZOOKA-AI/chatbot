@@ -55,7 +55,9 @@ test.describe("workspace navigation browser coverage", () => {
         .locator(`a[href="${capability.href}"]`);
       await expect(link).toBeVisible();
       await link.click();
-      await expect.poll(() => new URL(page.url()).pathname).not.toBe("/");
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe(capability.href);
       await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
       await expect(page.locator("body")).not.toContainText(
         /404|This page could not be found|Application error/i
@@ -106,7 +108,9 @@ test.describe("workspace navigation browser coverage", () => {
         .locator(`a[href="${capability.href}"]`);
       await expect(link).toBeVisible();
       await link.click();
-      await expect.poll(() => new URL(page.url()).pathname).not.toBe("/");
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe(capability.href);
       await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
       await expect(page.locator("body")).not.toContainText(
         /404|This page could not be found|Application error|لا يمكن العثور على الصفحة/i

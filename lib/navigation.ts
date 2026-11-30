@@ -78,7 +78,7 @@ export const workspaceNavigation: NavigationItem[] = [
   },
   {
     id: "studio",
-    href: "/workspace/studio",
+    href: "/studio",
     icon: Palette,
     labelAr: "الاستوديو",
     labelEn: "Studio",
