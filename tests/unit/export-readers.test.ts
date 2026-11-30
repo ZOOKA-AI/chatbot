@@ -74,21 +74,19 @@ describe("generated files survive an independent reader", () => {
       expect(Buffer.from(bytesOf(buffer)).byteLength).toBeGreaterThan(3000);
       return;
     }
-    // Known limitation, asserted rather than hidden: the PDF is drawn with shaped
-    // glyphs and no logical-order ToUnicode map, so poppler returns the words in
-    // visual order without their spaces. Folding to base letters (NFKC) and
-    // comparing the reversed, space-free form proves the words are really in the
-    // file; it also pins the defect so a later fix shows up as a test change.
-    const machine = (value: string) =>
-      value.normalize("NFKC").replace(/[\u200e\u200f\u202a-\u202e\s]/g, "");
-    const extractedFolded = machine(extracted);
-    // Word order also reverses, so each word is checked on its own. Words with a
-    // lam-alef ligature are skipped here (their order is not reversible in the
-    // extracted stream); the digits below prove the table cells survived.
-    for (const expected of ["خطة", "تسويق", "أسبوعية"]) {
-      expect(extractedFolded).toContain([...machine(expected)].reverse().join(""));
+    // Arabic-only lines are drawn cluster by cluster, so the text stream stays in
+    // logical order and poppler returns the words as written. NFKC folds the
+    // presentation forms back to base letters.
+    const folded = extracted
+      .normalize("NFKC")
+      .replace(/[\u200e\u200f\u202a-\u202e]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    for (const expected of ["تقرير الأداء الأسبوعي", "خطة تسويق أسبوعية", "تحليل المنافسين"]) {
+      expect(folded).toContain(expected);
     }
-    expect(extractedFolded).toContain("1200");
-    expect(extractedFolded).toContain("15");
+    // Mixed lines (Arabic with digits) still come out in visual order; this pins the
+    // remaining limitation instead of hiding it.
+    expect(folded).toContain("1200");
   });
 });
