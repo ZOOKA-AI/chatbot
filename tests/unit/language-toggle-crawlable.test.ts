@@ -32,6 +32,6 @@ describe("app pages switch language in place", () => {
     // English: through the /en entry with next= the current page (never the /ar landing).
     expect(src).toContain("`/en?next=${encodeURIComponent(path ?? \"/\")}`");
     // Target follows the page's actual language outside the landing pair.
-    expect(src).toMatch(/lang === "ar" \? "en" : "ar"/);
+    expect(src).toMatch(/lang === "ar"\s*\?\s*"en"\s*:\s*"ar"/);
   });
 });
