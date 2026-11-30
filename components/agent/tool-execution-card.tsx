@@ -1,15 +1,16 @@
 "use client";
 
 import type { UseChatHelpers } from "@ai-sdk/react";
+import { savePendingTask } from "@/lib/agent/pending-task";
 import {
   classifyToolPart,
   type ExecutionLogEntry,
   type ExecutionStatus,
   STATUS_LABELS,
 } from "@/lib/ai/execution-status";
+import { safeCallbackPath } from "@/lib/auth/safe-callback";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { savePendingTask } from "@/lib/agent/pending-task";
 
 const TONE: Record<ExecutionStatus, string> = {
   AVAILABLE: "border-border text-muted-foreground",
@@ -25,7 +26,10 @@ const TONE: Record<ExecutionStatus, string> = {
 export function ExecutionStatusBadge({ status }: { status: ExecutionStatus }) {
   return (
     <span
-      className={cn("inline-flex items-center rounded-full border px-2 py-0.5 font-medium text-xs", TONE[status])}
+      className={cn(
+        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+        TONE[status]
+      )}
       data-status={status}
       data-testid="tool-status"
     >
@@ -49,10 +53,13 @@ type GenericToolPart = {
  */
 function keepRequestForReturn(url: string, output: unknown) {
   try {
-    const returnTo = new URL(url, window.location.origin).searchParams.get("returnTo") ?? window.location.pathname;
+    const returnTo =
+      new URL(url, window.location.origin).searchParams.get("returnTo") ??
+      window.location.pathname;
     const chatId = /^\/chat\/([A-Za-z0-9-]{1,64})$/.exec(returnTo)?.[1];
     const provider = (output as { providerId?: unknown } | null)?.providerId;
-    if (chatId && typeof provider === "string") savePendingTask(chatId, provider);
+    if (chatId && typeof provider === "string")
+      savePendingTask(chatId, provider);
   } catch {
     // resuming is a convenience; the link still works
   }
@@ -62,7 +69,7 @@ function reauthorizeUrlOf(output: unknown): string | null {
   if (!output || typeof output !== "object") return null;
   const value = (output as { reauthorizeUrl?: unknown }).reauthorizeUrl;
   // Only same-origin paths; a tool result must never send the user to another site.
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : null;
+  return typeof value === "string" ? safeCallbackPath(value) : null;
 }
 
 /**
@@ -89,7 +96,7 @@ export function ToolExecutionCard({
 
   return (
     <div
-      className="w-[min(100%,480px)] rounded-lg border bg-card p-3 text-sm"
+      className="bg-card w-[min(100%,480px)] rounded-lg border p-3 text-sm"
       data-testid="tool-execution-card"
       data-tool={name}
     >
@@ -100,13 +107,23 @@ export function ToolExecutionCard({
         <ExecutionStatusBadge status={status} />
       </div>
       {error && status !== "SUCCESS" && (
-        <p className="mt-2 break-words text-muted-foreground text-xs" dir="auto">
+        <p
+          className="text-muted-foreground mt-2 text-xs break-words"
+          dir="auto"
+        >
           {error}
         </p>
       )}
       {entry && (
-        <p className="mt-2 font-mono text-[11px] text-muted-foreground" dir="ltr">
-          <span title={`toolCallId ${entry.toolCallId}`}>{(entry.executionId ?? entry.toolCallId).slice(0, 28)}</span> · {entry.durationMs}ms{entry.attempts && entry.attempts > 1 ? " · أُعيدت المحاولة" : ""}
+        <p
+          className="text-muted-foreground mt-2 font-mono text-[11px]"
+          dir="ltr"
+        >
+          <span title={`toolCallId ${entry.toolCallId}`}>
+            {(entry.executionId ?? entry.toolCallId).slice(0, 28)}
+          </span>{" "}
+          · {entry.durationMs}ms
+          {entry.attempts && entry.attempts > 1 ? " · أُعيدت المحاولة" : ""}
           {entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""}
           {entry.connectorState ? ` · ${entry.connectorState}` : ""}
         </p>
@@ -114,17 +131,25 @@ export function ToolExecutionCard({
       {!isReadonly && status === "NEEDS_APPROVAL" && approvalId && (
         <div className="mt-3 flex justify-end gap-2">
           <button
-            className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
+            className="hover:bg-muted rounded-md border px-3 py-1.5 text-sm"
             data-testid="tool-deny"
-            onClick={() => addToolApprovalResponse({ id: approvalId, approved: false, reason: "User denied" })}
+            onClick={() =>
+              addToolApprovalResponse({
+                id: approvalId,
+                approved: false,
+                reason: "User denied",
+              })
+            }
             type="button"
           >
             رفض
           </button>
           <button
-            className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground text-sm hover:bg-primary/90"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-3 py-1.5 text-sm"
             data-testid="tool-approve"
-            onClick={() => addToolApprovalResponse({ id: approvalId, approved: true })}
+            onClick={() =>
+              addToolApprovalResponse({ id: approvalId, approved: true })
+            }
             type="button"
           >
             موافقة
@@ -133,10 +158,10 @@ export function ToolExecutionCard({
       )}
       {reconnect && (status === "FAILED" || status === "BLOCKED") && (
         <a
-          className="mt-3 inline-block rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
+          className="hover:bg-muted mt-3 inline-block rounded-md border px-3 py-1.5 text-sm"
           data-testid="tool-reconnect"
-          onClick={() => keepRequestForReturn(reconnect, part.output)}
           href={reconnect}
+          onClick={() => keepRequestForReturn(reconnect, part.output)}
         >
           ربط / إعادة التفويض
         </a>
