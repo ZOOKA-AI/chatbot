@@ -94,8 +94,8 @@ describe("unified workspace navigation", () => {
     expect(english).toContain("Not ready");
     expect(english).toContain('href="/studio"');
     expect(english).toContain(">Agents</h2>");
-    expect(english).toContain(">Work</h2>");
-    expect(english).toContain(">Workspace</h2>");
+    expect(english).toContain(">Studio</h2>");
+    expect(english).toContain(">Settings</h2>");
     expect(arabic).toContain("غير جاهز");
     expect(arabic).toContain('dir="rtl"');
     expect(ready).not.toContain("Not ready");
@@ -208,5 +208,24 @@ describe("no orphaned app pages", () => {
 
     expect(new Set(ids).size).toBe(ids.length);
     expect(missing).toEqual([]);
+  });
+});
+
+describe("ten centers", () => {
+  it("navigation is grouped into exactly the ten approved centers, each with an icon", async () => {
+    const { navigationSections, workspaceNavigation } = await import("@/lib/navigation");
+    expect(navigationSections.map((s) => s.id)).toEqual([
+      "chat", "skills", "agents", "integrations", "studio", "projects", "automation", "usage", "settings", "admin",
+    ]);
+    for (const s of navigationSections) expect(s.icon).toBeTruthy();
+    const centers = new Set(navigationSections.map((s) => s.id));
+    for (const item of workspaceNavigation) expect(centers.has(item.section)).toBe(true);
+    // Both studios stay separate destinations inside the Studio center.
+    const studio = workspaceNavigation.filter((i) => i.section === "studio").map((i) => i.href);
+    expect(studio).toEqual(expect.arrayContaining(["/studio", "/workspace/studio"]));
+    // Admin entries live only in the admin center and are platform-admin gated.
+    for (const i of workspaceNavigation.filter((x) => x.href === "/admin" || x.href.startsWith("/workspace/admin/growth"))) {
+      expect(i.section).toBe("admin");
+    }
   });
 });

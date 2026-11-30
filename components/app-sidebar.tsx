@@ -1,6 +1,6 @@
 "use client";
 
-import { Cable } from "lucide-react";
+import { Cable, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -18,6 +18,11 @@ import {
 } from "@/components/sidebar-history";
 import { SidebarUserNav } from "@/components/sidebar-user-nav";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Sidebar,
   SidebarContent,
@@ -88,7 +93,19 @@ export function AppSidebar({
   const navItems = workspaceNavigationFor(isPlatformAdmin, role).filter(
     (item) => item.id !== "n8n-admin"
   );
-  const navigationSections = workspaceNavigationSections.map((section) => ({
+  const navigationSections: {
+    id: string;
+    centerIcon?: React.ReactNode;
+    label: string;
+    items: {
+      href: string;
+      icon: React.ReactNode;
+      label: string;
+      title: string | undefined;
+    }[];
+  }[] = workspaceNavigationSections.map((section) => ({
+    id: section.id,
+    centerIcon: <section.icon />,
     label: isArabic ? section.labelAr : section.labelEn,
     items: navItems
       .filter((item) => item.section === section.id)
@@ -117,6 +134,7 @@ export function AppSidebar({
   const adminItems = adminNavItems(role);
   if (adminItems.length > 0) {
     navigationSections.push({
+      id: "workspace-admin",
       label: adminNavSectionLabel(isArabic),
       items: adminItems.map((item) => ({
         href: item.href,
@@ -248,29 +266,61 @@ export function AppSidebar({
             aria-label={isArabic ? "التنقل الرئيسي" : "Main navigation"}
             className="flex flex-col"
           >
-            {navigationSections.map((section) => (
-              <SidebarGroup key={section.label}>
-                <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {section.items.map((item) => (
-                      <SidebarMenuItem key={item.href + item.label}>
-                        <SidebarMenuButton asChild tooltip={item.label}>
-                          <Link
-                            href={item.href}
-                            onClick={() => setOpenMobile(false)}
-                            title={"title" in item ? item.title : undefined}
-                          >
-                            {item.icon}
-                            <span>{item.label}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            ))}
+            {navigationSections
+              .filter((section) => section.items.length > 0)
+              .map((section) => {
+                // One icon per center; only the center you are in (and Chat) starts open,
+                // so the sidebar stays short while every function remains one click away.
+                const active = section.items.some(
+                  (item) =>
+                    item.href !== "/" &&
+                    (pathname === item.href ||
+                      pathname.startsWith(
+                        `${item.href.split("#")[0].split("?")[0]}/`
+                      ))
+                );
+                return (
+                  <Collapsible
+                    className="group/center"
+                    defaultOpen={active || section.id === "chat"}
+                    key={section.id}
+                  >
+                    <SidebarGroup data-center={section.id}>
+                      <SidebarGroupLabel asChild>
+                        <CollapsibleTrigger className="flex w-full items-center gap-2">
+                          {section.centerIcon}
+                          <span className="flex-1 text-start">
+                            {section.label}
+                          </span>
+                          <ChevronDown className="size-4 transition-transform group-data-[state=open]/center:rotate-180" />
+                        </CollapsibleTrigger>
+                      </SidebarGroupLabel>
+                      <CollapsibleContent>
+                        <SidebarGroupContent>
+                          <SidebarMenu>
+                            {section.items.map((item) => (
+                              <SidebarMenuItem key={item.href + item.label}>
+                                <SidebarMenuButton asChild tooltip={item.label}>
+                                  <Link
+                                    href={item.href}
+                                    onClick={() => setOpenMobile(false)}
+                                    title={
+                                      "title" in item ? item.title : undefined
+                                    }
+                                  >
+                                    {item.icon}
+                                    <span>{item.label}</span>
+                                  </Link>
+                                </SidebarMenuButton>
+                              </SidebarMenuItem>
+                            ))}
+                          </SidebarMenu>
+                        </SidebarGroupContent>
+                      </CollapsibleContent>
+                    </SidebarGroup>
+                  </Collapsible>
+                );
+              })}
           </nav>
           <div className="mx-2 flex flex-col gap-2">
             <UpgradeButton

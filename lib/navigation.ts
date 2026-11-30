@@ -22,7 +22,17 @@ import {
   Users,
 } from "lucide-react";
 
-type NavigationSection = "agents" | "work" | "workspace" | "help";
+type NavigationSection =
+  | "chat"
+  | "skills"
+  | "agents"
+  | "integrations"
+  | "studio"
+  | "projects"
+  | "automation"
+  | "usage"
+  | "settings"
+  | "admin";
 
 interface NavigationItem {
   id: string;
@@ -46,13 +56,45 @@ export type WorkspaceNavigationRole =
 
 export const navigationSections: {
   id: NavigationSection;
+  icon: LucideIcon;
   labelAr: string;
   labelEn: string;
 }[] = [
-  { id: "agents", labelAr: "الوكلاء", labelEn: "Agents" },
-  { id: "work", labelAr: "العمل", labelEn: "Work" },
-  { id: "workspace", labelAr: "مساحة العمل", labelEn: "Workspace" },
-  { id: "help", labelAr: "المساعدة والموارد", labelEn: "Help and resources" },
+  { id: "chat", icon: MessageSquareText, labelAr: "المحادثة", labelEn: "Chat" },
+  { id: "skills", icon: Sparkles, labelAr: "المهارات", labelEn: "Skills" },
+  { id: "agents", icon: Bot, labelAr: "الوكلاء", labelEn: "Agents" },
+  {
+    id: "integrations",
+    icon: Cable,
+    labelAr: "التكاملات",
+    labelEn: "Integrations",
+  },
+  { id: "studio", icon: Palette, labelAr: "الاستوديو", labelEn: "Studio" },
+  {
+    id: "projects",
+    icon: BriefcaseBusiness,
+    labelAr: "المشاريع",
+    labelEn: "Projects",
+  },
+  {
+    id: "automation",
+    icon: CalendarClock,
+    labelAr: "الأتمتة",
+    labelEn: "Automation",
+  },
+  {
+    id: "usage",
+    icon: CreditCard,
+    labelAr: "الاستهلاك والباقة",
+    labelEn: "Usage and plan",
+  },
+  { id: "settings", icon: Settings, labelAr: "الإعدادات", labelEn: "Settings" },
+  {
+    id: "admin",
+    icon: ShieldCheck,
+    labelAr: "الإدارة",
+    labelEn: "Administration",
+  },
 ];
 
 export const workspaceNavigation: NavigationItem[] = [
@@ -63,7 +105,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الرئيسية",
     labelEn: "Home",
     workspaceOnly: true,
-    section: "agents",
+    section: "chat",
   },
   {
     id: "chat",
@@ -72,7 +114,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الدردشة والنماذج",
     labelEn: "Chat and models",
     workspaceOnly: true,
-    section: "agents",
+    section: "chat",
   },
   {
     id: "agents",
@@ -91,7 +133,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الاستوديو",
     labelEn: "Studio",
     workspaceOnly: true,
-    section: "work",
+    section: "studio",
     capability: true,
   },
   {
@@ -101,7 +143,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "لوحة تحكم الاستوديو",
     labelEn: "Studio console",
     workspaceOnly: true,
-    section: "work",
+    section: "studio",
   },
   {
     id: "integrations-hub",
@@ -110,7 +152,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "مركز التكاملات",
     labelEn: "Integrations hub",
     workspaceOnly: true,
-    section: "workspace",
+    section: "integrations",
   },
   {
     id: "workspace-usage",
@@ -119,7 +161,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "استهلاك مساحة العمل",
     labelEn: "Workspace usage",
     workspaceOnly: true,
-    section: "workspace",
+    section: "usage",
   },
   {
     id: "channels",
@@ -128,7 +170,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "قنوات التواصل",
     labelEn: "Channels",
     workspaceOnly: true,
-    section: "workspace",
+    section: "integrations",
   },
   {
     id: "mcp",
@@ -137,7 +179,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "ربط MCP",
     labelEn: "MCP connection",
     workspaceOnly: true,
-    section: "workspace",
+    section: "integrations",
   },
   {
     id: "agent-commands",
@@ -155,7 +197,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "إدارة النمو",
     labelEn: "Growth admin",
     workspaceOnly: true,
-    section: "workspace",
+    section: "admin",
     platformAdminOnly: true,
   },
   {
@@ -165,7 +207,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "Base44 (العلامة البيضاء)",
     labelEn: "Base44 white label",
     workspaceOnly: true,
-    section: "workspace",
+    section: "admin",
     platformAdminOnly: true,
   },
   {
@@ -175,7 +217,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "التكاملات",
     labelEn: "Integrations",
     workspaceOnly: true,
-    section: "work",
+    section: "integrations",
     capability: true,
   },
   {
@@ -185,7 +227,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المشاريع",
     labelEn: "Projects",
     workspaceOnly: true,
-    section: "work",
+    section: "projects",
     capability: true,
   },
   {
@@ -195,7 +237,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المستندات",
     labelEn: "Documents",
     workspaceOnly: true,
-    section: "work",
+    section: "projects",
     capability: true,
   },
   {
@@ -205,7 +247,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الأتمتة",
     labelEn: "Automations",
     workspaceOnly: true,
-    section: "work",
+    section: "automation",
     capability: true,
   },
   {
@@ -215,7 +257,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المهام المجدولة",
     labelEn: "Scheduled tasks",
     workspaceOnly: true,
-    section: "work",
+    section: "automation",
     capability: true,
   },
   {
@@ -225,7 +267,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المتصفح",
     labelEn: "Browser",
     workspaceOnly: true,
-    section: "work",
+    section: "automation",
     capability: true,
   },
   {
@@ -235,7 +277,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الاستخدام والحدود",
     labelEn: "Usage and limits",
     workspaceOnly: true,
-    section: "workspace",
+    section: "usage",
     capability: true,
   },
   {
@@ -245,7 +287,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "كل الإعدادات",
     labelEn: "All settings",
     workspaceOnly: true,
-    section: "workspace",
+    section: "settings",
     capability: true,
   },
   {
@@ -255,7 +297,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الإشعارات · غير متاحة بعد",
     labelEn: "Notifications · Not ready",
     workspaceOnly: true,
-    section: "workspace",
+    section: "settings",
   },
   {
     id: "admin-center",
@@ -264,7 +306,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "مركز إدارة المنصة",
     labelEn: "Platform admin center",
     workspaceOnly: true,
-    section: "workspace",
+    section: "admin",
     platformAdminOnly: true,
   },
   {
@@ -274,7 +316,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "أتمتة n8n",
     labelEn: "n8n automation",
     workspaceOnly: true,
-    section: "workspace",
+    section: "automation",
     workspaceAdminOnly: true,
   },
   {
@@ -284,7 +326,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المتصفح المباشر",
     labelEn: "Live browser",
     workspaceOnly: true,
-    section: "work",
+    section: "automation",
   },
   {
     id: "mail",
@@ -293,7 +335,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "بريد ZOOKA · معاينة",
     labelEn: "ZOOKA Mail · Review",
     workspaceOnly: true,
-    section: "work",
+    section: "integrations",
   },
   {
     id: "operations-agent",
@@ -302,7 +344,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الوكيل التنفيذي",
     labelEn: "Operations agent",
     workspaceOnly: true,
-    section: "work",
+    section: "agents",
   },
   {
     id: "commander",
@@ -311,7 +353,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "القائد",
     labelEn: "Commander",
     workspaceOnly: true,
-    section: "work",
+    section: "agents",
   },
   {
     id: "skills",
@@ -320,7 +362,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المهارات",
     labelEn: "Skills",
     workspaceOnly: true,
-    section: "work",
+    section: "skills",
   },
   {
     id: "actions",
@@ -329,7 +371,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الإجراءات الجاهزة",
     labelEn: "Action catalog",
     workspaceOnly: true,
-    section: "work",
+    section: "skills",
   },
   {
     id: "security",
@@ -338,7 +380,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الأمان",
     labelEn: "Security",
     workspaceOnly: true,
-    section: "work",
+    section: "settings",
   },
   {
     id: "launch",
@@ -347,7 +389,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "إطلاق النشاط",
     labelEn: "Business launch",
     workspaceOnly: true,
-    section: "work",
+    section: "agents",
   },
   {
     id: "media-studio",
@@ -356,7 +398,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "استوديو الوسائط · تجريبي",
     labelEn: "Media studio · Preview",
     workspaceOnly: true,
-    section: "work",
+    section: "studio",
   },
   {
     id: "work-assistant",
@@ -365,7 +407,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "مساعد العمل",
     labelEn: "Work assistant",
     workspaceOnly: true,
-    section: "work",
+    section: "chat",
   },
   {
     id: "explore",
@@ -374,7 +416,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "اكتشف المنصة",
     labelEn: "Explore platform",
     workspaceOnly: true,
-    section: "workspace",
+    section: "chat",
   },
   {
     id: "platform-readiness",
@@ -383,7 +425,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الجاهزية والحدود",
     labelEn: "Readiness and limits",
     workspaceOnly: true,
-    section: "workspace",
+    section: "admin",
   },
   {
     id: "chats-content",
@@ -392,7 +434,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المحادثات والمحتوى",
     labelEn: "Chats and content",
     workspaceOnly: true,
-    section: "workspace",
+    section: "chat",
   },
   {
     id: "workspace-settings",
@@ -401,7 +443,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "إعدادات مساحة العمل",
     labelEn: "Workspace settings",
     workspaceOnly: true,
-    section: "workspace",
+    section: "settings",
   },
   {
     id: "plan",
@@ -410,7 +452,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الباقة والاستخدام",
     labelEn: "Plan and usage",
     workspaceOnly: true,
-    section: "workspace",
+    section: "usage",
   },
   {
     id: "rewards",
@@ -419,7 +461,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "المكافآت والإحالات",
     labelEn: "Rewards and referrals",
     workspaceOnly: true,
-    section: "workspace",
+    section: "usage",
   },
   {
     id: "leads",
@@ -428,7 +470,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الليدز",
     labelEn: "Leads",
     workspaceOnly: true,
-    section: "workspace",
+    section: "projects",
   },
   {
     id: "account",
@@ -437,7 +479,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "الحساب",
     labelEn: "Account",
     workspaceOnly: true,
-    section: "workspace",
+    section: "settings",
   },
   {
     id: "support",
@@ -446,7 +488,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "مركز الدعم",
     labelEn: "Support center",
     workspaceOnly: true,
-    section: "help",
+    section: "settings",
   },
   {
     id: "tv",
@@ -455,7 +497,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "ZOOKA-AI TV",
     labelEn: "ZOOKA-AI TV",
     workspaceOnly: true,
-    section: "help",
+    section: "studio",
   },
   {
     id: "social",
@@ -464,7 +506,7 @@ export const workspaceNavigation: NavigationItem[] = [
     labelAr: "حساباتنا الرسمية",
     labelEn: "Official accounts",
     workspaceOnly: true,
-    section: "help",
+    section: "integrations",
   },
 ];
 
