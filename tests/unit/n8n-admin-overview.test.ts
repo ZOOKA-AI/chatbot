@@ -251,7 +251,8 @@ describe("n8n workspace isolation", () => {
     assert.ok(b.workflows.every((row) => row.deepLink.startsWith("https://b.n8n.test/")));
     // No request ever mixed one tenant's host with the other tenant's key.
     for (const call of seen) {
-      const expected = call.url.startsWith("https://a.n8n.test") ? "key-for-a" : "key-for-b";
+      const requestHost = new URL(call.url).hostname;
+      const expected = requestHost === "a.n8n.test" ? "key-for-a" : "key-for-b";
       assert.equal(call.key, expected, `key/host mismatch on ${call.url}`);
     }
   });

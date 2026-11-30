@@ -75,8 +75,11 @@ test("one failure does not hide the others", async () => {
   const calls: string[] = [];
   const results = await checkDomains(["a.com", "b.com", "c.com"], {
     fetchImpl: (async (url: string) => {
-      calls.push(String(url));
-      if (String(url).includes("b.com")) return response(200);
+      const requestUrl = new URL(String(url));
+      calls.push(requestUrl.href);
+      if (requestUrl.pathname.split("/").at(-1) === "b.com") {
+        return response(200);
+      }
       return response(404);
     }) as unknown as typeof fetch,
   });

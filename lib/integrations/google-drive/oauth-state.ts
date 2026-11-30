@@ -12,13 +12,13 @@ export const GOOGLE_DRIVE_COOKIE_PATH = "/api/integrations/google-drive";
 // Not a password hash: this is an HMAC over organizationId:userId:nonce that
 // signs the OAuth state cookie, and it is verified in constant time against the
 // value the browser sent back. CodeQL reads createHmac as password hashing.
-// codeql[js/insufficient-password-hash]
 function signature(
   organizationId: string,
   userId: string,
   nonce: string,
   secret: string
 ) {
+  // codeql[js/insufficient-password-hash]
   return createHmac("sha256", secret)
     .update(`${organizationId}:${userId}:${nonce}`)
     .digest("base64url");
