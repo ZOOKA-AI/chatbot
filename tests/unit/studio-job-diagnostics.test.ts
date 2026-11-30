@@ -43,6 +43,10 @@ vi.mock("@/lib/studio/storage", () => ({
   withScratch: (fn: (directory: string) => Promise<unknown>) => fn("/tmp"),
 }));
 
+vi.mock("@/lib/studio/local-engines", () => ({
+  localMediaReadiness: vi.fn().mockResolvedValue({ ready: true, blocked: null, detail: null }),
+}));
+
 import { editImage, store } from "@/lib/studio/media";
 import { synthesizeArabic } from "@/lib/studio/tts";
 import { jobDiagnostic, readJobDiagnostic } from "@/lib/studio/job-diagnostics";
@@ -125,6 +129,7 @@ describe("studio job diagnostics", () => {
     expect(stored().diagnostic.code).toBe("tts_failed");
     expect(stored().row.error).not.toMatch(/مرحبا|Bearer|token/);
 
+    mocks.run.mockResolvedValueOnce({ stdout: "help" });
     const success = Promise.resolve({ stdout: "" });
     Object.assign(success, { child: { stdin: { end: vi.fn() } } });
     mocks.run.mockReturnValueOnce(success).mockRejectedValueOnce(new Error("encoder failed"));
@@ -133,11 +138,13 @@ describe("studio job diagnostics", () => {
     expect(stored().diagnostic.code).toBe("encode_failed");
 
     vi.stubEnv("STUDIO_PIPER_VOICE", "");
+    mocks.run.mockResolvedValueOnce({ stdout: "help" });
     await expect(synthesizeArabic({ organizationId: "org-a", text: "مرحبا" }))
       .rejects.toMatchObject({ code: "voice_not_configured" });
     expect(stored().diagnostic.code).toBe("voice_not_configured");
     vi.stubEnv("STUDIO_PIPER_VOICE", "/voice.onnx");
     vi.mocked(access).mockRejectedValueOnce(new Error("missing"));
+    mocks.run.mockResolvedValueOnce({ stdout: "help" });
     await expect(synthesizeArabic({ organizationId: "org-a", text: "مرحبا" }))
       .rejects.toMatchObject({ code: "voice_file_missing" });
     expect(stored().diagnostic.code).toBe("voice_file_missing");
