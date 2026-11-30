@@ -28,8 +28,7 @@ const KNOWN_REDIRECTS: Record<string, string> = {
 };
 
 /**
- * Opens workspace search from its header button. Ctrl/Cmd+K is not usable here: the
- * secret tunnel console also binds it globally (recorded in #344 as a shortcut conflict).
+ * Opens workspace search from its sidebar button (the keyboard path has its own test).
  * The button re-renders while route data streams in, so Playwright never sees it
  * "stable"; it is visible and enabled, which is what a user needs to press it.
  */
@@ -314,6 +313,113 @@ test.describe("workspace navigation browser coverage", () => {
     await workspaceStudio.click();
     await expect(page).toHaveURL(/\/workspace\/studio$/);
   });
+
+  test("Ctrl+K inside the app opens workspace search, not a second palette", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const origin = baseURL ?? "http://localhost:3000";
+    await context.addCookies([
+      { name: "zooka_lang", value: "en", url: origin },
+    ]);
+    await signIn(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/workspace/home");
+    await expect(
+      page
+        .getByTestId("workspace-navigation-search")
+        .filter({ visible: true })
+        .first()
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open tunnel console" })
+    ).toHaveCount(0);
+    const searchBox = page.getByPlaceholder("Search pages and tools...");
+    await expect(async () => {
+      if (!(await searchBox.isVisible()))
+        await page.keyboard.press("Control+k");
+      await expect(searchBox).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByPlaceholder(/hidden tunnels/)).toHaveCount(0);
+  });
+
+  for (const lang of ["en", "ar"] as const) {
+    test(`collapsed desktop sidebar is an icon rail that keeps every center reachable (${lang})`, async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      const origin = baseURL ?? "http://localhost:3000";
+      await context.addCookies([
+        { name: "zooka_lang", value: lang, url: origin },
+      ]);
+      await signIn(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/workspace/home");
+
+      // Collapse from the expanded sidebar's own button.
+      const collapse = page
+        .getByTestId("sidebar-collapse")
+        .filter({ visible: true });
+      await expect(async () => {
+        if (await collapse.isVisible()) await collapse.click();
+        await expect(page.getByTestId("sidebar-rail")).toBeAttached({
+          timeout: 2_000,
+        });
+      }).toPass({ timeout: 30_000 });
+
+      // Every center is an icon fully inside the viewport, whatever the direction.
+      const centers = page
+        .locator("[data-rail-center]")
+        .filter({ visible: true });
+      await expect(centers.first()).toBeVisible();
+      const boxes = await centers.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            id: el.getAttribute("data-rail-center"),
+            left: r.left,
+            right: r.right,
+          };
+        })
+      );
+      expect(boxes.length).toBeGreaterThanOrEqual(8);
+      for (const box of boxes) {
+        expect(box.left, `${box.id} starts on screen`).toBeGreaterThanOrEqual(
+          0
+        );
+        expect(box.right, `${box.id} ends on screen`).toBeLessThanOrEqual(1440);
+      }
+
+      // The state survives a reload (cookie), and the rail still navigates.
+      await page.reload();
+      await expect(page.getByTestId("sidebar-rail").first()).toBeAttached();
+      const agents = page
+        .locator('[data-rail-center="agents"]')
+        .filter({ visible: true });
+      await agents.click();
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toMatch(/^\/workspace\/agents/);
+      await expect(page.locator("html")).toHaveAttribute(
+        "dir",
+        lang === "ar" ? "rtl" : "ltr"
+      );
+
+      // Expanding brings back the full sidebar with labels.
+      await page
+        .getByTestId("sidebar-expand")
+        .filter({ visible: true })
+        .click();
+      await expect(
+        page.locator("[data-rail-center]").filter({ visible: true })
+      ).toHaveCount(0);
+      await expect(
+        page.getByTestId("sidebar-collapse").filter({ visible: true })
+      ).toBeVisible();
+    });
+  }
 
   test("mobile capability grid opens every primary destination in Arabic RTL", async ({
     page,

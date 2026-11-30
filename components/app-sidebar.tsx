@@ -1,6 +1,14 @@
 "use client";
 
-import { Cable, ChevronDown } from "lucide-react";
+import {
+  Cable,
+  ChevronDown,
+  LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -82,7 +90,14 @@ export function AppSidebar({
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const router = useRouter();
   const pathname = usePathname() ?? "/";
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, state, isMobile, toggleSidebar } = useSidebar();
+  // Collapsed on a desktop screen = a narrow rail of center icons, never nothing:
+  // navigation must stay reachable whatever the saved sidebar state is.
+  const rail = state === "collapsed" && !isMobile;
+  const CollapseIcon = isArabic ? PanelRightClose : PanelLeftClose;
+  const ExpandIcon = isArabic ? PanelRightOpen : PanelLeftOpen;
+  const collapseLabel = isArabic ? "طي الشريط الجانبي" : "Collapse sidebar";
+  const expandLabel = isArabic ? "توسيع الشريط الجانبي" : "Expand sidebar";
   const { mutate } = useSWRConfig();
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
   const workAssistantHref = canUseAgentMode
@@ -167,10 +182,84 @@ export function AppSidebar({
     });
   };
 
+  const isActiveHref = (href: string) =>
+    href !== "/" &&
+    (pathname === href ||
+      pathname.startsWith(`${href.split("#")[0].split("?")[0]}/`));
+  const visibleSections = navigationSections.filter(
+    (section) => section.items.length > 0
+  );
+
+  if (rail) {
+    return (
+      <Sidebar
+        className="group-data-[side=left]:border-e-0 group-data-[side=right]:border-s-0"
+        collapsible="icon"
+        data-testid="sidebar-rail"
+        side={lang === "ar" ? "right" : "left"}
+      >
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                aria-label={expandLabel}
+                data-testid="sidebar-expand"
+                onClick={toggleSidebar}
+                tooltip={expandLabel}
+              >
+                <ExpandIcon />
+                <span>{expandLabel}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <WorkspaceNavigationSearch
+                compact
+                isPlatformAdmin={isPlatformAdmin}
+                onNavigate={() => setOpenMobile(false)}
+                role={role}
+                workAssistantHref={workAssistantHref}
+              />
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <nav aria-label={isArabic ? "التنقل الرئيسي" : "Main navigation"}>
+            <SidebarMenu className="px-2">
+              {visibleSections.map((section) => {
+                const target = section.items[0];
+                return (
+                  <SidebarMenuItem key={section.id}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={section.items.some((item) =>
+                        isActiveHref(item.href)
+                      )}
+                      tooltip={section.label}
+                    >
+                      <Link
+                        aria-label={section.label}
+                        data-rail-center={section.id}
+                        href={target.href}
+                      >
+                        {section.centerIcon ?? <LayoutGrid />}
+                        <span>{section.label}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </nav>
+        </SidebarContent>
+      </Sidebar>
+    );
+  }
+
   return (
     <>
       <Sidebar
         className="group-data-[side=left]:border-e-0 group-data-[side=right]:border-s-0"
+        collapsible="icon"
         side={lang === "ar" ? "right" : "left"}
       >
         <SidebarHeader>
@@ -188,6 +277,25 @@ export function AppSidebar({
                 </span>
               </Link>
               <div className="flex flex-row gap-1">
+                {!isMobile && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        aria-label={collapseLabel}
+                        className="h-8 p-1 md:h-fit md:p-2"
+                        data-testid="sidebar-collapse"
+                        onClick={toggleSidebar}
+                        type="button"
+                        variant="ghost"
+                      >
+                        <CollapseIcon className="size-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent align="end" className="hidden md:block">
+                      {collapseLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
                 {user && (role === "owner" || role === "admin") && (
                   <Tooltip>
                     <TooltipTrigger asChild>

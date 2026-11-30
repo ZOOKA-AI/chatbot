@@ -24,7 +24,9 @@ export function WorkspaceNavigationSearch({
   role,
   workAssistantHref,
   onNavigate,
+  compact = false,
 }: {
+  compact?: boolean;
   isPlatformAdmin: boolean;
   role?: WorkspaceNavigationRole;
   workAssistantHref: string;
@@ -74,22 +76,37 @@ export function WorkspaceNavigationSearch({
 
   return (
     <>
-      <Button
-        aria-label={labels.open}
-        className="text-muted-foreground w-full justify-start gap-2"
-        data-testid="workspace-navigation-search"
-        onClick={() => setOpen(true)}
-        type="button"
-        variant="outline"
-      >
-        <Search aria-hidden="true" className="size-4" />
-        <span className="min-w-0 flex-1 truncate text-start">
-          {labels.open}
-        </span>
-        <kbd className="ms-auto hidden rounded border px-1.5 py-0.5 text-[10px] sm:inline">
-          Ctrl/⌘K
-        </kbd>
-      </Button>
+      {compact ? (
+        <Button
+          aria-label={labels.open}
+          className="text-muted-foreground size-8"
+          data-testid="workspace-navigation-search"
+          onClick={() => setOpen(true)}
+          size="icon"
+          title={labels.open}
+          type="button"
+          variant="ghost"
+        >
+          <Search aria-hidden="true" className="size-4" />
+        </Button>
+      ) : (
+        <Button
+          aria-label={labels.open}
+          className="text-muted-foreground w-full justify-start gap-2"
+          data-testid="workspace-navigation-search"
+          onClick={() => setOpen(true)}
+          type="button"
+          variant="outline"
+        >
+          <Search aria-hidden="true" className="size-4" />
+          <span className="min-w-0 flex-1 truncate text-start">
+            {labels.open}
+          </span>
+          <kbd className="ms-auto hidden rounded border px-1.5 py-0.5 text-[10px] sm:inline">
+            Ctrl/⌘K
+          </kbd>
+        </Button>
+      )}
       <CommandDialog
         dir={isArabic ? "rtl" : "ltr"}
         onOpenChange={setOpen}
