@@ -60,6 +60,7 @@ import { createN8nTools } from "@/lib/ai/tools/n8n";
 import { createCommanderTools } from "@/lib/ai/tools/commander";
 import { createLaunchTools } from "@/lib/ai/tools/launch";
 import { createBrowserTools } from "@/lib/ai/tools/browser";
+import { createExportDocument } from "@/lib/ai/tools/export-document";
 import { getWeather } from "@/lib/ai/tools/get-weather";
 import { createGoogleDriveTools } from "@/lib/ai/tools/google-drive";
 import { createCalendarTools } from "@/lib/ai/tools/google-calendar";
@@ -818,6 +819,11 @@ async function POSTImpl(request: Request) {
             ),
           }),
           getWeather,
+          // Produces a real .docx/.pdf/.xlsx from finished work and stores it under the
+          // workspace prefix; the URL it returns is the only proof a file exists.
+          exportDocument: createExportDocument({
+            organizationId: workspaceContext.organizationId,
+          }),
           createDocument: createDocument({ session, dataStream }),
           updateDocument: updateDocument({ session, dataStream }),
           requestSuggestions: requestSuggestions({ session, dataStream }),
