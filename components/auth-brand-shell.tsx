@@ -26,7 +26,20 @@ export function AuthBrandShell({
     >
       <LanguageToggle lang={lang} />
 
-      <aside className="border-border relative hidden flex-col justify-between gap-10 overflow-hidden border-e p-10 lg:flex">
+      <aside className="border-border relative isolate hidden flex-col justify-between gap-10 overflow-hidden border-e p-10 lg:flex">
+        {/* Brand backdrop: the temple, darkened so the text above stays readable. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 size-full object-cover opacity-45"
+          decoding="async"
+          src="/images/auth-temple.webp"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-[#070b1a]/85 via-[#0b1030]/55 to-[#070b1a]/95"
+        />
         <Link className="flex items-center gap-3" href="/">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -48,16 +61,12 @@ export function AuthBrandShell({
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            alt={
-              isArabic
-                ? "شخصية زوكا AI الروبوتية — رسم توضيحي للعلامة"
-                : "The ZOOKA-AI robot character — a brand illustration"
-            }
-            className="zk-mascot relative w-full max-w-xl object-cover"
+            alt="ZOOKA-AI"
+            className="relative w-full max-w-md drop-shadow-[0_0_40px_rgba(124,92,255,0.35)]"
             decoding="async"
-            height={675}
-            src="/images/zooka-mascot.webp"
-            width={1200}
+            height={493}
+            src="/brand/zooka-lockup-glow.webp"
+            width={485}
           />
         </div>
 

@@ -272,7 +272,15 @@ export function AppSidebar({
                   setOpenMobile(false);
                 }}
               >
-                <span className="hover:bg-muted cursor-pointer rounded-md px-2 text-lg font-semibold">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  alt=""
+                  className="size-8 rounded-lg"
+                  height={32}
+                  src="/brand/zooka-mark-256.png"
+                  width={32}
+                />
+                <span className="hover:bg-muted -ms-1 cursor-pointer rounded-md px-1 text-lg font-semibold">
                   {SITE_NAME}
                 </span>
               </Link>

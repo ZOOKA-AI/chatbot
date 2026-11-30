@@ -10,7 +10,8 @@
  * so a stale cache can never shadow a development build.
  */
 
-const VERSION = "zooka-v1";
+// v2: brand refresh (new mark under the same file names) — old caches are dropped on activate.
+const VERSION = "zooka-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline.html";

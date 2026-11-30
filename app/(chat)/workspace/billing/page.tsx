@@ -64,8 +64,20 @@ async function WorkspaceBillingPageImpl({
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
-      <div>
-        <p className="text-muted-foreground text-sm">
+      <div className="relative isolate overflow-hidden rounded-xl border p-6 text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 size-full object-cover"
+          decoding="async"
+          src="/images/wallet-banner.webp"
+        />
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-gradient-to-r from-[#070b1a]/90 via-[#070b1a]/60 to-transparent rtl:bg-gradient-to-l"
+        />
+        <p className="text-sm text-white/80">
           {displayWorkspaceName(context.workspace.name, lang)}
         </p>
         <h1 className="font-semibold text-2xl">
