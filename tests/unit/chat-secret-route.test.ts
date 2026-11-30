@@ -40,6 +40,8 @@ vi.mock("@/lib/db/queries", () => ({
   createStreamId: vi.fn(),
   deleteChatById: vi.fn(),
   trackWorkspaceUsage: vi.fn(),
+  reserveWorkspaceUsage: async () => ({ allowed: true, reservationId: "reservation-1", used: 0 }),
+  settleWorkspaceUsageReservation: vi.fn(),
 }));
 vi.mock("@/lib/saas/entitlements", () => ({ getWorkspaceEntitlements: async () => ({ canUseAgentMode: false, plan: "free" }) }));
 vi.mock("@/lib/saas/quota", () => ({ checkQuota: async () => ({ allowed: true }), recordUsage: vi.fn() }));

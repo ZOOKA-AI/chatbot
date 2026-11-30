@@ -194,6 +194,8 @@ jobs:
           ZOOKA_TEST_PG_RUNTIME: postgresql://zooka_runtime:ci-runtime-password@127.0.0.1:5432/ci
           ZOOKA_TEST_PG_HEALTH_ADMIN: postgresql://ci:ci@127.0.0.1:5432/ci
           ZOOKA_TEST_PG_HEALTH_RUNTIME: postgresql://zooka_runtime:ci-runtime-password@127.0.0.1:5432/ci
+          # #331: real concurrent quota reservation (creates and drops its own database).
+          QUOTA_PG_URL: postgresql://ci:ci@127.0.0.1:5432/ci
         run: pnpm exec vitest run --reporter=dot --reporter=json --outputFile=vitest-report.json --testTimeout=20000 --hookTimeout=20000
 
       # The app's own path after the tenant cutover (docs/security/TENANT_RUNTIME_CUTOVER_PLAN.md):

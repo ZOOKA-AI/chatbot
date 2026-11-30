@@ -111,7 +111,9 @@ import {
   saveMessages,
   updateChatTitleById,
   updateMessage,
-  trackWorkspaceUsage,
+  reserveWorkspaceUsage,
+  settleWorkspaceUsageReservation,
+  type UsageReservation,
 } from "@/lib/db/queries";
 import type { DBMessage } from "@/lib/db/schema";
 import { ChatbotError } from "@/lib/errors";
@@ -119,7 +121,7 @@ import { getLang } from "@/lib/i18n";
 import { checkIpRateLimit } from "@/lib/ratelimit";
 import { chatLimitResponse } from "@/lib/ai/chat-limit-errors";
 import { workspacePlans } from "@/lib/saas/plans";
-import { checkQuota, recordUsage } from "@/lib/saas/quota";
+import { checkQuota } from "@/lib/saas/quota";
 import { classifyTurn } from "@/lib/saas/turn-usage";
 import { runAfterResponseInTenant } from "@/lib/db/tenant-client";
 import type { ChatMessage } from "@/lib/types";
@@ -704,6 +706,63 @@ async function POSTImpl(request: Request) {
       return describeModelProviderFailure(error, lang);
     };
 
+    // Atomic quota (#331): reserve the chat message and the agent run before
+    // any model call. The earlier checks read usage that concurrent requests
+    // had not written yet; this reservation is checked and written in one
+    // locked transaction, so N simultaneous requests with one unit left yield
+    // exactly one reply. onFinish keeps, voids or re-labels each reservation.
+    const orgId = workspaceContext.organizationId;
+    const chatReservation: UsageReservation | null =
+      !isToolApprovalFlow && message?.role === "user"
+        ? await reserveWorkspaceUsage({
+            organizationId: orgId,
+            userId: session.user.id,
+            event: "chat_message",
+            limit: messageQuota.limit,
+          })
+        : null;
+    if (chatReservation && !chatReservation.allowed) {
+      return chatLimitResponse("monthly_messages", lang, {
+        limit: messageQuota.limit,
+        used: chatReservation.used,
+      });
+    }
+    const agentReservation: UsageReservation | null = agentAccessAuthorized
+      ? await reserveWorkspaceUsage({
+          organizationId: orgId,
+          userId: session.user.id,
+          event: "agent_run",
+          limit: agentRunsLimit,
+        })
+      : null;
+    const settleReservation = async (
+      reservation: UsageReservation | null,
+      outcome: "keep" | "void" | "failed",
+    ) => {
+      if (!reservation?.allowed || reservation.settled) return;
+      reservation.settled = true;
+      try {
+        await settleWorkspaceUsageReservation({
+          reservationId: reservation.reservationId,
+          organizationId: orgId,
+          outcome,
+        });
+      } catch (error) {
+        // A failed settle is a real over- or under-count, not noise: keep the
+        // reply, but never hide the accounting failure (#331).
+        console.error("Failed to settle usage reservation", {
+          reservationId: reservation.reservationId,
+          organizationId: orgId,
+          outcome,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+    if (agentReservation && !agentReservation.allowed) {
+      await settleReservation(chatReservation, "void");
+      return agentModeErrorResponse("quota", lang);
+    }
+
     const stream = createUIMessageStream({
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
@@ -1056,21 +1115,18 @@ async function POSTImpl(request: Request) {
                   });
                 }
               }
-              if (
+              const billAgentRun =
                 agentAccessAuthorized &&
                 !hasPendingToolApproval(
                   finishedMessages,
                   new Set(
                     uiMessages.map((currentMessage) => currentMessage.id),
                   ),
-                )
-              ) {
-                await recordUsage(
-                  session.user.id,
-                  "agent_run",
-                  workspaceContext.organizationId,
                 );
-              }
+              await settleReservation(
+                agentReservation,
+                billAgentRun ? "keep" : "void",
+              );
             } else if (finishedMessages.length > 0) {
               // الحفظ صار upsert على المعرّف، فنمرّر كل الرسائل: الجديدة تُدرج
               // والمعدَّلة أو المُعاد توليدها يُحدَّث نصها بدل رفض العملية.
@@ -1092,34 +1148,28 @@ async function POSTImpl(request: Request) {
               });
               if (message?.role === "user" && turn === "failed_unbilled") {
                 // Visible to the admin as an attempt that failed; not a quota event.
-                await trackWorkspaceUsage({
-                  organizationId: workspaceContext.organizationId,
-                  userId: session.user.id,
-                  event: "chat_failed",
-                });
+                await settleReservation(chatReservation, "failed");
+                await settleReservation(agentReservation, "void");
               } else if (message?.role === "user") {
-                await recordUsage(
-                  session.user.id,
-                  "chat_message",
-                  workspaceContext.organizationId,
-                );
-                if (
+                await settleReservation(chatReservation, "keep");
+                const billAgentRun =
                   agentAccessAuthorized &&
                   !hasPendingToolApproval(
                     finishedMessages,
                     new Set(
                       uiMessages.map((currentMessage) => currentMessage.id),
                     ),
-                  )
-                ) {
-                  await recordUsage(
-                    session.user.id,
-                    "agent_run",
-                    workspaceContext.organizationId,
                   );
-                }
+                await settleReservation(
+                  agentReservation,
+                  billAgentRun ? "keep" : "void",
+                );
               }
             }
+            // Nothing above billed this turn (no finished messages, or a
+            // non-user turn): release whatever was reserved.
+            await settleReservation(chatReservation, "void");
+            await settleReservation(agentReservation, "void");
           },
         ),
       onError: handleModelError,
