@@ -1,9 +1,7 @@
 import { motion } from "framer-motion";
-import { AdShowcase } from "@/components/ad-showcase";
 import { BuildSection } from "@/components/build-section";
 import { Globe3D } from "@/components/globe-3d";
 import { IntegrationOrbit } from "@/components/integration-orbit";
-import { SiteFooter } from "@/components/site-footer";
 
 /**
  * Empty-chat home. Compact on top (so the conversation keeps the space), and
@@ -60,11 +58,6 @@ export const Greeting = ({
         {onSelectPrompt && (
           <BuildSection lang={lang} onSelectPrompt={onSelectPrompt} />
         )}
-      </div>
-
-      <div className="mt-16 w-full" data-testid="home-site-section">
-        <AdShowcase lang={lang} />
-        <SiteFooter embedded lang={lang} year={new Date().getFullYear()} />
       </div>
     </div>
   );
