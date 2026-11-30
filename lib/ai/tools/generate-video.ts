@@ -21,6 +21,7 @@ import {
   spendCapUsd,
   videoMonthlyCapUsd,
 } from "@/lib/studio/paid-switch";
+import { jobDiagnostic, readJobDiagnostic } from "@/lib/studio/job-diagnostics";
 
 /**
  * Video generation for the chat agent.
@@ -56,8 +57,8 @@ const NOT_A_VIDEO_NOTE =
 
 export type GenerateVideoResult =
   | { state: "NOT_CONFIGURED"; provider: string; missingEnv: string[]; error: string; modelNote: string }
-  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap" | "monthly_cap" | "provider_balance" | "provider_auth"; error: string; estimatedCostUsd?: number; capUsd?: number; spentUsd?: number; modelNote: string }
-  | { state: "FAILED"; error: string; modelNote: string }
+  | { state: "BLOCKED"; reason: "paid_disabled" | "spend_cap" | "monthly_cap" | "provider_balance" | "provider_auth"; error: string; jobId?: string; estimatedCostUsd?: number; capUsd?: number; spentUsd?: number; modelNote: string }
+  | { state: "FAILED"; error: string; jobId?: string; modelNote: string }
   | { state: "QUEUED"; jobId: string | null; requestId: string; provider: string; model: string; seconds: number; estimatedCostUsd: number; modelNote: string };
 
 export async function generateVideoForAgent(input: {
@@ -143,16 +144,15 @@ export async function generateVideoForAgent(input: {
     // The reserved job is closed at zero cost (nothing was billed), then the
     // refusal is classified as before: out of credit / bad key -> BLOCKED,
     // anything else -> FAILED.
-    const detail = error instanceof Error ? error.message : "unknown error";
+    const failure = classifyProviderFailure(error);
     await settleVideoJob({
       id: jobId,
       organizationId: input.organizationId,
       status: "failed",
-      error: `provider_rejected: ${detail}`.slice(0, 500),
+      error: jobDiagnostic(failure.state === "BLOCKED" ? failure.reason : "provider_rejected"),
       costUsd: 0,
     }).catch(() => null);
-    const failure = classifyProviderFailure(error);
-    return { ...failure, modelNote: NOT_A_VIDEO_NOTE };
+    return { ...failure, jobId, modelNote: NOT_A_VIDEO_NOTE };
   }
 
   await attachVideoJobReceipt({
@@ -181,6 +181,7 @@ export type MediaJobReadResult =
       jobId: string;
       assetUrl: string | null;
       error: string | null;
+      diagnostic?: ReturnType<typeof readJobDiagnostic>;
       model?: string | null;
       costUsd?: number | null;
       queuePosition?: number | null;
@@ -226,17 +227,19 @@ export async function readMediaJobForAgent(input: {
         };
       }
       if (poll.state === "FAILED" || poll.state === "CANCELLED") {
+        const diagnostic = poll.state === "FAILED" ? jobDiagnostic("provider_rejected") : null;
         await settleVideoJob({
           id: input.jobId,
           organizationId: input.organizationId,
           status: "failed",
-          error: `provider_${poll.state.toLowerCase()}`,
+          error: diagnostic ?? "provider_cancelled",
         });
         return {
           state: poll.state === "CANCELLED" ? "CANCELLED" : "FAILED",
           jobId: input.jobId,
           assetUrl: null,
           error: `The provider reported ${poll.state}.`,
+          diagnostic: readJobDiagnostic(diagnostic),
           model,
           costUsd,
         };
@@ -257,7 +260,7 @@ export async function readMediaJobForAgent(input: {
     }
   }
 
-  return { state, jobId: input.jobId, assetUrl, error: storedError, model, costUsd, queuePosition };
+  return { state, jobId: input.jobId, assetUrl, error: storedError, diagnostic: readJobDiagnostic(storedError), model, costUsd, queuePosition };
 }
 
 export async function cancelMediaJobForAgent(input: {

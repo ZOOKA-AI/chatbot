@@ -10,6 +10,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import { db } from "@/lib/db/queries";
 import * as schema from "@/lib/db/schema";
 import { StudioError } from "@/lib/studio/errors";
+import { processFailure, recordStudioFailure, withStudioJob } from "@/lib/studio/job-diagnostics";
 import { readImageSize } from "@/lib/studio/image-size";
 import {
   assertDurableStorageConfigured,
@@ -76,8 +77,8 @@ async function ffprobeJson(path: string) {
       streams?: Array<{ codec_type?: string; width?: number; height?: number }>;
       format?: { duration?: string };
     };
-  } catch {
-    return null;
+  } catch (error) {
+    throw new StudioError(processFailure(error, "unreadable_media"));
   }
 }
 
@@ -120,7 +121,8 @@ export async function store(input: {
         try {
           const details = await inspect(path);
           return { width: details.width, height: details.height, duration: details.durationSeconds, status: "ready" };
-        } catch {
+        } catch (error) {
+          await recordStudioFailure(input.organizationId, "studio_upload", error);
           // A file ffprobe cannot read is kept and marked failed, never presented as usable.
           return { width: null, height: null, duration: null, status: "failed" };
         }
@@ -216,12 +218,11 @@ async function ffmpeg(args: string[]): Promise<void> {
       timeout: 120_000,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    // A missing binary is not a failed render: say which one is absent instead of surfacing ENOENT.
-    if (/ENOENT|not found/i.test(message)) {
+    const code = processFailure(error, "ffmpeg_failed");
+    if (code === "engine_missing") {
       throw new StudioError("engine_missing", "ffmpeg is not installed on this runtime");
     }
-    throw new StudioError("ffmpeg_failed", message.slice(0, 400));
+    throw new StudioError(code);
   }
 }
 
@@ -238,7 +239,7 @@ export type ImageOperation =
  * default filter cannot shape Arabic. When no font is available the operation is refused rather than
  * drawing something broken and calling it done.
  */
-export async function editImage(input: {
+async function editImageImpl(input: {
   organizationId: string;
   assetId: string;
   operation: ImageOperation;
@@ -352,7 +353,7 @@ export type Aspect = keyof typeof ASPECTS;
  * aspect so nothing is cropped away, joined with hard cuts, then muxed with an optional audio track.
  * The probe afterwards is the evidence: if ffprobe cannot read the output, the render failed.
  */
-export async function renderVideo(input: {
+async function renderVideoImpl(input: {
   organizationId: string;
   projectId?: string | null;
   createdBy?: string | null;
@@ -488,7 +489,7 @@ export async function renderVideo(input: {
 }
 
 /** Audio work that needs no provider: trim, gain, and mixing a voiceover over music. */
-export async function editAudio(input: {
+async function editAudioImpl(input: {
   organizationId: string;
   assetId: string;
   /** The project the work belongs to. Takes precedence over the source asset's project. */
@@ -576,6 +577,15 @@ export async function editAudio(input: {
 }
 
 /** Remove an asset the customer owns; the bytes go with it. */
+export const editImage = (input: Parameters<typeof editImageImpl>[0]) =>
+  withStudioJob(input.organizationId, "studio_edit", () => editImageImpl(input));
+
+export const renderVideo = (input: Parameters<typeof renderVideoImpl>[0]) =>
+  withStudioJob(input.organizationId, "studio_render", () => renderVideoImpl(input));
+
+export const editAudio = (input: Parameters<typeof editAudioImpl>[0]) =>
+  withStudioJob(input.organizationId, "studio_edit", () => editAudioImpl(input));
+
 export async function deleteAsset(organizationId: string, assetId: string) {
   const asset = await getAsset(organizationId, assetId);
   if (!asset) throw new StudioError("asset_not_found");

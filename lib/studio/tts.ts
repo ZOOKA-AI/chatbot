@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { db } from "@/lib/db/queries";
 import * as schema from "@/lib/db/schema";
 import { inspect, StudioError } from "@/lib/studio/media";
+import { processFailure, withStudioJob } from "@/lib/studio/job-diagnostics";
 import {
   assertDurableStorageConfigured,
   assertDurableStoragePath,
@@ -105,7 +106,7 @@ export function normaliseScript(text: string): string {
  * a video without a second pass, and the duration is measured from the file rather than assumed from
  * the character count.
  */
-export async function synthesizeArabic(input: {
+async function synthesizeArabicImpl(input: {
   organizationId: string;
   text: string;
   createdBy?: string | null;
@@ -138,15 +139,13 @@ export async function synthesizeArabic(input: {
       child.child.stdin?.end(script);
       await child;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new StudioError("tts_failed", message.slice(0, 300));
+      throw new StudioError(processFailure(error, "tts_failed"));
     }
 
     try {
       await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", wavPath, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "128k", m4aPath]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new StudioError("encode_failed", message.slice(0, 300));
+      throw new StudioError(processFailure(error, "encode_failed"));
     } finally {
       await unlink(wavPath).catch(() => undefined);
     }
@@ -188,6 +187,9 @@ export async function synthesizeArabic(input: {
     .returning();
   return row;
 }
+
+export const synthesizeArabic = (input: Parameters<typeof synthesizeArabicImpl>[0]) =>
+  withStudioJob(input.organizationId, "studio_tts", () => synthesizeArabicImpl(input));
 
 /** Reads back the stored audio, used by the acceptance run to prove the bytes are speech. */
 export async function readAudio(storagePath: string): Promise<Buffer> {
