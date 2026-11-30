@@ -1,24 +1,10 @@
 "use client";
 
 import {
-  Bot,
-  BriefcaseBusiness,
   Cable,
-  CreditCard,
-  FileText,
-  House,
-  LifeBuoy,
-  Mail,
-  Settings,
-  Share2,
-  ShieldCheck,
-  Sparkles,
-  Tv,
-  UserRound,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -53,6 +39,11 @@ import {
   adminNavItems,
   adminNavSectionLabel,
 } from "@/lib/navigation/admin-nav";
+import {
+  isWorkspaceNavigationPath,
+  navigationSections as workspaceNavigationSections,
+  workspaceNavigation,
+} from "@/lib/navigation";
 import { SITE_NAME } from "@/lib/site";
 import {
   AlertDialog,
@@ -84,6 +75,7 @@ export function AppSidebar({
   const canRename = role === "owner" || role === "admin";
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const router = useRouter();
+  const pathname = usePathname() ?? "/";
   const { setOpenMobile } = useSidebar();
   const { mutate } = useSWRConfig();
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
@@ -92,186 +84,32 @@ export function AppSidebar({
     : isGuest
       ? "/pricing"
       : "/workspace/billing";
-  const navigationSections = [
-    {
-      label: isArabic ? "الوكلاء" : "Agents",
-      items: [
-        {
-          href: "/workspace/home",
-          icon: <House />,
-          label: isArabic ? "الرئيسية" : "Home",
-        },
-        {
-          href: "/",
-          icon: <Bot />,
-          label: isArabic ? "الدردشة والنماذج" : "Chat and models",
-        },
-      ],
-    },
-    {
-      label: isArabic ? "العمل" : "Work",
-      items: [
-        {
-          href: "/workspace/live-browser",
-          icon: <Cable />,
-          label: isArabic ? "المتصفح المباشر" : "Live browser",
-        },
-        {
-          href: "/workspace/mail",
-          icon: <Mail />,
-          label: isArabic ? "بريد ZOOKA · معاينة" : "ZOOKA Mail · Review",
-        },
-        {
-          href: "/workspace/agent",
-          icon: <Bot />,
-          label: isArabic ? "الوكيل التنفيذي" : "Operations agent",
-        },
-        {
-          href: "/workspace/commander",
-          icon: <Bot />,
-          label: isArabic ? "القائد" : "Commander",
-        },
-        {
-          href: "/workspace/agents",
-          icon: <Bot />,
-          label: isArabic ? "الوكلاء" : "Agents",
-        },
-        {
-          href: "/workspace/skills",
-          icon: <Sparkles />,
-          label: isArabic ? "المهارات" : "Skills",
-        },
-        {
-          href: "/workspace/schedules",
-          icon: <Bot />,
-          label: isArabic ? "المهام المجدولة" : "Scheduled tasks",
-        },
-        {
-          href: "/workspace/projects",
-          icon: <BriefcaseBusiness />,
-          label: isArabic ? "المشاريع" : "Projects",
-        },
-        {
-          href: "/workspace/actions",
-          icon: <Bot />,
-          label: isArabic ? "الإجراءات الجاهزة" : "Action catalog",
-        },
-        {
-          href: "/workspace/security",
-          icon: <ShieldCheck />,
-          label: isArabic ? "الأمان" : "Security",
-        },
-        {
-          href: "/workspace/launch",
-          icon: <BriefcaseBusiness />,
-          label: isArabic ? "إطلاق النشاط" : "Business launch",
-        },
-        {
-          href: "/studio",
-          icon: <BriefcaseBusiness />,
-          label: isArabic ? "Zooka Studio · معاينة" : "Zooka Studio · Review",
-        },
-        {
-          href: "/dashboard/studio",
-          icon: <FileText />,
-          label: isArabic
-            ? "استوديو الوسائط · تجريبي"
-            : "Media studio · Preview",
-        },
-        {
-          href: workAssistantHref,
-          icon: <BriefcaseBusiness />,
-          label: isArabic ? "مساعد العمل" : "Work assistant",
-          title: canUseAgentMode
-            ? isArabic
-              ? `متبقي ${agentRunsRemaining.toLocaleString(lang)} من تشغيلات الوكيل هذا الشهر.`
-              : `${agentRunsRemaining.toLocaleString(lang)} agent runs remaining this month.`
-            : hasAgentPlan
+  const navigationSections = workspaceNavigationSections.map((section) => ({
+    label: isArabic ? section.labelAr : section.labelEn,
+    items: workspaceNavigation
+      .filter(
+        (item) => item.section === section.id && item.workspaceOnly,
+      )
+      .map((item) => ({
+        href: item.id === "work-assistant" ? workAssistantHref : item.href,
+        icon: <item.icon />,
+        label: isArabic ? item.labelAr : item.labelEn,
+        title:
+          item.id === "work-assistant"
+            ? canUseAgentMode
               ? isArabic
-                ? "تم بلوغ الحد الشهري لتشغيلات الوكيل. راجع الباقة والاستخدام."
-                : "Monthly agent run limit reached. See Plan and usage."
-              : isArabic
-                ? "يتطلب مساعد العمل خطة Pro أو Business."
-                : "Work assistant requires a Pro or Business plan.",
-        },
-        {
-          href: "/settings/integrations",
-          icon: <Cable />,
-          label: isArabic ? "التكاملات" : "Integrations",
-        },
-      ],
-    },
-    {
-      label: isArabic ? "مساحة العمل" : "Workspace",
-      items: [
-        {
-          href: "/explore",
-          icon: <BriefcaseBusiness />,
-          label: isArabic ? "اكتشف المنصة" : "Explore platform",
-        },
-        {
-          href: "/platform-readiness",
-          icon: <Settings />,
-          label: isArabic ? "الجاهزية والحدود" : "Readiness and limits",
-        },
-        {
-          href: "/",
-          icon: <FileText />,
-          label: isArabic ? "المحادثات والمحتوى" : "Chats and content",
-        },
-        {
-          href: "/workspace",
-          icon: <Settings />,
-          label: t.workspaceSettings,
-        },
-        {
-          href: "/workspace/billing",
-          icon: <CreditCard />,
-          label: isArabic ? "الباقة والاستخدام" : "Plan and usage",
-        },
-        {
-          href: "/settings/usage",
-          icon: <CreditCard />,
-          label: isArabic ? "الاستخدام والحدود" : "Usage and limits",
-        },
-        {
-          href: "/settings/leads",
-          icon: <Users />,
-          label: isArabic ? "الليدز" : "Leads",
-        },
-        {
-          href: "/settings/account",
-          icon: <UserRound />,
-          label: isArabic ? "الحساب" : "Account",
-        },
-      ],
-    },
-    {
-      label: isArabic ? "المساعدة والموارد" : "Help and resources",
-      items: [
-        {
-          href: "/settings",
-          icon: <Settings />,
-          label: isArabic ? "كل الإعدادات" : "All settings",
-        },
-        {
-          href: "/support",
-          icon: <LifeBuoy />,
-          label: isArabic ? "مركز الدعم" : "Support center",
-        },
-        {
-          href: "/tv",
-          icon: <Tv />,
-          label: "ZOOKA-AI TV",
-        },
-        {
-          href: "/social",
-          icon: <Share2 />,
-          label: isArabic ? "حساباتنا الرسمية" : "Official accounts",
-        },
-      ],
-    },
-  ];
+                ? `متبقي ${agentRunsRemaining.toLocaleString(lang)} من تشغيلات الوكيل هذا الشهر.`
+                : `${agentRunsRemaining.toLocaleString(lang)} agent runs remaining this month.`
+              : hasAgentPlan
+                ? isArabic
+                  ? "تم بلوغ الحد الشهري لتشغيلات الوكيل. راجع الباقة والاستخدام."
+                  : "Monthly agent run limit reached. See Plan and usage."
+                : isArabic
+                  ? "يتطلب مساعد العمل خطة Pro أو Business."
+                  : "Work assistant requires a Pro or Business plan."
+            : undefined,
+      })),
+  }));
   // Admin-only entries are appended rather than inlined in the list above, so nothing renders for a
   // member even if a future edit forgets a role check: the items simply do not exist for them.
   const adminItems = adminNavItems(role);
@@ -282,8 +120,13 @@ export function AppSidebar({
         href: item.href,
         icon: <Cable />,
         label: isArabic ? item.labelAr : item.labelEn,
+        title: undefined,
       })),
     });
+  }
+
+  if (!isWorkspaceNavigationPath(pathname)) {
+    return null;
   }
 
   const handleDeleteAll = () => {
@@ -307,7 +150,7 @@ export function AppSidebar({
   return (
     <>
       <Sidebar
-        className="group-data-[side=left]:border-r-0 group-data-[side=right]:border-l-0"
+        className="group-data-[side=left]:border-e-0 group-data-[side=right]:border-s-0"
         side={lang === "ar" ? "right" : "left"}
       >
         <SidebarHeader>
