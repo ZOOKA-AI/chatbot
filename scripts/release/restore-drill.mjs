@@ -13,7 +13,7 @@
  * The dump file stays on the runner and is deleted at the end.
  */
 import { execFile } from "node:child_process";
-import { rm, stat } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import postgres from "postgres";
 
@@ -103,13 +103,29 @@ try {
     await target.unsafe(`do $$ begin if not exists (select 1 from pg_roles where rolname = '${role}') then create role ${role} nologin; end if; end $$;`);
   }
 
-  // The throwaway target starts with an empty default schema; the dump recreates it.
-  await target.unsafe("drop schema if exists public cascade");
+  // Extensions living in public (e.g. pgvector's `vector` type) are not part of a
+  // --schema=public dump: create the same ones in the target first.
+  const extensions = await source`
+    select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+    where n.nspname = 'public' order by e.extname`;
+  for (const { extname } of extensions) {
+    try {
+      await target.unsafe(`create extension if not exists "${extname.replaceAll('"', '""')}" schema public`);
+      console.log(`extension in target: ${extname}`);
+    } catch (error) {
+      console.log(`extension unavailable in target: ${extname} (${scrub(error.message).split("\n")[0].slice(0, 80)})`);
+    }
+  }
+
+  // Restore everything except creating the schema "public" itself (it exists, with the extensions).
+  const { stdout: toc } = await run("pg_restore", ["--list", DUMP], { maxBuffer: 64 * 1024 * 1024 });
+  const LIST = "/tmp/restore-drill.list";
+  await writeFile(LIST, toc.split("\n").filter((line) => !/ SCHEMA - public /.test(line)).join("\n"));
 
   const restoreStart = performance.now();
   let restoreWarnings = "";
   try {
-    await run("pg_restore", ["--no-owner", "--no-privileges", "--exit-on-error", `--dbname=${TARGET_URL}`, DUMP], { maxBuffer: 64 * 1024 * 1024 });
+    await run("pg_restore", ["--no-owner", "--no-privileges", "--exit-on-error", `--use-list=${LIST}`, `--dbname=${TARGET_URL}`, DUMP], { maxBuffer: 64 * 1024 * 1024 });
   } catch (error) {
     restoreWarnings = scrub(String(error.stderr ?? error.message).split("\n").filter(Boolean).slice(0, 5).join(" | "));
     failed = true;
@@ -138,6 +154,7 @@ try {
   failed = true;
 } finally {
   await rm(DUMP, { force: true });
+  await rm("/tmp/restore-drill.list", { force: true });
   await source.end({ timeout: 5 });
   await target.end({ timeout: 5 });
 }

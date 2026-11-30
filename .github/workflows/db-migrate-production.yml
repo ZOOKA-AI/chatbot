@@ -109,7 +109,8 @@ jobs:
     timeout-minutes: 20
     services:
       drill:
-        image: postgres:17
+        # PostgreSQL 17 with pgvector, which production uses.
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: drill
           POSTGRES_PASSWORD: drill
@@ -150,5 +151,6 @@ jobs:
 
       - name: Dump production (read-only) → restore into the throwaway database → compare
         run: |
+          set -o pipefail
           pg_dump --version
           node scripts/release/restore-drill.mjs | tee -a "$GITHUB_STEP_SUMMARY"
