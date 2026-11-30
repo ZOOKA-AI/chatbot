@@ -3,7 +3,7 @@ import "server-only";
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent } from "undici";
 
 import { assessUrl } from "@/lib/browser/url-policy";
 
@@ -210,7 +210,9 @@ export async function guardedFetch(
   init: RequestInit = {},
   options: { env?: GuardEnv; fetchImpl?: typeof fetch; maxHops?: number; resolve?: (hostname: string) => Promise<string[]> } = {}
 ): Promise<Response> {
-  const doFetch = options.fetchImpl ?? (undiciFetch as unknown as typeof fetch);
+  // Resolved at call time so tests and instrumentation that wrap globalThis.fetch still apply;
+  // Node's fetch accepts the pinned undici dispatcher below.
+  const doFetch = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   const maxHops = options.maxHops ?? 3;
   let current = raw;
   let method = init.method ?? "GET";
