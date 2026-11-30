@@ -74,16 +74,17 @@ export function StudioConsole() {
   // instead of failing with "spawn ffmpeg ENOENT" after a click.
   const [localEngine, setLocalEngine] = useState<{ ready: boolean; detail: string | null } | null>(null);
   const [ttsReady, setTtsReady] = useState(false);
+  const [readinessAttempt, setReadinessAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/studio/providers")
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { providers?: { provider: string; ready: boolean; detail?: string | null }[] } | null) => {
-        if (cancelled || !data?.providers) return;
-        const row = data.providers.find((p) => p.provider === "local-ffmpeg");
-        if (row) setLocalEngine({ ready: row.ready, detail: row.detail ?? null });
+        if (cancelled) return;
+        const row = data?.providers?.find((p) => p.provider === "local-ffmpeg");
+        setLocalEngine(row ? { ready: row.ready === true, detail: row.detail ?? null } : { ready: false, detail: null });
       })
-      .catch(() => undefined);
+      .catch(() => { if (!cancelled) setLocalEngine({ ready: false, detail: null }); });
     fetch("/api/studio/tts")
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { tts?: { ready?: boolean } } | null) => {
@@ -93,7 +94,7 @@ export function StudioConsole() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [readinessAttempt]);
   const localBlocked = localEngine?.ready !== true;
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -215,6 +216,19 @@ export function StudioConsole() {
           الأصول: {usage.assets} · الحجم: {humanBytes(usage.bytes)}
         </p>
       </header>
+
+      {localBlocked || !ttsReady ? (
+        <div className="flex items-center gap-2 text-xs opacity-70" role="status">
+          <span>بعض المحركات غير متاحة أو لم يكتمل فحصها.</span>
+          <button type="button" className="underline" onClick={() => {
+            setLocalEngine(null);
+            setTtsReady(false);
+            setReadinessAttempt((attempt) => attempt + 1);
+          }}>
+            إعادة فحص المحركات
+          </button>
+        </div>
+      ) : null}
 
       <nav className="flex flex-wrap gap-2">
         {TABS.map((entry) => (
