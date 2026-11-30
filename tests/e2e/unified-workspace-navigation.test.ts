@@ -130,6 +130,28 @@ const centerDestinations = navigationSections.map((section) => {
 });
 
 test.describe("workspace navigation browser coverage", () => {
+  // When a test fails, write what the browser was actually showing into the log, so a
+  // red gate can be read without downloading artifacts.
+  test.afterEach(async ({ page }, testInfo) => {
+    if (testInfo.status === testInfo.expectedStatus) return;
+    const text = await page
+      .locator("body")
+      .innerText({ timeout: 5_000 })
+      .catch((error: Error) => `<no body text: ${error.message}>`);
+    const chrome = await page
+      .evaluate(() => ({
+        sidebars: document.querySelectorAll('[data-sidebar="sidebar"]').length,
+        rail: document.querySelectorAll('[data-testid="sidebar-rail"]').length,
+        centers: document.querySelectorAll("[data-center]").length,
+        bottomNav: document.querySelectorAll('[data-testid^="mobile-center-"]').length,
+        width: window.innerWidth,
+      }))
+      .catch(() => null);
+    console.log(
+      `FAILED PAGE ${page.url()} ${JSON.stringify(chrome)}\n${text.replace(/\s+/g, " ").slice(0, 1200)}`
+    );
+  });
+
   // biome-ignore lint/suspicious/noSkippedTests: authenticated route checks require workspace credentials.
   test.skip(
     !hasTestAccount,
