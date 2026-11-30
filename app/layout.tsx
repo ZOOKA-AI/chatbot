@@ -12,6 +12,7 @@ import { SITE_YEAR } from "@/lib/site-year";
 import "./globals.css";
 import "@/styles/zooka-tokens-v2.css";
 import { SessionProvider } from "next-auth/react";
+import { OFFICIAL_SAME_AS } from "@/lib/social-accounts";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -143,16 +144,8 @@ export default function RootLayout({
               url: SITE_URL,
               logo: `${SITE_URL}/brand/app-icon-512.png`,
               description: SITE_DESCRIPTION,
-              sameAs: [
-                "https://github.com/ZOOKA-AI",
-                "https://g.dev/zooka-ai",
-                "https://developers.google.com/profile/u/zooka-ai",
-                "https://x.com/zooka_ai",
-                "https://www.linkedin.com/company/zooka-ai/",
-                "https://www.youtube.com/@zooka_ai_official",
-                "https://t.me/zooka_ai_official",
-                "https://discord.gg/7ynqJxMZfQ",
-              ],
+              // Every live official profile, from the same source as /social and the footer.
+              sameAs: OFFICIAL_SAME_AS,
             }),
           }}
           type="application/ld+json"
