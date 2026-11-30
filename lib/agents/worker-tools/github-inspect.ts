@@ -12,7 +12,10 @@ import { resolveNamedWorkspaceCredential, resolvePlatformCredential, resolveWork
  * evidence that is stored in the database.
  */
 
-const DEFAULT_ALLOWED = ["ZOOKA-AI/chatbot"];
+// The product repository, under both names: the account renamed it from
+// `chatbot` to `platform` on 2026-11-30, and GitHub keeps redirecting the old
+// path, so a run queued with either name must still be accepted.
+const DEFAULT_ALLOWED = ["ZOOKA-AI/platform", "ZOOKA-AI/chatbot"];
 
 function allowedRepos(): string[] {
   return (process.env.WORKER_GITHUB_ALLOWED_REPOS ?? DEFAULT_ALLOWED.join(","))
