@@ -428,15 +428,6 @@ export const workspaceNavigation: NavigationItem[] = [
     section: "admin",
   },
   {
-    id: "chats-content",
-    href: "/",
-    icon: FileText,
-    labelAr: "المحادثات والمحتوى",
-    labelEn: "Chats and content",
-    workspaceOnly: true,
-    section: "chat",
-  },
-  {
     id: "workspace-settings",
     href: "/workspace",
     icon: Settings,

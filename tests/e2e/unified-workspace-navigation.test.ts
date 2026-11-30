@@ -21,6 +21,10 @@ requireAcceptanceCredentials([
 
 async function signIn(page: import("@playwright/test").Page) {
   await page.goto("/login");
+  // First visit shows the consent banner; a real user answers it before signing in,
+  // and on a phone it sits over the lower half of the form.
+  const essentialOnly = page.getByRole("button", { name: /essential only|الضروري فقط/i });
+  if (await essentialOnly.isVisible().catch(() => false)) await essentialOnly.click();
   await page.getByPlaceholder(/user@acme\.com/i).fill(email);
   await page.getByLabel(/password|كلمة المرور/i).fill(password);
   await page.getByRole("button", { name: /sign in|دخول/i }).click();
