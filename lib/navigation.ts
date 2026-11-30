@@ -1,4 +1,6 @@
+import type { LucideIcon } from "lucide-react";
 import {
+  Bell,
   Bot,
   BriefcaseBusiness,
   Cable,
@@ -19,11 +21,10 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 
 type NavigationSection = "agents" | "work" | "workspace" | "help";
 
-type NavigationItem = {
+interface NavigationItem {
   id: string;
   href: string;
   icon: LucideIcon;
@@ -32,7 +33,8 @@ type NavigationItem = {
   workspaceOnly: boolean;
   section: NavigationSection;
   capability?: boolean;
-};
+  platformAdminOnly?: boolean;
+}
 
 export const navigationSections: {
   id: NavigationSection;
@@ -76,7 +78,7 @@ export const workspaceNavigation: NavigationItem[] = [
   },
   {
     id: "studio",
-    href: "/studio",
+    href: "/workspace/studio",
     icon: Palette,
     labelAr: "الاستوديو",
     labelEn: "Studio",
@@ -163,6 +165,25 @@ export const workspaceNavigation: NavigationItem[] = [
     workspaceOnly: true,
     section: "workspace",
     capability: true,
+  },
+  {
+    id: "notifications",
+    href: "/settings#notifications",
+    icon: Bell,
+    labelAr: "الإشعارات · غير متاحة بعد",
+    labelEn: "Notifications · Not ready",
+    workspaceOnly: true,
+    section: "workspace",
+  },
+  {
+    id: "admin-center",
+    href: "/admin",
+    icon: ShieldCheck,
+    labelAr: "مركز إدارة المنصة",
+    labelEn: "Platform admin center",
+    workspaceOnly: true,
+    section: "workspace",
+    platformAdminOnly: true,
   },
   {
     id: "live-browser",
@@ -347,8 +368,16 @@ export const workspaceNavigation: NavigationItem[] = [
 ];
 
 export const workspaceCapabilities = workspaceNavigation.filter(
-  (item) => item.capability && item.workspaceOnly,
+  (item) => item.capability && item.workspaceOnly
 );
+
+export function workspaceNavigationFor(
+  isPlatformAdmin: boolean
+): NavigationItem[] {
+  return workspaceNavigation.filter(
+    (item) => item.workspaceOnly && (!item.platformAdminOnly || isPlatformAdmin)
+  );
+}
 
 export function isWorkspaceNavigationPath(pathname: string): boolean {
   return (
@@ -374,7 +403,7 @@ export function isStudioProviderNotReady(providers: unknown): boolean {
         "provider" in provider &&
         provider.provider === "local-ffmpeg" &&
         "ready" in provider &&
-        provider.ready === false,
+        provider.ready === false
     )
   );
 }

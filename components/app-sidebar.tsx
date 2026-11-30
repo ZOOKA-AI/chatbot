@@ -1,8 +1,6 @@
 "use client";
 
-import {
-  Cable,
-} from "lucide-react";
+import { Cable } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -34,16 +32,17 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { UpgradeButton } from "@/components/upgrade-button";
+import { WorkspaceNavigationSearch } from "@/components/workspace-navigation-search";
 import { copy } from "@/lib/copy";
+import {
+  isWorkspaceNavigationPath,
+  workspaceNavigationFor,
+  navigationSections as workspaceNavigationSections,
+} from "@/lib/navigation";
 import {
   adminNavItems,
   adminNavSectionLabel,
 } from "@/lib/navigation/admin-nav";
-import {
-  isWorkspaceNavigationPath,
-  navigationSections as workspaceNavigationSections,
-  workspaceNavigation,
-} from "@/lib/navigation";
 import { SITE_NAME } from "@/lib/site";
 import {
   AlertDialog,
@@ -61,11 +60,13 @@ export function AppSidebar({
   user,
   workspaceName,
   role,
+  isPlatformAdmin,
   isGuest,
 }: {
   user: User | undefined;
   workspaceName?: string;
   role?: "owner" | "admin" | "member";
+  isPlatformAdmin: boolean;
   isGuest?: boolean;
 }) {
   const { lang, canUseAgentMode, hasAgentPlan, agentRunsRemaining } =
@@ -84,12 +85,11 @@ export function AppSidebar({
     : isGuest
       ? "/pricing"
       : "/workspace/billing";
+  const navItems = workspaceNavigationFor(isPlatformAdmin);
   const navigationSections = workspaceNavigationSections.map((section) => ({
     label: isArabic ? section.labelAr : section.labelEn,
-    items: workspaceNavigation
-      .filter(
-        (item) => item.section === section.id && item.workspaceOnly,
-      )
+    items: navItems
+      .filter((item) => item.section === section.id)
       .map((item) => ({
         href: item.id === "work-assistant" ? workAssistantHref : item.href,
         icon: <item.icon />,
@@ -209,6 +209,13 @@ export function AppSidebar({
               </div>
             </div>
           </SidebarMenu>
+          <div className="px-2 pt-2">
+            <WorkspaceNavigationSearch
+              isPlatformAdmin={isPlatformAdmin}
+              onNavigate={() => setOpenMobile(false)}
+              workAssistantHref={workAssistantHref}
+            />
+          </div>
         </SidebarHeader>
         <SidebarContent>
           {user && (

@@ -7,7 +7,7 @@ import { useBilling } from "@/components/billing-provider";
 import { useSidebar } from "@/components/ui/sidebar";
 import {
   isWorkspaceNavigationPath,
-  workspaceNavigation,
+  workspaceNavigationFor,
 } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,11 @@ import { cn } from "@/lib/utils";
  * a second fixed bar would cover it when the keyboard opens. "More" opens the
  * full sidebar, so nothing reachable on desktop is lost on mobile.
  */
-export function MobileBottomNav() {
+export function MobileBottomNav({
+  isPlatformAdmin,
+}: {
+  isPlatformAdmin: boolean;
+}) {
   const pathname = usePathname() ?? "/";
   const { lang } = useBilling();
   const { setOpenMobile } = useSidebar();
@@ -32,9 +36,7 @@ export function MobileBottomNav() {
     return null;
   }
 
-  const items = workspaceNavigation
-    .filter((item) => item.workspaceOnly)
-    .slice(0, 4);
+  const items = workspaceNavigationFor(isPlatformAdmin).slice(0, 4);
 
   return (
     <>
@@ -42,7 +44,7 @@ export function MobileBottomNav() {
       <div aria-hidden="true" className="h-20 md:hidden" />
       <nav
         aria-label={ar ? "التنقل الرئيسي" : "Main navigation"}
-        className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         dir={ar ? "rtl" : "ltr"}
       >
         <ul className="mx-auto grid max-w-md grid-cols-5">
@@ -58,7 +60,7 @@ export function MobileBottomNav() {
                     "flex min-h-14 flex-col items-center justify-center gap-1 text-[11px]",
                     active
                       ? "font-semibold text-violet-400"
-                      : "text-muted-foreground",
+                      : "text-muted-foreground"
                   )}
                   href={item.href}
                 >
@@ -71,7 +73,7 @@ export function MobileBottomNav() {
           <li>
             <button
               aria-label={ar ? "المزيد" : "More"}
-              className="flex min-h-14 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground"
+              className="text-muted-foreground flex min-h-14 w-full flex-col items-center justify-center gap-1 text-[11px]"
               onClick={() => setOpenMobile(true)}
               type="button"
             >
