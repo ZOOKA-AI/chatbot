@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+import { askAgentForChannel } from "@/lib/agent/channels/bridge";
 
 import {
   isValidExternalId,
@@ -9,6 +12,25 @@ import {
 } from "@/lib/agent/channels/providers";
 import { verifySlackSignature, verifyTelegramSecret } from "@/lib/agent/channels/verify";
 import { sendChannelMessage } from "@/lib/agent/channels/send";
+
+it("never falls back to the production channel target in Preview", async () => {
+  const fetchImpl = vi.fn(async () => Response.json({ reply: "ok" }));
+  const args = { userId: "qa", provider: "slack", senderId: "qa", text: "test", fetchImpl };
+  try {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("AGENT_WEBHOOK_URL", "https://prod.invalid/hook");
+    vi.stubEnv("AGENT_WEBHOOK_KEY", "fixture");
+    vi.stubEnv("AGENT_WEBHOOK_URL_PREVIEW", "https://qa.invalid/hook");
+    vi.stubEnv("AGENT_WEBHOOK_KEY_PREVIEW", "");
+    assert.deepEqual(await askAgentForChannel(args), { ok: false, error: "not_configured" });
+    assert.equal(fetchImpl.mock.calls.length, 0);
+    vi.stubEnv("AGENT_WEBHOOK_KEY_PREVIEW", "preview-fixture");
+    assert.deepEqual(await askAgentForChannel(args), { ok: true, reply: "ok" });
+    assert.equal(fetchImpl.mock.calls.length, 1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 describe("channel sender normalisation", () => {
   it("strips the plus and spaces from a WhatsApp number", () => {
