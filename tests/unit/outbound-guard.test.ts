@@ -135,4 +135,30 @@ describe("fetching with redirects", () => {
     );
     assert.ok(hops <= 4);
   });
+
+  test("cross-origin reads drop even provider-specific headers; same-origin reads retain them", async () => {
+    const seen: RequestInit[] = [];
+    const locations = ["/same", "https://cdn.example.com/result", "/final"];
+    const fetchImpl: typeof fetch = async (_url, init = {}) => {
+      seen.push(init);
+      const location = locations.shift();
+      return location ? Response.redirect(new URL(location, String(_url)), 302) : new Response("ok");
+    };
+    await guardedFetch("https://gpu.example.com/start", { headers: { "x-qa-scope": "fixture" } },
+      { env: {}, fetchImpl, resolve: publicResolve });
+    assert.deepEqual(seen.map((step) => new Headers(step.headers).get("x-qa-scope")),
+      ["fixture", "fixture", null, null]);
+    assert.equal(seen[2].credentials, "omit");
+  });
+
+  test("does not replay a mutation on a different origin", async () => {
+    let calls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      calls++;
+      return Response.redirect("https://cdn.example.com/result", 307);
+    };
+    await assert.rejects(guardedFetch("https://gpu.example.com/start", { method: "POST", body: "fixture" },
+      { env: {}, fetchImpl, resolve: publicResolve }), /outbound_blocked:cross_origin_replay/);
+    assert.equal(calls, 1);
+  });
 });

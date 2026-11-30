@@ -143,6 +143,7 @@ export async function guardedFetch(
   let current = raw;
   let method = init.method ?? "GET";
   let body = init.body;
+  let hopInit = init;
 
   for (let hop = 0; hop <= maxHops; hop += 1) {
     const verdict = await assessOutbound(current, options);
@@ -157,7 +158,7 @@ export async function guardedFetch(
     // rather than weakening the check: tests/unit/outbound-guard.test.ts fails if
     // the assessment above is ever removed.
     // codeql[js/request-forgery]
-    const response = await doFetch(current, { ...init, method, body, redirect: "manual" });
+    const response = await doFetch(current, { ...hopInit, method, body, redirect: "manual" });
 
     if (response.status < 300 || response.status >= 400) return response;
 
@@ -169,6 +170,13 @@ export async function guardedFetch(
     if (response.status === 303 || ((response.status === 301 || response.status === 302) && method !== "GET" && method !== "HEAD")) {
       method = "GET";
       body = undefined;
+    }
+    if (new URL(next).origin !== new URL(current).origin) {
+      if (body != null || !["GET", "HEAD"].includes(method.toUpperCase())) {
+        throw new OutboundBlocked("cross_origin_replay", current);
+      }
+      // Forward cancellation, never credentials, custom API headers or referrer to a new origin.
+      hopInit = { signal: init.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" };
     }
     current = next;
   }
