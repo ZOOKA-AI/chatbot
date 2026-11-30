@@ -19,12 +19,23 @@ requireAcceptanceCredentials([
   },
 ]);
 
+/** Destinations that redirect on purpose (documented at the source page). */
+const KNOWN_REDIRECTS: Record<string, string> = {
+  // app/(chat)/workspace/automations/page.tsx forwards to the n8n automation center.
+  "/workspace/automations": "/workspace/admin/n8n",
+};
+
 async function signIn(page: import("@playwright/test").Page) {
+  // Answer the first-visit consent banner up front (as a returning user would have):
+  // on a phone it sits over the lower half of the sign-in form.
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem("zooka-cookie-consent", "rejected");
+    } catch {
+      // Storage unavailable: the banner then stays, and the click below still targets the form.
+    }
+  });
   await page.goto("/login");
-  // First visit shows the consent banner; a real user answers it before signing in,
-  // and on a phone it sits over the lower half of the form.
-  const essentialOnly = page.getByRole("button", { name: /essential only|الضروري فقط/i });
-  if (await essentialOnly.isVisible().catch(() => false)) await essentialOnly.click();
   await page.getByPlaceholder(/user@acme\.com/i).fill(email);
   await page.getByLabel(/password|كلمة المرور/i).fill(password);
   await page.getByRole("button", { name: /sign in|دخول/i }).click();
@@ -87,7 +98,7 @@ test.describe("workspace navigation browser coverage", () => {
           await page.goto("/workspace/home");
           const primaryCenters = primaryNavigationCenters(false, "member");
           for (const center of primaryCenters) {
-            const link = page.getByTestId(`mobile-center-${center.id}`);
+            const link = page.getByTestId(`mobile-center-${center.id}`).filter({ visible: true });
             await expect(link).toBeVisible();
             await expect(link).toHaveAttribute("href", center.href);
             await expect(link).toContainText(
@@ -103,9 +114,9 @@ test.describe("workspace navigation browser coverage", () => {
               (center) => center.id === section.id
             );
             if (primary) {
-              await page.getByTestId(`mobile-center-${section.id}`).click();
+              await page.getByTestId(`mobile-center-${section.id}`).filter({ visible: true }).click();
             } else {
-              await page.getByRole("button", { name: /more|المزيد/i }).click();
+              await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
               const centerGroup = page.locator(
                 `[data-sidebar="sidebar"] [data-center="${section.id}"]`
               );
@@ -169,7 +180,7 @@ test.describe("workspace navigation browser coverage", () => {
       await link.click();
       await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe(capability.href);
+        .toBe(KNOWN_REDIRECTS[capability.href] ?? capability.href);
       await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
       await expect(page.locator("body")).not.toContainText(
         /404|This page could not be found|Application error/i
@@ -179,7 +190,7 @@ test.describe("workspace navigation browser coverage", () => {
     expect(pageErrors).toEqual([]);
 
     await page.goto("/workspace/home");
-    await page.getByTestId("workspace-navigation-search").click();
+    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
     await expect(page.getByRole("dialog")).toHaveAttribute("dir", "ltr");
     await page
       .getByRole("textbox", { name: "Search pages and tools..." })
@@ -196,7 +207,7 @@ test.describe("workspace navigation browser coverage", () => {
     );
 
     await page.goto("/workspace/home");
-    await page.getByTestId("workspace-navigation-search").click();
+    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
     await page
       .getByRole("textbox", { name: "Search pages and tools..." })
       .fill("Studio console");
@@ -234,7 +245,7 @@ test.describe("workspace navigation browser coverage", () => {
       await link.click();
       await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe(capability.href);
+        .toBe(KNOWN_REDIRECTS[capability.href] ?? capability.href);
       await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
       await expect(page.locator("body")).not.toContainText(
         /404|This page could not be found|Application error|لا يمكن العثور على الصفحة/i
@@ -245,8 +256,8 @@ test.describe("workspace navigation browser coverage", () => {
 
     await page.goto("/workspace/home");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: /more|المزيد/i }).click();
-    await page.getByTestId("workspace-navigation-search").click();
+    await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
+    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
     await expect(page.getByRole("dialog")).toHaveAttribute("dir", "rtl");
     await page
       .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
@@ -263,8 +274,8 @@ test.describe("workspace navigation browser coverage", () => {
     );
 
     await page.goto("/workspace/home");
-    await page.getByRole("button", { name: /more|المزيد/i }).click();
-    await page.getByTestId("workspace-navigation-search").click();
+    await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
+    await page.getByTestId("workspace-navigation-search").filter({ visible: true }).click();
     await page
       .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
       .fill("لوحة تحكم الاستوديو");
