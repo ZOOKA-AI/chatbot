@@ -21,7 +21,6 @@ import type { UserType } from "@/app/(auth)/auth";
 import {
   hasApprovedGoogleDriveCall,
   hasPendingToolApproval,
-  hasUnverifiedApprovedGoogleDriveCall,
   isAgentAccessAuthorized,
 } from "@/lib/ai/agent-access";
 import { agentModeErrorResponse } from "@/lib/ai/agent-mode-errors";
@@ -126,6 +125,7 @@ import { classifyTurn } from "@/lib/saas/turn-usage";
 import { runAfterResponseInTenant } from "@/lib/db/tenant-client";
 import type { ChatMessage } from "@/lib/types";
 import { convertToUIMessages, generateUUID } from "@/lib/utils";
+import { rebuildApprovalHistory } from "@/lib/ai/approval-history";
 import { type PostRequestBody, postRequestBodySchema } from "./schema";
 import { uuidSchema as idSchema } from "@/lib/validation/chat";
 import { CHAT_TEXT_TOO_LONG } from "@/lib/chat-input-limit";
@@ -458,10 +458,9 @@ async function POSTImpl(request: Request) {
       });
     }
 
-    if (
-      isToolApprovalFlow &&
-      (!chat || hasUnverifiedApprovedGoogleDriveCall(messages, messagesFromDb))
-    ) {
+    // Only the chat's owner answers its approval prompts, inside this workspace
+    // (messagesFromDb above is read for the caller's workspace).
+    if (isToolApprovalFlow && (!chat || chat.userId !== session.user.id)) {
       return new ChatbotError("forbidden:chat").toResponse();
     }
 
@@ -532,9 +531,23 @@ async function POSTImpl(request: Request) {
       );
     }
 
-    const uiMessages = isToolApprovalFlow
-      ? (messages as ChatMessage[])
-      : [...convertToUIMessages(messagesFromDb), message as ChatMessage];
+    // Full-history requests (approval answers, or a new turn in a chat that has
+    // answered approvals): the history is rebuilt from the database; the client
+    // contributes only approve/deny decisions on stored, still-pending requests
+    // and a new trailing user message. See lib/ai/approval-history.ts.
+    let uiMessages: ChatMessage[];
+    if (isToolApprovalFlow) {
+      const rebuilt = rebuildApprovalHistory(messages, messagesFromDb, (rows) =>
+        convertToUIMessages(rows as DBMessage[]),
+      );
+      if (!rebuilt.ok) {
+        console.warn(JSON.stringify({ event: "approval_rejected", chatId: id, reason: rebuilt.reason }));
+        return new ChatbotError("forbidden:chat").toResponse();
+      }
+      uiMessages = rebuilt.messages as ChatMessage[];
+    } else {
+      uiMessages = [...convertToUIMessages(messagesFromDb), message as ChatMessage];
+    }
 
     const { longitude, latitude, city, country } = geolocation(request);
     const gmailTools = agentAccessAuthorized
