@@ -34,6 +34,20 @@ const DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS "WebhookRateBucket_expiresAt_idx"
     ON "WebhookRateBucket" ("expiresAt")`,
+  // Supabase's default privileges give anon/authenticated full rights on every new
+  // public table, and its REST API serves them. The production audit (2026-11-30)
+  // found this table with RLS off and DELETE/TRUNCATE granted to anon, so anyone
+  // holding the project's anon key could reset webhook rate limits. The app reaches
+  // it only as the owning server role, which RLS without FORCE does not restrict.
+  `ALTER TABLE "WebhookRateBucket" ENABLE ROW LEVEL SECURITY`,
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+      REVOKE ALL ON "WebhookRateBucket" FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+      REVOKE ALL ON "WebhookRateBucket" FROM authenticated;
+    END IF;
+  END $$`,
 ];
 
 let ensured: Promise<boolean> | null = null;
