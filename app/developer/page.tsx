@@ -71,7 +71,7 @@ const personSchema = {
         "https://g.dev/zooka-ai",
         "https://developers.google.com/profile/u/zooka-ai",
         "https://github.com/ZOOKA-AI",
-        "https://github.com/ZOOKA-AI/chatbot",
+        "https://github.com/ZOOKA-AI/platform",
       ],
       worksFor: { "@id": `${SITE_URL}/#organization` },
     },

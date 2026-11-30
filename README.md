@@ -105,7 +105,7 @@ This section is deliberately narrow, because it is the part most easily overstat
 
 ## Open source status
 
-- The repository is public: [github.com/ZOOKA-AI/chatbot](https://github.com/ZOOKA-AI/chatbot).
+- The repository is public: [github.com/ZOOKA-AI/platform](https://github.com/ZOOKA-AI/platform).
 - `LICENSE` carries the **Apache License 2.0** notice inherited from the upstream Vercel AI
   Chatbot template, which is credited there as `Copyright 2024 Vercel, Inc.`. `NOTICE` records
   that provenance and the project's own additions.
