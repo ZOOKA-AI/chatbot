@@ -6,7 +6,7 @@ Branch `release/rc-1`, HEAD `1bb6cba`. Preview deployment for that commit: READY
 
 | Field | Value |
 | --- | --- |
-| Email | helmyharoon8@gmail.com |
+| Email | owner@[redacted] |
 | Account id | aad414a8… |
 | Organization | "helmyharoon8's workspace" |
 | Role | owner |
@@ -25,7 +25,7 @@ logout, and protected routes returning 307 to `/login` without a session.
 
 Production read-only: `/login` 200, `/api/auth/providers` 200.
 
-NOT TESTED: login as helmyharoon8@gmail.com. No credential for that account
+NOT TESTED: login as owner@[redacted]. No credential for that account
 exists in the vault, and copying personal identity data into Preview is
 prohibited. Requires one interactive owner login.
 
