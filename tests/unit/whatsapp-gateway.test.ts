@@ -24,13 +24,13 @@ function payload(options: { phoneNumberId?: string; messageId?: string } = {}) {
             value: {
               messaging_product: "whatsapp",
               metadata: {
-                display_phone_number: "971501721887",
+                display_phone_number: "971500000002",
                 phone_number_id: options.phoneNumberId ?? PHONE_ID,
               },
-              contacts: [{ profile: { name: "Owner" }, wa_id: "971563177803" }],
+              contacts: [{ profile: { name: "Owner" }, wa_id: "971500000001" }],
               messages: [
                 {
-                  from: "971563177803",
+                  from: "971500000001",
                   id: options.messageId ?? "wamid.TEST1",
                   timestamp: "1795920000",
                   type: "text",
@@ -214,7 +214,7 @@ describe("whatsapp secure gateway", () => {
               field: "messages",
               value: {
                 metadata: { phone_number_id: PHONE_ID },
-                statuses: [{ id: "wamid.S1", status: "delivered", recipient_id: "971563177803" }],
+                statuses: [{ id: "wamid.S1", status: "delivered", recipient_id: "971500000001" }],
               },
             },
           ],
