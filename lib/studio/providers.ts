@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { localEngineReadiness } from "./local-engines";
 
 import { paidGenerationEnabled, spendCapUsd } from "./paid-switch";
 import { guardedFetch } from "./outbound-guard";
@@ -66,6 +67,18 @@ export const localProvider: MediaProvider = {
   // Ready, but not a generator: selecting it for a prompt would be the lie this flag prevents.
   generative: false,
   async status() {
+    // Probe the binaries instead of assuming them (#340).
+    const engines = localEngineReadiness();
+    if (!engines.ready) {
+      return {
+        ready: false,
+        provider: "local-ffmpeg",
+        kind: "local",
+        capabilities: ["image", "video", "audio"],
+        blocked: "engine_missing",
+        detail: engines.detail,
+      };
+    }
     return {
       ready: true,
       provider: "local-ffmpeg",

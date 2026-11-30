@@ -1,4 +1,5 @@
 import "server-only";
+import { localEngineReadiness } from "../local-engines";
 
 import { estimateCostUsd } from "../cloud-cost";
 import { runcomfyToken } from "../runcomfy";
@@ -58,7 +59,8 @@ export type GatewayReadiness = {
     | "credential_unverified"
     | "endpoint_missing"
     | "paid_disabled"
-    | "not_executable";
+    | "not_executable"
+    | "engine_missing";
   detail: string;
 };
 
@@ -355,7 +357,11 @@ export const localGatewayProvider: GatewayProvider = {
   executable: false,
   capabilities: ["image_edit", "background_remove", "video_render", "narration"],
   readiness() {
-    return { ready: true, code: "ready", detail: "ffmpeg, rembg and Piper run on our own CPU" };
+    // Probe the binaries instead of assuming them (#340).
+    const engines = localEngineReadiness();
+    return engines.ready
+      ? { ready: true, code: "ready", detail: "ffmpeg and ffprobe answered on this server; rembg and Piper report their own readiness" }
+      : { ready: false, code: "engine_missing", detail: engines.detail };
   },
   async listModels(capability) {
     return [{ id: `local:${capability}`, label: `Local ${capability}`, capabilities: [capability], priceUsd: 0, priceUnit: "job", source: "local" as const }];
