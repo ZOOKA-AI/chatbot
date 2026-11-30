@@ -6,7 +6,15 @@ import { commanderActiveDb } from "./tenant-context";
 import { serviceConnectionAvailable, serviceDb } from "./service-client";
 import { tenantScopeEnabled } from "./tenant";
 
-import { agentMessage } from "./schema";
+import {
+  agentApproval,
+  agentDecision,
+  agentExecution,
+  agentMessage,
+  agentSchedule,
+  agentTask,
+  browserSession,
+} from "./schema";
 
 import { del as deleteBlob, list as listBlobs } from "@vercel/blob";
 import {
@@ -309,6 +317,31 @@ export function deleteAccountData(userId: string) {
             )
           : eq(document.userId, userId)
       );
+    if (ownedOrganizationIds.length > 0) {
+      // Agent work belongs to the workspace being deleted. AgentTask holds no
+      // cascade from Organization, so it has to be purged explicitly or the rows
+      // survive with the customer's own instructions inside them. Children are
+      // removed first so nothing is left pointing at a task that no longer exists.
+      await tx
+        .delete(agentApproval)
+        .where(inArray(agentApproval.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentExecution)
+        .where(inArray(agentExecution.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentDecision)
+        .where(inArray(agentDecision.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(browserSession)
+        .where(inArray(browserSession.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentSchedule)
+        .where(inArray(agentSchedule.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentTask)
+        .where(inArray(agentTask.organizationId, ownedOrganizationIds));
+    }
+    await tx.delete(agentMessage).where(eq(agentMessage.userId, userId));
     await tx
       .delete(organizationMember)
       .where(

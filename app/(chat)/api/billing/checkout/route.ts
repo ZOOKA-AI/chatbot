@@ -1,3 +1,4 @@
+import { publicCheckoutEnabled } from "@/lib/saas/commercial-launch";
 import { cookies } from "next/headers";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import { NextResponse } from "next/server";
@@ -13,6 +14,9 @@ const checkoutSchema = z.object({
 });
 
 async function POSTImpl(request: Request) {
+  if (!publicCheckoutEnabled()) {
+    return NextResponse.json({ error: "paid_signup_closed" }, { status: 503 });
+  }
   const context = await requireWorkspaceRole("admin");
   if (!context || context.user.type !== "regular") {
     return NextResponse.json(
