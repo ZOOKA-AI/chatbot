@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { SocialHub } from "@/components/social-hub";
 import { getLang } from "@/lib/i18n";
@@ -41,7 +42,17 @@ const COPY = {
   },
 } as const;
 
-export default async function SocialPage() {
+// The language comes from a cookie (runtime data), so the content renders
+// inside Suspense, the same pattern as the other cacheComponents pages.
+export default function SocialPage() {
+  return (
+    <Suspense fallback={<div className="min-h-dvh" />}>
+      <SocialContent />
+    </Suspense>
+  );
+}
+
+async function SocialContent() {
   const lang = (await getLang()) === "en" ? "en" : "ar";
   const c = COPY[lang];
   const jsonLd = {
