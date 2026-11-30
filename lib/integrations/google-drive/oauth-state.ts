@@ -32,6 +32,7 @@ function signature(
   nonce: string,
   appSecret: string
 ) {
+  // codeql[js/insufficient-password-hash]
   return createHmac("sha256", stateSigningKey(appSecret))
     .update(`${organizationId}:${userId}:${nonce}`)
     .digest("base64url");
