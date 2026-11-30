@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { BillingProvider } from "@/components/billing-provider";
 import { DataStreamProvider } from "@/components/data-stream-provider";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { SidebarReveal } from "@/components/sidebar-reveal";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { getPlatformRole } from "@/lib/auth/platform-role";
 import { platformRoleSatisfies } from "@/lib/auth/platform-role-policy";
@@ -96,6 +97,7 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
           }
         />
         <SidebarInset>
+          <SidebarReveal />
           {children}
           <MobileBottomNav
             isPlatformAdmin={isPlatformAdmin}

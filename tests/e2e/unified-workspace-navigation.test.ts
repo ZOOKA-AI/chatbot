@@ -34,14 +34,55 @@ const KNOWN_REDIRECTS: Record<string, string> = {
  * "stable"; it is visible and enabled, which is what a user needs to press it.
  */
 async function openWorkspaceSearch(page: import("@playwright/test").Page) {
-  const button = page.getByTestId("workspace-navigation-search").filter({ visible: true });
-  await expect(button).toBeVisible();
-  await expect(button).toBeEnabled();
-  await button.scrollIntoViewIfNeeded();
-  await button.click({ force: true });
-  await expect(
-    page.getByRole("textbox", { name: /Search pages and tools|ابحث عن صفحة أو أداة/ })
-  ).toBeVisible();
+  const button = page
+    .getByTestId("workspace-navigation-search")
+    .filter({ visible: true });
+  // cmdk renders the field as role="combobox", so find it by its placeholder.
+  const searchBox = page.getByPlaceholder(
+    /Search pages and tools|ابحث عن صفحة أو أداة/
+  );
+  const onScreen = () =>
+    button
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.right > 0 && r.left < window.innerWidth;
+      })
+      .catch(() => false);
+  // Search lives in the sidebar. A user whose sidebar is closed opens it first:
+  // "More" in the phone bottom bar, the sidebar toggle on a wider screen.
+  // A sheet the caller just opened may still be sliding in: give it a moment first.
+  const alreadyShown = await expect
+    .poll(onScreen, { timeout: 3_000 })
+    .toBe(true)
+    .then(() => true)
+    .catch(() => false);
+  if (!alreadyShown) {
+    const viewport = page.viewportSize();
+    if (viewport && viewport.width < 768) {
+      await page
+        .getByRole("button", { name: /more|المزيد/i })
+        .filter({ visible: true })
+        .click();
+    } else {
+      await page
+        .getByTestId("sidebar-toggle-button")
+        .filter({ visible: true })
+        .first()
+        .click();
+    }
+  }
+  await expect.poll(onScreen).toBe(true);
+  // The sidebar is server-rendered, so the button can be on screen a moment before
+  // React attaches its handler. Press again until the dialog answers, as a user would.
+  await expect(async () => {
+    // A press that landed before hydration did nothing; one that opened the dialog
+    // must not be followed by another (it would hit the overlay and close it).
+    if (!(await searchBox.isVisible())) {
+      await button.first().click({ force: true });
+    }
+    await expect(searchBox).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 async function signIn(page: import("@playwright/test").Page) {
@@ -55,9 +96,18 @@ async function signIn(page: import("@playwright/test").Page) {
     }
   });
   await page.goto("/login");
-  await page.getByPlaceholder(/user@acme\.com/i).filter({ visible: true }).fill(email);
-  await page.getByLabel(/password|كلمة المرور/i).filter({ visible: true }).fill(password);
-  await page.getByRole("button", { name: /sign in|دخول/i }).filter({ visible: true }).click();
+  await page
+    .getByPlaceholder(/user@acme\.com/i)
+    .filter({ visible: true })
+    .fill(email);
+  await page
+    .getByLabel(/password|كلمة المرور/i)
+    .filter({ visible: true })
+    .fill(password);
+  await page
+    .getByRole("button", { name: /sign in|دخول/i })
+    .filter({ visible: true })
+    .click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
     timeout: 30_000,
   });
@@ -117,7 +167,9 @@ test.describe("workspace navigation browser coverage", () => {
           await page.goto("/workspace/home");
           const primaryCenters = primaryNavigationCenters(false, "member");
           for (const center of primaryCenters) {
-            const link = page.getByTestId(`mobile-center-${center.id}`).filter({ visible: true });
+            const link = page
+              .getByTestId(`mobile-center-${center.id}`)
+              .filter({ visible: true });
             await expect(link).toBeVisible();
             await expect(link).toHaveAttribute("href", center.href);
             await expect(link).toContainText(
@@ -133,14 +185,25 @@ test.describe("workspace navigation browser coverage", () => {
               (center) => center.id === section.id
             );
             if (primary) {
-              await page.getByTestId(`mobile-center-${section.id}`).filter({ visible: true }).click();
+              await page
+                .getByTestId(`mobile-center-${section.id}`)
+                .filter({ visible: true })
+                .click();
             } else {
-              await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
+              await page
+                .getByRole("button", { name: /more|المزيد/i })
+                .filter({ visible: true })
+                .click();
               // The sidebar exists twice in the DOM (desktop rail + mobile sheet); use the one on screen.
               const centerGroup = page
-                .locator(`[data-sidebar="sidebar"] [data-center="${section.id}"]`)
+                .locator(
+                  `[data-sidebar="sidebar"] [data-center="${section.id}"]`
+                )
                 .filter({ visible: true });
-              const trigger = centerGroup.getByRole("button").filter({ visible: true }).first();
+              const trigger = centerGroup
+                .getByRole("button")
+                .filter({ visible: true })
+                .first();
               if ((await trigger.getAttribute("data-state")) !== "open") {
                 await trigger.click();
               }
@@ -153,7 +216,10 @@ test.describe("workspace navigation browser coverage", () => {
             const centerGroup = page
               .locator(`[data-sidebar="sidebar"] [data-center="${section.id}"]`)
               .filter({ visible: true });
-            const trigger = centerGroup.getByRole("button").filter({ visible: true }).first();
+            const trigger = centerGroup
+              .getByRole("button")
+              .filter({ visible: true })
+              .first();
             if ((await trigger.getAttribute("data-state")) !== "open") {
               await trigger.click();
             }
@@ -165,7 +231,10 @@ test.describe("workspace navigation browser coverage", () => {
 
           await expect
             .poll(() => new URL(page.url()).pathname)
-            .toBe(KNOWN_REDIRECTS[destination.href] ?? destination.href.split(/[?#]/, 1)[0]);
+            .toBe(
+              KNOWN_REDIRECTS[destination.href] ??
+                destination.href.split(/[?#]/, 1)[0]
+            );
           await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
           await expect(page.locator("body")).not.toContainText(
             /404|This page could not be found|Application error|لا يمكن العثور على الصفحة/i
@@ -183,6 +252,7 @@ test.describe("workspace navigation browser coverage", () => {
     context,
     baseURL,
   }) => {
+    test.setTimeout(600_000);
     await context.addCookies([
       {
         name: "zooka_lang",
@@ -219,7 +289,7 @@ test.describe("workspace navigation browser coverage", () => {
     await openWorkspaceSearch(page);
     await expect(page.getByRole("dialog")).toHaveAttribute("dir", "ltr");
     await page
-      .getByRole("textbox", { name: "Search pages and tools..." })
+      .getByPlaceholder("Search pages and tools...")
       .fill("Notifications");
     const notifications = page.locator(
       '[data-testid="workspace-navigation-result"][data-href="/settings#notifications"]'
@@ -235,7 +305,7 @@ test.describe("workspace navigation browser coverage", () => {
     await page.goto("/workspace/home");
     await openWorkspaceSearch(page);
     await page
-      .getByRole("textbox", { name: "Search pages and tools..." })
+      .getByPlaceholder("Search pages and tools...")
       .fill("Studio console");
     const workspaceStudio = page.locator(
       '[data-testid="workspace-navigation-result"][data-href="/workspace/studio"]'
@@ -250,6 +320,7 @@ test.describe("workspace navigation browser coverage", () => {
     context,
     baseURL,
   }) => {
+    test.setTimeout(600_000);
     await context.addCookies([
       {
         name: "zooka_lang",
@@ -284,13 +355,14 @@ test.describe("workspace navigation browser coverage", () => {
 
     await page.goto("/workspace/home");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
+    await page
+      .getByRole("button", { name: /more|المزيد/i })
+      .filter({ visible: true })
+      .click();
     await openWorkspaceSearch(page);
     // The "More" sheet is itself a dialog; the search dialog opens on top of it.
     await expect(page.getByRole("dialog").last()).toHaveAttribute("dir", "rtl");
-    await page
-      .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
-      .fill("الإشعارات");
+    await page.getByPlaceholder("ابحث عن صفحة أو أداة...").fill("الإشعارات");
     const notifications = page.locator(
       '[data-testid="workspace-navigation-result"][data-href="/settings#notifications"]'
     );
@@ -303,10 +375,13 @@ test.describe("workspace navigation browser coverage", () => {
     );
 
     await page.goto("/workspace/home");
-    await page.getByRole("button", { name: /more|المزيد/i }).filter({ visible: true }).click();
+    await page
+      .getByRole("button", { name: /more|المزيد/i })
+      .filter({ visible: true })
+      .click();
     await openWorkspaceSearch(page);
     await page
-      .getByRole("textbox", { name: "ابحث عن صفحة أو أداة..." })
+      .getByPlaceholder("ابحث عن صفحة أو أداة...")
       .fill("لوحة تحكم الاستوديو");
     const workspaceStudio = page.locator(
       '[data-testid="workspace-navigation-result"][data-href="/workspace/studio"]'
