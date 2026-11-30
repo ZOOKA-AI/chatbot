@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
-import { toPdfVisualText } from "./arabic";
+import { hasArabic, shapeArabic, toPdfVisualText } from "./arabic";
 import type { ExportDocument } from "./types";
 
 const FONT_NAME = "Amiri";
@@ -13,6 +13,54 @@ export function loadArabicFont(): Buffer {
   const fontPath = path.join(process.cwd(), "assets", "fonts", "Amiri-Regular.ttf");
   cachedFont = fs.readFileSync(fontPath);
   return cachedFont;
+}
+
+
+/** True when a line is Arabic only, so it can be drawn cluster by cluster. */
+function isPureArabic(text: string) {
+  return hasArabic(text) && !/[A-Za-z0-9]/.test(text);
+}
+
+/**
+ * Draws a pure-Arabic line so the glyphs land right-to-left but the text stream
+ * stays in logical order. PDF has no bidi engine: the old path wrote the
+ * visual-order string, which looked right and extracted reversed. Here each
+ * shaped cluster is placed explicitly, right to left, while the stream keeps the
+ * reading order, so copy, search and pdftotext return the original words.
+ * Returns the y after the last line.
+ */
+function drawArabicLogical(
+  pdf: PDFKit.PDFDocument,
+  text: string,
+  options: { x: number; width: number; y: number; size: number }
+) {
+  const { x, width, size } = options;
+  const rightEdge = x + width;
+  const lineHeight = size * 1.6;
+  const spaceWidth = pdf.widthOfString(" ");
+  let lineY = options.y;
+  let cursor = rightEdge;
+
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const clusters = Array.from(shapeArabic(word));
+    const widths = clusters.map((cluster) => pdf.widthOfString(cluster));
+    const wordWidth = widths.reduce((total, w) => total + w, 0);
+
+    if (cursor - wordWidth < x && cursor !== rightEdge) {
+      lineY += lineHeight;
+      cursor = rightEdge;
+    }
+
+    let consumed = 0;
+    for (let index = 0; index < clusters.length; index += 1) {
+      consumed += widths[index];
+      // Cluster 0 is the first letter read, so it sits furthest right.
+      pdf.text(clusters[index], cursor - consumed, lineY, { lineBreak: false });
+    }
+    cursor -= wordWidth + spaceWidth;
+  }
+
+  return lineY + lineHeight;
 }
 
 function collect(stream: PDFKit.PDFDocument): Promise<Buffer> {
@@ -53,10 +101,21 @@ export async function renderPdf(doc: ExportDocument): Promise<Buffer> {
   const x = pdf.page.margins.left;
 
   const writeLine = (text: string, size: number, options: { gapAfter?: number; boldish?: boolean } = {}) => {
-    const visual = toPdfVisualText(text, direction);
     pdf.fontSize(size);
     if (options.boldish) pdf.fillColor("#111111");
     else pdf.fillColor("#1f2937");
+
+    // Arabic-only lines keep logical order in the stream; mixed lines still use the
+    // visual string, because placing Latin runs inside an RTL line needs the full
+    // bidi algorithm and is not part of this fix.
+    if (rtl && isPureArabic(text)) {
+      const nextY = drawArabicLogical(pdf, text, { x, width, y: pdf.y, size });
+      pdf.y = nextY;
+      if (options.gapAfter) pdf.moveDown(options.gapAfter);
+      return;
+    }
+
+    const visual = toPdfVisualText(text, direction);
     pdf.text(visual, x, pdf.y, { width, align, lineGap: 2 });
     if (options.gapAfter) pdf.moveDown(options.gapAfter);
   };
