@@ -741,11 +741,22 @@ async function POSTImpl(request: Request) {
     ) => {
       if (!reservation?.allowed || reservation.settled) return;
       reservation.settled = true;
-      await settleWorkspaceUsageReservation({
-        reservationId: reservation.reservationId,
-        organizationId: orgId,
-        outcome,
-      });
+      try {
+        await settleWorkspaceUsageReservation({
+          reservationId: reservation.reservationId,
+          organizationId: orgId,
+          outcome,
+        });
+      } catch (error) {
+        // A failed settle is a real over- or under-count, not noise: keep the
+        // reply, but never hide the accounting failure (#331).
+        console.error("Failed to settle usage reservation", {
+          reservationId: reservation.reservationId,
+          organizationId: orgId,
+          outcome,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     };
     if (agentReservation && !agentReservation.allowed) {
       await settleReservation(chatReservation, "void");

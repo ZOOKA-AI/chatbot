@@ -115,8 +115,9 @@ async function POSTImpl(request: Request) {
   const reservationId = reservation.reservationId;
 
   // A run that fails before it delivers an answer has never been billed, so
-  // the reserved unit is voided rather than kept. Releasing is bookkeeping: it
-  // must not replace the response the caller needs, hence the swallowed error.
+  // the reserved unit is voided rather than kept. The answer the caller needs
+  // still wins, but a failed void leaves a unit charged that should not be, so
+  // it is recorded instead of hidden (#331).
   const releaseReservation = async () => {
     try {
       await settleWorkspaceUsageReservation({
@@ -124,8 +125,12 @@ async function POSTImpl(request: Request) {
         organizationId: context.organizationId,
         outcome: "void",
       });
-    } catch {
-      // Usage accounting must never mask the real failure.
+    } catch (error) {
+      console.error("Failed to void agent-run reservation", {
+        reservationId,
+        organizationId: context.organizationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   };
 

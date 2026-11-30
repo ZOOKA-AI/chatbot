@@ -195,4 +195,44 @@ describe("agent route monthly agent-run quota", () => {
     });
     expect(mocks.ledger).toEqual([]);
   });
+
+  it("voids the reservation when the request is aborted or times out", async () => {
+    const abort = new Error("The operation was aborted due to timeout");
+    abort.name = "TimeoutError";
+    mocks.fetch.mockRejectedValue(abort);
+    const { POST } = await import("@/app/api/agent/route");
+
+    const response = await POST(post());
+
+    expect(response.status).toBe(502);
+    expect(mocks.settle).toHaveBeenCalledWith({
+      reservationId: "reservation-1",
+      organizationId: "org-1",
+      outcome: "void",
+    });
+    expect(mocks.ledger).toEqual([]);
+  });
+
+  it("logs a failed void instead of hiding it, and still returns the real failure", async () => {
+    mocks.fetch.mockRejectedValue(new Error("upstream unreachable"));
+    mocks.settle.mockRejectedValue(new Error("deadlock detected"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { POST } = await import("@/app/api/agent/route");
+
+    const response = await POST(post());
+
+    // The caller gets the true cause, not the accounting error.
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "agent_unreachable" });
+    // The over-count is recorded, not swallowed.
+    expect(errors).toHaveBeenCalledWith(
+      "Failed to void agent-run reservation",
+      expect.objectContaining({
+        reservationId: "reservation-1",
+        organizationId: "org-1",
+        error: "deadlock detected",
+      })
+    );
+    errors.mockRestore();
+  });
 });
