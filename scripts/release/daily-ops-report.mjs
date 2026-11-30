@@ -102,8 +102,78 @@ try {
              (select count(*) from pg_stat_activity where datname = current_database()) as connections`,
       ["size", "connections"]));
 
+  // Platform sections: GitHub, Vercel and n8n. Each token is optional; a missing token
+  // prints "unavailable" instead of silently dropping the section, so a half-empty report
+  // is visible rather than misleading.
+  const ghToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  const vercelToken = process.env.VERCEL_TOKEN;
+  const n8nKey = process.env.N8N_API_KEY;
+  const n8nBase = process.env.N8N_BASE_URL;
+  const repo = process.env.GITHUB_REPOSITORY || "ZOOKA-AI/platform";
+  const api = async (url, headers) => {
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return response.json();
+  };
+
+  const ghHeaders = ghToken ? { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json", "User-Agent": "zooka-daily-ops" } : null;
+  const vercelHeaders = vercelToken ? { Authorization: `Bearer ${vercelToken}` } : null;
+  const n8nHeaders = n8nKey ? { "X-N8N-API-KEY": n8nKey } : null;
+
+  const rows = [];
+  try {
+    if (!ghHeaders) throw new Error("GH_TOKEN is not set");
+    const [pulls, alerts, codeql, mainRef] = await Promise.all([
+      api(`https://api.github.com/repos/${repo}/pulls?state=open&per_page=100`, ghHeaders),
+      api(`https://api.github.com/repos/${repo}/dependabot/alerts?state=open&per_page=100`, ghHeaders),
+      api(`https://api.github.com/repos/${repo}/code-scanning/alerts?state=open&per_page=100`, ghHeaders),
+      api(`https://api.github.com/repos/${repo}/git/ref/heads/main`, ghHeaders),
+    ]);
+    const sha = mainRef.object.sha;
+    const runs = await api(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100`, ghHeaders);
+    const gate = runs.check_runs.find((c) => c.name === "gate");
+    rows.push({ repo, open_prs: pulls.length, dependabot_open: alerts.length, codeql_open: codeql.length, main: sha.slice(0, 10), main_gate: gate ? gate.conclusion || gate.status : "missing" });
+  } catch (error) {
+    rows.push({ repo, open_prs: `unavailable: ${scrub(error.message).split("\n")[0]}` });
+  }
+  parts.push(`### GitHub\n${table(rows, Object.keys(rows[0]))}`);
+
+  const vercelRows = [];
+  try {
+    if (!vercelHeaders) throw new Error("VERCEL_TOKEN is not set");
+    const project = process.env.VERCEL_PROJECT_ID || "prj_xj5j7HhhjGjvXU1qzA7aoXQNLW0p";
+    const prod = await api(`https://api.vercel.com/v6/deployments?projectId=${project}&target=production&limit=1`, vercelHeaders);
+    const previews = await api(`https://api.vercel.com/v6/deployments?projectId=${project}&limit=100`, vercelHeaders);
+    const latest = prod.deployments[0] || {};
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const previewCount = previews.deployments.filter((d) => d.target !== "production" && d.createdAt > cutoff).length;
+    vercelRows.push({
+      production_state: latest.readyState || "none",
+      production_commit: String(latest.meta?.githubCommitSha || "").slice(0, 10) || "none",
+      production_url: latest.url || "none",
+      previews_24h: previewCount,
+      main: (rows[0] && rows[0].main) || "unknown",
+      production_matches_main: rows[0] && rows[0].main === String(latest.meta?.githubCommitSha || "").slice(0, 10) ? "yes" : "no",
+    });
+  } catch (error) {
+    vercelRows.push({ production_state: `unavailable: ${scrub(error.message).split("\n")[0]}` });
+  }
+  parts.push(`### Vercel / Production / Preview\n${table(vercelRows, Object.keys(vercelRows[0]))}`);
+
+  const n8nRows = [];
+  try {
+    if (!n8nHeaders || !n8nBase) throw new Error("N8N_API_KEY or N8N_BASE_URL is not set");
+    const workflows = await api(`${n8nBase.replace(/\/$/, "")}/api/v1/workflows?limit=250`, n8nHeaders);
+    const active = workflows.data.filter((w) => w.active).length;
+    n8nRows.push({ workflows: workflows.data.length, active, inactive: workflows.data.length - active });
+  } catch (error) {
+    n8nRows.push({ workflows: `unavailable: ${scrub(error.message).split("\n")[0]}` });
+  }
+  parts.push(`### n8n\n${table(n8nRows, Object.keys(n8nRows[0]))}`);
+
     return parts.join("\n");
   });
+
   console.log(report);
 } catch (error) {
   console.error(`report failed: ${scrub(error instanceof Error ? error.message : String(error)).split("\n")[0]}`);
