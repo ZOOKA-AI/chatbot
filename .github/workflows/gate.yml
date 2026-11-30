@@ -211,6 +211,36 @@ jobs:
           ZOOKA_TEST_PG_RUNTIME: postgresql://zooka_runtime:ci-runtime-password@127.0.0.1:5432/ci
         run: pnpm exec vitest run tests/unit/tenant-db-proxy.test.ts tests/unit/tenant-runtime-guard.test.ts --reporter=verbose --testTimeout=20000
 
+      - name: Navigation acceptance (Playwright, real sign-in)
+        # The ten-center navigation is only proven by a browser. Before this step the e2e
+        # suite never ran in CI, so a green gate said nothing about it. The user is created
+        # in this job's own Postgres with a per-run random password (masked); no secret,
+        # no Preview or Production data. ZOOKA_ACCEPTANCE_REQUIRED=1 turns a skip into a failure.
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS"
+          export ZOOKA_TEST_USER_EMAIL="ci-acceptance@zooka.test"
+          export ZOOKA_TEST_USER_PASSWORD="$PASS"
+          export ZOOKA_ACCEPTANCE_REQUIRED=1
+          export PLAYWRIGHT_WEB_SERVER_COMMAND="pnpm start"
+          pnpm exec tsx --conditions=react-server scripts/ci/create-acceptance-user.ts
+          pnpm exec playwright install --with-deps chromium >/dev/null
+          pnpm exec playwright test tests/e2e/unified-workspace-navigation.test.ts --project=e2e --reporter=line --workers=1 --max-failures=3
+
+      - name: Keep the browser evidence of a failed acceptance run
+        # Traces and screenshots of failed tests only, so a red gate can be diagnosed
+        # instead of guessed. The account in them exists only in this job's database
+        # with a per-run random password.
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-acceptance-evidence
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Evidence guard - critical security suites must execute and pass
         if: ${{ always() }}
         timeout-minutes: 3
