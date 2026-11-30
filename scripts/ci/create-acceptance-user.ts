@@ -16,6 +16,12 @@ if (!/127\.0\.0\.1|localhost/.test(process.env.DATABASE_URL ?? "")) {
   console.error("Refusing: this script only runs against the CI database");
   process.exit(1);
 }
-await createUser(email, password);
-console.log("acceptance user created in the CI database");
-process.exit(0);
+createUser(email, password)
+  .then(() => {
+    console.log("acceptance user created in the CI database");
+    process.exit(0);
+  })
+  .catch((error: unknown) => {
+    console.error("could not create the acceptance user:", error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
