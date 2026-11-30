@@ -10,6 +10,11 @@ export function gateState(sha, run, jobs) {
   const gate = jobs.find((job) => job.name === "gate");
   if (!gate || gate.conclusion !== "success" || !gate.steps?.length) return "NOT VERIFIED";
   if (gate.steps.some((step) => ["failure", "cancelled", "timed_out"].includes(step.conclusion))) return "BLOCKED";
+  for (const name of ["TypeScript", "Build", "Apply migrations", "Unit and integration suites",
+    "Tenant runtime path - shared handle isolates tenants on the runtime role",
+    "Evidence guard - critical security suites must execute and pass"]) {
+    if (!gate.steps.some((step) => step.name === name && step.conclusion === "success")) return "NOT VERIFIED";
+  }
   return "TEST VERIFIED";
 }
 
