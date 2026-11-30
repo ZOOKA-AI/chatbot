@@ -223,11 +223,19 @@ jobs:
           echo "::add-mask::$PASS"
           export ZOOKA_TEST_USER_EMAIL="ci-acceptance@zooka.test"
           export ZOOKA_TEST_USER_PASSWORD="$PASS"
+          PASS2="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS2"
+          export ZOOKA_TEST_USER2_EMAIL="ci-isolation-b@zooka.test"
+          export ZOOKA_TEST_USER2_PASSWORD="$PASS2"
+          # Workspace secrets are encrypted at rest; a per-run key for this job's database only.
+          WSKEY="$(openssl rand -base64 32)"
+          echo "::add-mask::$WSKEY"
+          export WORKSPACE_SECRETS_ENCRYPTION_KEY="$WSKEY"
           export ZOOKA_ACCEPTANCE_REQUIRED=1
           export PLAYWRIGHT_WEB_SERVER_COMMAND="pnpm start"
           pnpm exec tsx --conditions=react-server scripts/ci/create-acceptance-user.ts
           pnpm exec playwright install --with-deps chromium >/dev/null
-          pnpm exec playwright test tests/e2e/unified-workspace-navigation.test.ts --project=e2e --reporter=line --workers=1 --max-failures=3
+          pnpm exec playwright test tests/e2e/unified-workspace-navigation.test.ts tests/e2e/tenant-isolation.test.ts --project=e2e --reporter=line --workers=1 --max-failures=3
 
       - name: Keep the browser evidence of a failed acceptance run
         # Traces and screenshots of failed tests only, so a red gate can be diagnosed
