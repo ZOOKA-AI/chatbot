@@ -1,10 +1,13 @@
-import { withPlatformClient } from "@/lib/db/platform-client";
-import { agentIdentityForTask, failPendingTask } from "@/lib/agents/command-center";
+import {
+  agentIdentityForTask,
+  failPendingTask,
+} from "@/lib/agents/command-center";
 import { withCommanderScope } from "@/lib/agents/commander-scope";
+import { runTask, WORKER_TOOLS } from "@/lib/agents/worker";
+import { reclaimExpiredLeases } from "@/lib/agents/worker-lease";
+import { withPlatformClient } from "@/lib/db/platform-client";
 import { materialiseDueSchedules } from "./schedule";
 import { toolPayloadFor } from "./tool-payload";
-import { reclaimExpiredLeases } from "@/lib/agents/worker-lease";
-import { runTask, WORKER_TOOLS } from "@/lib/agents/worker";
 
 /**
  * The scheduler: chooses what runs next, then hands each task to its own
@@ -16,7 +19,7 @@ import { runTask, WORKER_TOOLS } from "@/lib/agents/worker";
  * two invocations arriving together cannot both hold it.
  */
 
-const LOCK_KEY = 8135713;
+const LOCK_KEY = 8_135_713;
 
 export type SchedulerConfig = {
   perOrganizationLimit: number;
@@ -44,10 +47,18 @@ export type SchedulerResult = {
   succeeded: number;
   failed: number;
   skipped: number;
-  outcomes: Array<{ taskId: string; organizationId: string; status: string; tool?: string; error?: string }>;
+  outcomes: Array<{
+    taskId: string;
+    organizationId: string;
+    status: string;
+    tool?: string;
+    error?: string;
+  }>;
 };
 
-export function schedulerConfig(overrides: Partial<SchedulerConfig> = {}): SchedulerConfig {
+export function schedulerConfig(
+  overrides: Partial<SchedulerConfig> = {}
+): SchedulerConfig {
   return {
     perOrganizationLimit: Number(process.env.SCHEDULER_PER_ORG_LIMIT ?? 1),
     globalLimit: Number(process.env.SCHEDULER_GLOBAL_LIMIT ?? 2),
@@ -75,14 +86,24 @@ type Candidate = {
  * the task said one thing and the worker did another. A task naming a tool the worker does not
  * implement falls back rather than silently running the wrong one.
  */
+const PLATFORM_AUDIT_PHRASE =
+  /(?:ا?فحص|تفحص)\s+(?:ال)?منص[ةه]|platform[\s-]+audit|audit\s+the\s+platform/i;
+
 export function toolForTask(task: Candidate, config: SchedulerConfig) {
-  const declared = task.payload && typeof task.payload.tool === "string" ? task.payload.tool : null;
+  const declared =
+    task.payload && typeof task.payload.tool === "string"
+      ? task.payload.tool
+      : null;
   if (declared && WORKER_TOOLS[declared]) return declared;
   // A task written by a person names its tool in words, not in a payload (the task form sends
   // none). Defaulting to the repository inspector made a readiness check fail on a GitHub token
   // it never needed. The first tool the text names, in the order it appears, wins; a task that
   // names none keeps the configured fallback.
   const text = `${task.title ?? ""}\n${task.instruction ?? ""}`;
+  // "افحص المنصة" / "platform audit" is the owner's acceptance phrase: it runs the
+  // platform-audit skill through skill_run, which executes the real read-only tools.
+  if (WORKER_TOOLS.skill_run && PLATFORM_AUDIT_PHRASE.test(text))
+    return "skill_run";
   let best: { name: string; at: number } | null = null;
   for (const name of Object.keys(WORKER_TOOLS)) {
     const at = text.indexOf(name);
@@ -94,7 +115,9 @@ export function toolForTask(task: Candidate, config: SchedulerConfig) {
 /** Trims to a maximum length without cutting a surrogate pair in half. */
 function clip(value: string, max: number): string {
   const chars = Array.from(value.trim().replace(/\s+/g, " "));
-  return chars.length > max ? chars.slice(0, max).join("").trim() : chars.join("");
+  return chars.length > max
+    ? chars.slice(0, max).join("").trim()
+    : chars.join("");
 }
 
 /**
@@ -106,11 +129,35 @@ function clip(value: string, max: number): string {
  * ec235d80). The title is the label the person already wrote; nothing is invented. An
  * explicit payload value always wins over these.
  */
-export function argumentsFromText(tool: string, task: Candidate): Record<string, unknown> {
+export function argumentsFromText(
+  tool: string,
+  task: Candidate
+): Record<string, unknown> {
+  if (tool === "skill_run") {
+    const text = `${task.title ?? ""}\n${task.instruction ?? ""}`;
+    const named = text.match(
+      /\bskill_run[ \t]+([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-zA-Z0-9_-])/
+    );
+    const label = clip(task.title ?? "", 60);
+    return {
+      skillId: named ? named[1] : "platform-audit",
+      mode: "read_only",
+      toolPayloads: {
+        workspace_readiness_inspect: {
+          label: label.length >= 3 ? label : "Platform audit",
+        },
+      },
+    };
+  }
   if (tool === "load_skill") {
     const text = `${task.title ?? ""}\n${task.instruction ?? ""}`;
-    const matches = [...text.matchAll(/\bload_skill[ \t]+([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-zA-Z0-9_-])/g)];
-    if (matches.length === 1 && matches[0][1].length <= 64) return { name: matches[0][1] };
+    const matches = [
+      ...text.matchAll(
+        /\bload_skill[ \t]+([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-zA-Z0-9_-])/g
+      ),
+    ];
+    if (matches.length === 1 && matches[0][1].length <= 64)
+      return { name: matches[0][1] };
     return {};
   }
   const title = clip(task.title ?? "", 120);
@@ -144,12 +191,21 @@ function selectFairly(
   for (const candidate of candidates) {
     if (chosen.length >= Math.min(config.batchSize, capacity)) break;
     if (seen.has(candidate.organizationId)) continue;
-    const already = (runningByOrg.get(candidate.organizationId) ?? 0) + (takenByOrg.get(candidate.organizationId) ?? 0);
+    const already =
+      (runningByOrg.get(candidate.organizationId) ?? 0) +
+      (takenByOrg.get(candidate.organizationId) ?? 0);
     if (already >= config.perOrganizationLimit) continue;
-    const firstForOrg = candidates.find((c) => c.organizationId === candidate.organizationId && !seen.has(c.organizationId));
+    const firstForOrg = candidates.find(
+      (c) =>
+        c.organizationId === candidate.organizationId &&
+        !seen.has(c.organizationId)
+    );
     const pick = firstForOrg ?? candidate;
     seen.add(pick.organizationId);
-    takenByOrg.set(pick.organizationId, (takenByOrg.get(pick.organizationId) ?? 0) + 1);
+    takenByOrg.set(
+      pick.organizationId,
+      (takenByOrg.get(pick.organizationId) ?? 0) + 1
+    );
     chosen.push(pick);
   }
   return chosen;
@@ -178,7 +234,10 @@ export function isPermanentPreClaimRefusal(outcome: {
   );
 }
 
-async function failPreClaimRejection(task: Candidate, error: string | undefined) {
+async function failPreClaimRejection(
+  task: Candidate,
+  error: string | undefined
+) {
   await withCommanderScope(task.organizationId, () =>
     failPendingTask({
       organizationId: task.organizationId,
@@ -188,11 +247,15 @@ async function failPreClaimRejection(task: Candidate, error: string | undefined)
   );
 }
 
-export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Promise<SchedulerResult> {
+export async function runScheduler(
+  overrides: Partial<SchedulerConfig> = {}
+): Promise<SchedulerResult> {
   const config = schedulerConfig(overrides);
 
   return withPlatformClient(async (sql) => {
-    const lock = await sql<{ ok: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as ok`;
+    const lock = await sql<
+      { ok: boolean }[]
+    >`select pg_try_advisory_lock(${LOCK_KEY}) as ok`;
     if (!lock[0]?.ok) {
       return {
         ran: false,
@@ -207,7 +270,9 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
     }
 
     const runId = (
-      await sql<{ id: string }[]>`insert into "SchedulerRun" (status) values ('running') returning id`
+      await sql<
+        { id: string }[]
+      >`insert into "SchedulerRun" (status) values ('running') returning id`
     )[0].id;
 
     try {
@@ -218,31 +283,39 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
         where status = 'running' and "leaseExpiresAt" is not null and "leaseExpiresAt" < now()
         limit 50`;
       // Recurring schedules become tasks before anything is dispatched, inside this pass and
-    // under the same advisory lock. A second scheduler cannot duplicate a slot: the work is
-    // an INSERT that relies on the unique ("scheduleId", "scheduledFor") index, not on this
-    // lock being the only writer.
-    let materialised = { created: 0, advanced: 0, skipped: 0 };
-    try {
-      materialised = await materialiseDueSchedules({});
-    } catch (error) {
-      // A schedule that cannot be materialised must not stop execution of the tasks that
-      // already exist; it is reported in the run row instead.
-      console.error(JSON.stringify({
-        event: "schedule_materialisation_failed",
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    }
+      // under the same advisory lock. A second scheduler cannot duplicate a slot: the work is
+      // an INSERT that relies on the unique ("scheduleId", "scheduledFor") index, not on this
+      // lock being the only writer.
+      let materialised = { created: 0, advanced: 0, skipped: 0 };
+      try {
+        materialised = await materialiseDueSchedules({});
+      } catch (error) {
+        // A schedule that cannot be materialised must not stop execution of the tasks that
+        // already exist; it is reported in the run row instead.
+        console.error(
+          JSON.stringify({
+            event: "schedule_materialisation_failed",
+            error: error instanceof Error ? error.message : String(error),
+          })
+        );
+      }
 
-    const repaired = await reclaimExpiredLeases(
+      const repaired = await reclaimExpiredLeases(
         withCommanderScope,
-        expired.map((row) => ({ executionId: row.id, taskId: row.taskId, organizationId: row.organizationId }))
+        expired.map((row) => ({
+          executionId: row.id,
+          taskId: row.taskId,
+          organizationId: row.organizationId,
+        }))
       );
 
       // 2. Capacity, from what is actually running.
       const running = await sql<{ organizationId: string; n: number }[]>`
         select "organizationId", count(*)::int as n from "AgentExecution"
         where status = 'running' group by 1`;
-      const runningByOrg = new Map(running.map((row) => [row.organizationId, Number(row.n)]));
+      const runningByOrg = new Map(
+        running.map((row) => [row.organizationId, Number(row.n)])
+      );
       const totalRunning = running.reduce((sum, row) => sum + Number(row.n), 0);
       const capacity = Math.max(0, config.globalLimit - totalRunning);
 
@@ -283,7 +356,9 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
           agentIdentityForTask(task.organizationId, task.ownerAgentId ?? null)
         );
         if (!agent) {
-          const error = task.ownerAgentId ? "owner_agent_unavailable" : "no_agent_identity";
+          const error = task.ownerAgentId
+            ? "owner_agent_unavailable"
+            : "no_agent_identity";
           await failPreClaimRejection(task, error);
           outcomes.push({
             taskId: task.id,
@@ -295,7 +370,10 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
           continue;
         }
         const tool = toolForTask(task, config);
-        if (tool === "github_repo_inspect" && task.payload?.secretName !== undefined) {
+        if (
+          tool === "github_repo_inspect" &&
+          task.payload?.secretName !== undefined
+        ) {
           await failPreClaimRejection(task, "named_secret_not_supported");
           outcomes.push({
             taskId: task.id,
@@ -311,9 +389,13 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
             taskId: task.id,
             tool,
             fetchImpl: config.fetchImpl,
-            payload: task.payload?.tool === "github_repo_probe"
-              ? task.payload
-              : toolPayloadFor(tool, { ...argumentsFromText(tool, task), ...(task.payload ?? {}) }),
+            payload:
+              task.payload?.tool === "github_repo_probe"
+                ? task.payload
+                : toolPayloadFor(tool, {
+                    ...argumentsFromText(tool, task),
+                    ...(task.payload ?? {}),
+                  }),
           })
         );
         if (isPermanentPreClaimRefusal(outcome)) {
@@ -329,7 +411,9 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
       }
 
       const succeeded = outcomes.filter((o) => o.status === "completed").length;
-      const failed = outcomes.filter((o) => o.status === "failed" || o.status === "timed_out").length;
+      const failed = outcomes.filter(
+        (o) => o.status === "failed" || o.status === "timed_out"
+      ).length;
       const skipped = chosen.length - succeeded - failed;
 
       await sql`update "SchedulerRun" set status='finished', "finishedAt"=now(),

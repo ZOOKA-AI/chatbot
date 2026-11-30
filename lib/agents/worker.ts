@@ -68,6 +68,7 @@ import {
   connectorStatus,
 } from "./worker-tools/connectors";
 import { browserTaskRun } from "./worker-tools/browser-task";
+import { skillRun } from "./worker-tools/skill-run";
 import {
   studioAssetList,
   studioAudioEdit,
@@ -100,6 +101,8 @@ export const WORKER_TOOLS: Record<string, WorkerTool> = {
   [connectorStatus.name]: connectorStatus,
   [connectorRead.name]: connectorRead,
   [connectorLink.name]: connectorLink,
+  // Runs a catalog skill by executing its declared read-only tools (lib/skills/ops-catalog.ts).
+  [skillRun.name]: skillRun,
 };
 
 export class WorkerRefusal extends Error {
