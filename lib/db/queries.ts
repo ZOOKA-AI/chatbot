@@ -2369,21 +2369,69 @@ function rowsOf(result: unknown): Record<string, unknown>[] {
   return Array.isArray(wrapped) ? (wrapped as Record<string, unknown>[]) : [];
 }
 
-export async function createVideoJob(input: {
+/**
+ * Reserve a video job against the workspace's monthly video budget, before
+ * anything is sent to the provider. Runs under a per-workspace advisory lock,
+ * so two concurrent requests cannot both pass the check. Month-to-date spend is
+ * the billed cost when known, otherwise the estimate; a failed job counts only
+ * what it was actually billed. Returns null when the new estimate would cross
+ * the cap, and nothing is written.
+ */
+export async function reserveVideoJob(input: {
   organizationId: string;
   prompt: string;
   provider: string;
-  providerRef: string;
   model: string;
   estimatedCostUsd: number;
+  monthlyCapUsd: number;
+}): Promise<{ id: string; spentUsd: number } | { id: null; spentUsd: number }> {
+  return await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`media-video:${input.organizationId}`}))`
+    );
+    const spentRows = await tx.execute(sql`
+      SELECT COALESCE(SUM(
+        CASE WHEN "status" = 'failed' THEN COALESCE("costUsd", 0)
+             ELSE COALESCE("costUsd", "estimatedCostUsd", 0) END
+      ), 0)::float8 AS "spent"
+      FROM "MediaJob"
+      WHERE "organizationId" = ${input.organizationId}::uuid
+        AND "actionType" = 'video'
+        AND "createdAt" >= date_trunc('month', now())
+    `);
+    const spentUsd = Number(
+      (rowsOf(spentRows)[0] as { spent?: number } | undefined)?.spent ?? 0
+    );
+    if (spentUsd + input.estimatedCostUsd > input.monthlyCapUsd + 1e-9) {
+      return { id: null, spentUsd };
+    }
+    const rows = await tx.execute(sql`
+      INSERT INTO "MediaJob" ("organizationId", "actionType", "prompt", "provider", "model", "estimatedCostUsd")
+      VALUES (${input.organizationId}::uuid, 'video', ${input.prompt}, ${input.provider}, ${input.model}, ${input.estimatedCostUsd})
+      RETURNING "id"
+    `);
+    const id = (rowsOf(rows)[0] as { id?: string } | undefined)?.id ?? null;
+    if (!id) {
+      throw new Error("video job reservation returned no id");
+    }
+    return { id, spentUsd };
+  });
+}
+
+/** Store the provider receipt on a reserved job, scoped to its workspace. */
+export async function attachVideoJobReceipt(input: {
+  id: string;
+  organizationId: string;
+  providerRef: string;
+  model: string;
 }) {
   const rows = await db.execute(sql`
-    INSERT INTO "MediaJob" ("organizationId", "actionType", "prompt", "provider", "providerRef", "model", "estimatedCostUsd")
-    VALUES (${input.organizationId}::uuid, 'video', ${input.prompt}, ${input.provider}, ${input.providerRef}, ${input.model}, ${input.estimatedCostUsd})
+    UPDATE "MediaJob"
+    SET "providerRef" = ${input.providerRef}, "model" = ${input.model}, "updatedAt" = now()
+    WHERE "id" = ${input.id}::uuid AND "organizationId" = ${input.organizationId}::uuid
     RETURNING "id"
   `);
-  const row = rowsOf(rows)[0];
-  return (row as { id?: string } | undefined)?.id ?? null;
+  return (rowsOf(rows)[0] as { id?: string } | undefined)?.id ?? null;
 }
 
 /** Provider-side facts about one job, scoped to the workspace that owns it. */

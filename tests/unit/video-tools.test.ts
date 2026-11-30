@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ paid: true, cap: 0.5 }));
+const state = vi.hoisted(() => ({ paid: true, cap: 0.5, monthly: 0.5 }));
 
 vi.mock("@/lib/studio/paid-switch", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -8,6 +8,7 @@ vi.mock("@/lib/studio/paid-switch", async (importOriginal) => {
     ...actual,
     paidGenerationEnabled: () => state.paid,
     spendCapUsd: () => state.cap,
+    videoMonthlyCapUsd: () => state.monthly,
   };
 });
 
@@ -28,7 +29,8 @@ vi.mock("@/lib/studio/gateway/fal", () => ({
 }));
 
 const db = vi.hoisted(() => ({
-  createVideoJob: vi.fn(),
+  reserveVideoJob: vi.fn(),
+  attachVideoJobReceipt: vi.fn(),
   getVideoJobState: vi.fn(),
   settleVideoJob: vi.fn(),
 }));
@@ -62,8 +64,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.paid = true;
   state.cap = 0.5;
+  state.monthly = 0.5;
   vi.unstubAllEnvs();
-  db.createVideoJob.mockResolvedValue("job-1");
+  db.reserveVideoJob.mockResolvedValue({ id: "job-1", spentUsd: 0 });
+  db.attachVideoJobReceipt.mockResolvedValue("job-1");
   db.settleVideoJob.mockResolvedValue("job-1");
 });
 
@@ -124,7 +128,7 @@ describe("generateVideoForAgent gates", () => {
     const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
     expect(result.state).toBe("NOT_CONFIGURED");
     expect(fal.submitFal).not.toHaveBeenCalled();
-    expect(db.createVideoJob).not.toHaveBeenCalled();
+    expect(db.reserveVideoJob).not.toHaveBeenCalled();
   });
 
   it("queues nothing when paid generation is off", async () => {
@@ -133,7 +137,7 @@ describe("generateVideoForAgent gates", () => {
     const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
     expect(result.state).toBe("BLOCKED");
     expect(fal.submitFal).not.toHaveBeenCalled();
-    expect(db.createVideoJob).not.toHaveBeenCalled();
+    expect(db.reserveVideoJob).not.toHaveBeenCalled();
   });
 
   it("queues nothing when the estimate is above the workspace cap", async () => {
@@ -150,24 +154,55 @@ describe("generateVideoForAgent gates", () => {
     fal.submitFal.mockResolvedValue(receipt);
     const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa", seconds: 5 });
     expect(fal.submitFal).toHaveBeenCalledTimes(1);
-    expect(db.createVideoJob).toHaveBeenCalledWith(
+    expect(db.reserveVideoJob).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId: "org-a",
         provider: "fal",
         estimatedCostUsd: 0.075,
         model: "minimax/h3-max-turbo/text-to-video",
+        monthlyCapUsd: 0.5,
       })
+    );
+    expect(db.attachVideoJobReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "job-1", organizationId: "org-a", providerRef: JSON.stringify(receipt) })
     );
     expect(result.state).toBe("QUEUED");
     expect(result).toMatchObject({ jobId: "job-1", requestId: "req-1" });
   });
 
-  it("reports a provider rejection as FAILED without creating a job", async () => {
+  it("reports a provider rejection as FAILED and closes the reserved job at zero cost", async () => {
     vi.stubEnv("FAL_KEY", "k");
     fal.submitFal.mockRejectedValue(new Error("401 unauthorized: invalid key"));
     const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
+    // #326 classifies an invalid key as BLOCKED; the reserved job is still closed at zero cost.
     expect(result.state).toBe("BLOCKED");
-    expect(db.createVideoJob).not.toHaveBeenCalled();
+    expect(db.attachVideoJobReceipt).not.toHaveBeenCalled();
+    expect(db.settleVideoJob).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "job-1", organizationId: "org-a", status: "failed", costUsd: 0 })
+    );
+  });
+
+  it("blocks when the workspace monthly budget would be exceeded, before any provider call", async () => {
+    vi.stubEnv("FAL_KEY", "k");
+    db.reserveVideoJob.mockResolvedValue({ id: null, spentUsd: 0.45 });
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa", seconds: 5 });
+    expect(result).toMatchObject({ state: "BLOCKED", reason: "monthly_cap", spentUsd: 0.45, capUsd: 0.5 });
+    expect(fal.submitFal).not.toHaveBeenCalled();
+  });
+
+  it("reserves the job before calling the provider", async () => {
+    vi.stubEnv("FAL_KEY", "k");
+    const order: string[] = [];
+    db.reserveVideoJob.mockImplementation(async () => {
+      order.push("reserve");
+      return { id: "job-1", spentUsd: 0 };
+    });
+    fal.submitFal.mockImplementation(async () => {
+      order.push("submit");
+      return receipt;
+    });
+    await generateVideoForAgent({ organizationId: "org-a", prompt: "a villa" });
+    expect(order).toEqual(["reserve", "submit"]);
   });
 });
 
@@ -276,5 +311,15 @@ describe("classifyProviderFailure", () => {
     const out = classifyProviderFailure(new Error("model not found"));
     expect(out.state).toBe("FAILED");
     expect(out.error).toContain("model not found");
+  });
+});
+
+describe("monthly video budget setting", () => {
+  it("defaults to the conservative cap and ignores invalid values", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/studio/paid-switch")>("@/lib/studio/paid-switch");
+    expect(actual.videoMonthlyCapUsd({})).toBe(actual.DEFAULT_SPEND_CAP_USD);
+    expect(actual.videoMonthlyCapUsd({ VIDEO_WORKSPACE_MONTHLY_CAP_USD: "5" })).toBe(5);
+    expect(actual.videoMonthlyCapUsd({ VIDEO_WORKSPACE_MONTHLY_CAP_USD: "-1" })).toBe(actual.DEFAULT_SPEND_CAP_USD);
+    expect(actual.videoMonthlyCapUsd({ VIDEO_WORKSPACE_MONTHLY_CAP_USD: "abc" })).toBe(actual.DEFAULT_SPEND_CAP_USD);
   });
 });

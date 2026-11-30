@@ -20,3 +20,15 @@ export function spendCapUsd(env: Env = process.env): number {
   const raw = Number(env.RUNCOMFY_MAX_SPEND_USD ?? DEFAULT_SPEND_CAP_USD);
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SPEND_CAP_USD;
 }
+
+/**
+ * Month-to-date video budget per workspace. Every video submit reserves its
+ * estimate against this before the provider is called, so the per-request cap
+ * above cannot be bypassed by sending many small jobs. Defaults to the same
+ * conservative figure as the per-request cap; an operator raises it with
+ * VIDEO_WORKSPACE_MONTHLY_CAP_USD. This never turns spending on by itself.
+ */
+export function videoMonthlyCapUsd(env: Env = process.env): number {
+  const raw = Number(env.VIDEO_WORKSPACE_MONTHLY_CAP_USD ?? DEFAULT_SPEND_CAP_USD);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SPEND_CAP_USD;
+}
