@@ -1,3 +1,4 @@
+import { rebuildApprovalHistory } from "@/lib/ai/approval-history";
 import { geolocation, ipAddress } from "@vercel/functions";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import {
@@ -21,7 +22,6 @@ import type { UserType } from "@/app/(auth)/auth";
 import {
   hasApprovedGoogleDriveCall,
   hasPendingToolApproval,
-  hasUnverifiedApprovedGoogleDriveCall,
   isAgentAccessAuthorized,
 } from "@/lib/ai/agent-access";
 import { agentModeErrorResponse } from "@/lib/ai/agent-mode-errors";
@@ -40,9 +40,19 @@ import {
   paidModelIds,
 } from "@/lib/ai/models";
 import { classifyTask } from "@/lib/ai/routing/classifier";
-import { isAccessDeniedError, recordModelAccessDenied, recordModelFailure, recordModelSuccess } from "@/lib/ai/routing/health";
+import {
+  isAccessDeniedError,
+  recordModelAccessDenied,
+  recordModelFailure,
+  recordModelSuccess,
+} from "@/lib/ai/routing/health";
 import { costUsd } from "@/lib/ai/routing/registry";
-import { costCeilingFor, parseRoutingSelection, type RouteDecision, routeModel } from "@/lib/ai/routing/router";
+import {
+  costCeilingFor,
+  parseRoutingSelection,
+  type RouteDecision,
+  routeModel,
+} from "@/lib/ai/routing/router";
 import { gatewayDeniedModelIds } from "@/lib/ai/routing/registry";
 import { type RequestHints, systemPrompt } from "@/lib/ai/prompts";
 import {
@@ -92,7 +102,10 @@ import {
 } from "@/lib/ai/tools/generate-video";
 
 import { createSaveMemory } from "@/lib/ai/tools/save-memory";
-import { createLoadSkill, workspaceSkillsPrompt } from "@/lib/ai/tools/load-skill";
+import {
+  createLoadSkill,
+  workspaceSkillsPrompt,
+} from "@/lib/ai/tools/load-skill";
 import { listAgentMemories } from "@/lib/db/agent-memory";
 import { createReadUrl } from "@/lib/ai/tools/read-url";
 import { requestSuggestions } from "@/lib/ai/tools/request-suggestions";
@@ -138,10 +151,18 @@ import { CHAT_TEXT_TOO_LONG } from "@/lib/chat-input-limit";
 const RESPONSE_TIMEOUT_MS = 55_000;
 
 /** The read-only connector health tools, offered outside Agent mode (no content, no writes). */
-const CONNECTOR_STATUS_TOOL_NAMES = ["listConnectorMatrix", "testConnectorConnection", "describeConnector"] as const;
-function pickConnectorStatusTools<T extends Record<string, unknown>>(all: T): Partial<T> {
+const CONNECTOR_STATUS_TOOL_NAMES = [
+  "listConnectorMatrix",
+  "testConnectorConnection",
+  "describeConnector",
+] as const;
+function pickConnectorStatusTools<T extends Record<string, unknown>>(
+  all: T
+): Partial<T> {
   return Object.fromEntries(
-    Object.entries(all).filter(([name]) => (CONNECTOR_STATUS_TOOL_NAMES as readonly string[]).includes(name)),
+    Object.entries(all).filter(([name]) =>
+      (CONNECTOR_STATUS_TOOL_NAMES as readonly string[]).includes(name)
+    )
   ) as Partial<T>;
 }
 
@@ -163,7 +184,7 @@ async function POSTImpl(request: Request) {
   if (Number.isFinite(declaredSize) && declaredSize > 2_000_000) {
     return new ChatbotError(
       "bad_request:api",
-      "Request body is too large",
+      "Request body is too large"
     ).toResponse();
   }
 
@@ -183,7 +204,8 @@ async function POSTImpl(request: Request) {
     const parsed = postRequestBodySchema.safeParse(json);
     if (!parsed.success) {
       const cause = parsed.error.issues.find(
-        (issue) => issue.code === "too_big" && issue.message === CHAT_TEXT_TOO_LONG,
+        (issue) =>
+          issue.code === "too_big" && issue.message === CHAT_TEXT_TOO_LONG
       )?.message;
       return new ChatbotError("bad_request:api", cause).toResponse();
     }
@@ -204,14 +226,10 @@ async function POSTImpl(request: Request) {
     if (missingProviderMessage) {
       return new ChatbotError(
         "offline:chat",
-        missingProviderMessage,
+        missingProviderMessage
       ).toResponse();
     }
-    const {
-      id,
-      selectedVisibilityType,
-      agentMode,
-    } = requestBody;
+    const { id, selectedVisibilityType, agentMode } = requestBody;
     let { selectedChatModel } = requestBody;
     let { message, messages, history } = requestBody;
 
@@ -220,22 +238,37 @@ async function POSTImpl(request: Request) {
     // second pass below widens it for paid workspaces.
     const routingMode = parseRoutingSelection(selectedChatModel);
     const routingText = (message?.parts ?? messages?.at(-1)?.parts ?? [])
-      .map((part) => ("text" in part && typeof part.text === "string" ? part.text : ""))
+      .map((part) =>
+        "text" in part && typeof part.text === "string" ? part.text : ""
+      )
       .join("\n");
     const routingTask = classifyTask({
       text: routingText,
       hasImage: (message?.parts ?? []).some(
-        (part) => part.type === "file" && String((part as { mediaType?: string }).mediaType ?? "").startsWith("image/"),
+        (part) =>
+          part.type === "file" &&
+          String((part as { mediaType?: string }).mediaType ?? "").startsWith(
+            "image/"
+          )
       ),
       agentMode,
     });
     const routingInputTokens = Math.ceil(
-      ((history ?? []).concat(messages ?? []).reduce(
-        (sum, item) => sum + JSON.stringify(item.parts ?? []).length,
-        0,
-      ) + routingText.length) / 4,
+      ((history ?? [])
+        .concat(messages ?? [])
+        .reduce(
+          (sum, item) => sum + JSON.stringify(item.parts ?? []).length,
+          0
+        ) +
+        routingText.length) /
+        4
     );
-    const routingUnavailable = new Set(unavailableModelIds(chatModels.map((model) => model.id), process.env));
+    const routingUnavailable = new Set(
+      unavailableModelIds(
+        chatModels.map((model) => model.id),
+        process.env
+      )
+    );
     let routeDecision: RouteDecision | undefined;
     if (routingMode !== "manual") {
       routeDecision = routeModel({
@@ -283,7 +316,7 @@ async function POSTImpl(request: Request) {
     if (unavailableModelIds([selectedChatModel], process.env).length > 0) {
       return new ChatbotError(
         "bad_request:api",
-        `Model ${selectedChatModel} is not available on this deployment`,
+        `Model ${selectedChatModel} is not available on this deployment`
       ).toResponse();
     }
     // A manual pick the gateway is known to refuse failed on every step of every reply before
@@ -300,7 +333,8 @@ async function POSTImpl(request: Request) {
       knownDeniedFallback = {
         from: selectedChatModel,
         to: GATEWAY_FALLBACK_MODEL,
-        reason: "gateway_access_denied: this model is refused for this account, substituted before the call",
+        reason:
+          "gateway_access_denied: this model is refused for this account, substituted before the call",
       };
       selectedChatModel = GATEWAY_FALLBACK_MODEL;
     }
@@ -326,7 +360,7 @@ async function POSTImpl(request: Request) {
       return agentModeErrorResponse(
         "unsupported_model",
         lang,
-        selectedChatModel,
+        selectedChatModel
       );
     }
     const { session } = workspaceContext;
@@ -354,7 +388,7 @@ async function POSTImpl(request: Request) {
         checkQuota(
           session.user.id,
           "chat_message",
-          workspaceContext.organizationId,
+          workspaceContext.organizationId
         ),
         getChatById({
           id,
@@ -377,7 +411,10 @@ async function POSTImpl(request: Request) {
             : entitlementsByUserType.regular.maxMessagesPerHour;
 
     if (messageCount >= hourlyLimit) {
-      return chatLimitResponse("user_hourly", lang, { limit: hourlyLimit, used: messageCount });
+      return chatLimitResponse("user_hourly", lang, {
+        limit: hourlyLimit,
+        used: messageCount,
+      });
     }
 
     // Agent access comes from one place: a paid subscription or a live launch
@@ -458,19 +495,23 @@ async function POSTImpl(request: Request) {
       });
     }
 
-    if (
-      isToolApprovalFlow &&
-      (!chat || hasUnverifiedApprovedGoogleDriveCall(messages, messagesFromDb))
-    ) {
+    // Only the chat's owner answers its approval prompts, inside this workspace
+    // (messagesFromDb above is read for the caller's workspace).
+    if (isToolApprovalFlow && (!chat || chat.userId !== session.user.id)) {
       return new ChatbotError("forbidden:chat").toResponse();
     }
 
     let redactedMessages: Array<{ id: string; parts: unknown[] }> = [];
     let secretDetectionEnabled: boolean;
     try {
-      secretDetectionEnabled = await getChatSecretDetectionEnabled(workspaceContext.organizationId);
+      secretDetectionEnabled = await getChatSecretDetectionEnabled(
+        workspaceContext.organizationId
+      );
     } catch {
-      return new ChatbotError("offline:chat", "Unable to securely process this message.").toResponse();
+      return new ChatbotError(
+        "offline:chat",
+        "Unable to securely process this message."
+      ).toResponse();
     }
     if (secretDetectionEnabled) {
       try {
@@ -479,29 +520,49 @@ async function POSTImpl(request: Request) {
           ...(messages ?? []),
           ...(history ?? []),
         ];
-        const all = [...requestMessages, ...messagesFromDb.map((item) => {
-          if (!Array.isArray(item.parts)) throw new Error("invalid stored message");
-          return { ...item, parts: item.parts };
-        })];
+        const all = [
+          ...requestMessages,
+          ...messagesFromDb.map((item) => {
+            if (!Array.isArray(item.parts))
+              throw new Error("invalid stored message");
+            return { ...item, parts: item.parts };
+          }),
+        ];
         const safe = await redactChatMessages(all, (kind, value) =>
-          storeChatSecret(workspaceContext.organizationId, session.user.id, kind, value),
+          storeChatSecret(
+            workspaceContext.organizationId,
+            session.user.id,
+            kind,
+            value
+          )
         );
         let index = 0;
         if (message) message = safe[index++] as typeof message;
         if (messages) {
-          messages = safe.slice(index, index + messages.length) as typeof messages;
+          messages = safe.slice(
+            index,
+            index + messages.length
+          ) as typeof messages;
           index += messages.length;
         }
         if (history) {
           history = safe.slice(index, index + history.length) as typeof history;
           index += history.length;
         }
-        redactedMessages = safe.slice(0, index).filter((item, i) =>
-          JSON.stringify(item.parts) !== JSON.stringify(requestMessages[i].parts)
-        ).map((item) => ({ id: item.id, parts: item.parts }));
+        redactedMessages = safe
+          .slice(0, index)
+          .filter(
+            (item, i) =>
+              JSON.stringify(item.parts) !==
+              JSON.stringify(requestMessages[i].parts)
+          )
+          .map((item) => ({ id: item.id, parts: item.parts }));
         const safeDb = safe.slice(index) as DBMessage[];
         for (let i = 0; i < safeDb.length; i++) {
-          if (JSON.stringify(safeDb[i].parts) !== JSON.stringify(messagesFromDb[i].parts)) {
+          if (
+            JSON.stringify(safeDb[i].parts) !==
+            JSON.stringify(messagesFromDb[i].parts)
+          ) {
             await updateMessage({
               id: safeDb[i].id,
               parts: safeDb[i].parts,
@@ -512,7 +573,10 @@ async function POSTImpl(request: Request) {
         messagesFromDb = safeDb;
       } catch {
         // Never log a detector, database, or validation error: it may contain input.
-        return new ChatbotError("offline:chat", "Unable to securely process this message.").toResponse();
+        return new ChatbotError(
+          "offline:chat",
+          "Unable to securely process this message."
+        ).toResponse();
       }
     }
 
@@ -524,17 +588,37 @@ async function POSTImpl(request: Request) {
         title: "New chat",
         visibility: selectedVisibilityType,
       });
-      titlePromise = generateChatTitle(message).catch(
-        () => {
-          console.error("Failed to generate chat title");
-          return null;
-        },
-      );
+      titlePromise = generateChatTitle(message).catch(() => {
+        console.error("Failed to generate chat title");
+        return null;
+      });
     }
 
-    const uiMessages = isToolApprovalFlow
-      ? (messages as ChatMessage[])
-      : [...convertToUIMessages(messagesFromDb), message as ChatMessage];
+    // Approval answers: rebuild the history from the database and apply only the
+    // client's approve/deny decisions to approval requests the server stored
+    // (exact call, still pending, not expired). See lib/ai/approval-history.ts.
+    let uiMessages: ChatMessage[];
+    if (isToolApprovalFlow) {
+      const rebuilt = rebuildApprovalHistory(messages, messagesFromDb, (rows) =>
+        convertToUIMessages(rows as DBMessage[])
+      );
+      if (!rebuilt.ok) {
+        console.warn(
+          JSON.stringify({
+            event: "approval_rejected",
+            chatId: id,
+            reason: rebuilt.reason,
+          })
+        );
+        return new ChatbotError("forbidden:chat").toResponse();
+      }
+      uiMessages = rebuilt.messages;
+    } else {
+      uiMessages = [
+        ...convertToUIMessages(messagesFromDb),
+        message as ChatMessage,
+      ];
+    }
 
     const { longitude, latitude, city, country } = geolocation(request);
     const gmailTools = agentAccessAuthorized
@@ -595,8 +679,8 @@ async function POSTImpl(request: Request) {
           userId: session.user.id,
           workspaceRole: workspaceContext.role,
           // Loaded only for agent requests: it pulls in the auth module, which plain chat does not need.
-          platformRole: await import("@/lib/auth/platform-role").then(({ getPlatformRole }) =>
-            getPlatformRole(session.user.id),
+          platformRole: await import("@/lib/auth/platform-role").then(
+            ({ getPlatformRole }) => getPlatformRole(session.user.id)
           ),
           agentEntitled: agentAccessAuthorized,
         })
@@ -604,7 +688,9 @@ async function POSTImpl(request: Request) {
     // The visible plan of a multi-step task (no side effects), offered with the Agent tools.
     const taskPlanTools = agentAccessAuthorized ? createTaskPlanTools() : {};
     const connectorTools = agentAccessAuthorized
-      ? createConnectorTools(workspaceContext.organizationId, session.user.id, { chatId: id })
+      ? createConnectorTools(workspaceContext.organizationId, session.user.id, {
+          chatId: id,
+        })
       : {};
     // Connector health outside Agent mode: whether each connection exists and authenticates, by a
     // live identity call, never the user's content. Production 2026-11-29: with Agent mode off (it
@@ -619,7 +705,11 @@ async function POSTImpl(request: Request) {
       (workspaceContext.role === "owner" || workspaceContext.role === "admin");
     const connectorStatusTools = connectorStatusEnabled
       ? pickConnectorStatusTools(
-          createConnectorTools(workspaceContext.organizationId, session.user.id, { chatId: id }),
+          createConnectorTools(
+            workspaceContext.organizationId,
+            session.user.id,
+            { chatId: id }
+          )
         )
       : {};
     const browserTools = agentAccessAuthorized
@@ -657,8 +747,8 @@ async function POSTImpl(request: Request) {
     const modelMessages = await convertToModelMessages(
       await resolvePrivateImageMessages(
         uiMessages,
-        workspaceContext.organizationId,
-      ),
+        workspaceContext.organizationId
+      )
     );
 
     // Workspace memory loads once per request; a failure returns [] and the
@@ -690,7 +780,7 @@ async function POSTImpl(request: Request) {
       if (
         error instanceof Error &&
         error.message?.includes(
-          "AI Gateway requires a valid credit card on file to service requests",
+          "AI Gateway requires a valid credit card on file to service requests"
         )
       ) {
         return "AI Gateway requires a valid credit card on file to service requests. Please visit https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card to add a card and unlock your free credits.";
@@ -737,7 +827,7 @@ async function POSTImpl(request: Request) {
       : null;
     const settleReservation = async (
       reservation: UsageReservation | null,
-      outcome: "keep" | "void" | "failed",
+      outcome: "keep" | "void" | "failed"
     ) => {
       if (!reservation?.allowed || reservation.settled) return;
       reservation.settled = true;
@@ -767,12 +857,20 @@ async function POSTImpl(request: Request) {
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
         if (redactedMessages.length) {
-          dataStream.write({ type: "data-redacted-messages", data: redactedMessages, transient: true });
+          dataStream.write({
+            type: "data-redacted-messages",
+            data: redactedMessages,
+            transient: true,
+          });
         }
         // Every exposed tool is wrapped once: each call is logged and recorded, and the record
         // is what the chat shows - not the model's account of what it did.
         const ledger = createExecutionLedger({
-          context: { chatId: id, userId: session.user.id, workspaceId: workspaceContext.organizationId },
+          context: {
+            chatId: id,
+            userId: session.user.id,
+            workspaceId: workspaceContext.organizationId,
+          },
           // A successful real tool run is what makes a connector EXECUTABLE in Smart Connect.
           onSuccess: (entry) =>
             recordToolSuccess({
@@ -793,7 +891,7 @@ async function POSTImpl(request: Request) {
             organizationId: workspaceContext.organizationId,
             userId: session.user.id,
             canManage: ["owner", "admin"].includes(
-              String(workspaceContext.role),
+              String(workspaceContext.role)
             ),
           }),
           // Creating and reading launch plans. No tool here advances a step, so the
@@ -801,7 +899,7 @@ async function POSTImpl(request: Request) {
           ...createLaunchTools({
             organizationId: workspaceContext.organizationId,
             canManage: ["owner", "admin"].includes(
-              String(workspaceContext.role),
+              String(workspaceContext.role)
             ),
           }),
           getWeather,
@@ -836,7 +934,12 @@ async function POSTImpl(request: Request) {
             organizationId: workspaceContext.organizationId,
           }),
           ...(supportsTools
-            ? { load_skill: createLoadSkill(workspaceContext.organizationId, session.user.id) }
+            ? {
+                load_skill: createLoadSkill(
+                  workspaceContext.organizationId,
+                  session.user.id
+                ),
+              }
             : {}),
           ...googleDriveTools,
           ...gmailTools,
@@ -861,7 +964,11 @@ async function POSTImpl(request: Request) {
         });
         if (approvalGate.tightened.length > 0) {
           console.info(
-            JSON.stringify({ event: "agent_approval_gate", chatId: id, tools: approvalGate.tightened }),
+            JSON.stringify({
+              event: "agent_approval_gate",
+              chatId: id,
+              tools: approvalGate.tightened,
+            })
           );
         }
         const tools: ToolSet = ledger.wrapTools(approvalGate.tools);
@@ -882,7 +989,8 @@ async function POSTImpl(request: Request) {
             onFallback: (event) => {
               modelFallback = event;
               recordModelFailure(event.from);
-              if (isAccessDeniedError(event.reason)) recordModelAccessDenied(event.from);
+              if (isAccessDeniedError(event.reason))
+                recordModelAccessDenied(event.from);
             },
           }),
           // Long agent runs and reasoning models routinely need more than a
@@ -920,7 +1028,8 @@ async function POSTImpl(request: Request) {
           // agent answered from general knowledge and never called them.
           experimental_activeTools: isReasoningModel
             ? []
-            : ((focusedToolNames ?? Object.keys(tools)) as (keyof typeof tools)[]),
+            : ((focusedToolNames ??
+                Object.keys(tools)) as (keyof typeof tools)[]),
           // A progress-only step is a dead end. The light models sometimes call
           // showTaskProgress, get its result and then end the turn with no text and no
           // connector call at all (production 2026-11-29: the same three-connector
@@ -934,19 +1043,28 @@ async function POSTImpl(request: Request) {
                   const forced = progressGuard(
                     (options?.steps ?? []) as ReadonlyArray<{
                       toolCalls?: ReadonlyArray<{ toolName?: string }>;
-                      toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
+                      toolResults?: ReadonlyArray<{
+                        toolName?: string;
+                        output?: unknown;
+                      }>;
                     }>,
                     focusedToolNames
                   );
                   if (!forced) return {};
                   return forced.activeTools
-                    ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
+                    ? {
+                        activeTools:
+                          forced.activeTools as (keyof typeof tools)[],
+                        toolChoice: forced.toolChoice,
+                      }
                     : { toolChoice: forced.toolChoice };
                 }
               : undefined,
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
           // dropped on the server; tool cards and the final answer still stream.
-          experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
+          experimental_transform: agentAccessAuthorized
+            ? () => holdToolStepText<TextStreamPart<ToolSet>>()
+            : undefined,
           providerOptions: isReasoningModel
             ? {
                 anthropic: {
@@ -983,7 +1101,9 @@ async function POSTImpl(request: Request) {
           sendFinish: false,
           onError: handleModelError,
         });
-        for await (const chunk of uiStream as unknown as AsyncIterable<Parameters<typeof dataStream.write>[0]>) {
+        for await (const chunk of uiStream as unknown as AsyncIterable<
+          Parameters<typeof dataStream.write>[0]
+        >) {
           dataStream.write(chunk);
         }
 
@@ -1027,18 +1147,28 @@ async function POSTImpl(request: Request) {
             taskType: routingTask.type,
             complexity: routingTask.complexity,
             selected: selectedChatModel,
-            reason: routeDecision?.reason ?? "manual: the user chose this model; the router does not replace it",
+            reason:
+              routeDecision?.reason ??
+              "manual: the user chose this model; the router does not replace it",
             estimatedCostUsd: routeDecision?.estimatedCostUsd ?? null,
             actualCostUsd,
             inputTokens: usage?.inputTokens ?? null,
             outputTokens: usage?.outputTokens ?? null,
             switches: modelFallback
-              ? [{ from: modelFallback.from, to: modelFallback.to, reason: modelFallback.reason }]
+              ? [
+                  {
+                    from: modelFallback.from,
+                    to: modelFallback.to,
+                    reason: modelFallback.reason,
+                  },
+                ]
               : [],
           },
           toolsAvailable: isReasoningModel ? [] : Object.keys(tools),
           executions: ledger.entries(),
-          ...(modelFailed ? { modelError: modelErrorText ?? "The model call failed." } : {}),
+          ...(modelFailed
+            ? { modelError: modelErrorText ?? "The model call failed." }
+            : {}),
           generatedAt: new Date().toISOString(),
         };
         console.info(
@@ -1055,7 +1185,7 @@ async function POSTImpl(request: Request) {
             actualCostUsd,
             agentMode: report.agentMode,
             toolCalls: report.executions.length,
-          }),
+          })
         );
         dataStream.write({ type: "data-run-report", data: report });
         if (titleTask) {
@@ -1091,7 +1221,7 @@ async function POSTImpl(request: Request) {
             if (isToolApprovalFlow) {
               for (const finishedMsg of finishedMessages) {
                 const existingMsg = uiMessages.find(
-                  (m) => m.id === finishedMsg.id,
+                  (m) => m.id === finishedMsg.id
                 );
                 if (existingMsg) {
                   await updateMessage({
@@ -1119,13 +1249,11 @@ async function POSTImpl(request: Request) {
                 agentAccessAuthorized &&
                 !hasPendingToolApproval(
                   finishedMessages,
-                  new Set(
-                    uiMessages.map((currentMessage) => currentMessage.id),
-                  ),
+                  new Set(uiMessages.map((currentMessage) => currentMessage.id))
                 );
               await settleReservation(
                 agentReservation,
-                billAgentRun ? "keep" : "void",
+                billAgentRun ? "keep" : "void"
               );
             } else if (finishedMessages.length > 0) {
               // الحفظ صار upsert على المعرّف، فنمرّر كل الرسائل: الجديدة تُدرج
@@ -1157,12 +1285,12 @@ async function POSTImpl(request: Request) {
                   !hasPendingToolApproval(
                     finishedMessages,
                     new Set(
-                      uiMessages.map((currentMessage) => currentMessage.id),
-                    ),
+                      uiMessages.map((currentMessage) => currentMessage.id)
+                    )
                   );
                 await settleReservation(
                   agentReservation,
-                  billAgentRun ? "keep" : "void",
+                  billAgentRun ? "keep" : "void"
                 );
               }
             }
@@ -1170,7 +1298,7 @@ async function POSTImpl(request: Request) {
             // non-user turn): release whatever was reserved.
             await settleReservation(chatReservation, "void");
             await settleReservation(agentReservation, "void");
-          },
+          }
         ),
       onError: handleModelError,
     });
@@ -1192,7 +1320,7 @@ async function POSTImpl(request: Request) {
             });
             await streamContext.createNewResumableStream(
               streamId,
-              () => sseStream,
+              () => sseStream
             );
           }
         } catch (_) {
@@ -1210,7 +1338,7 @@ async function POSTImpl(request: Request) {
     if (
       error instanceof Error &&
       error.message?.includes(
-        "AI Gateway requires a valid credit card on file to service requests",
+        "AI Gateway requires a valid credit card on file to service requests"
       )
     ) {
       return new ChatbotError("bad_request:activate_gateway").toResponse();
@@ -1231,7 +1359,7 @@ async function DELETEImpl(request: Request) {
   if (!idSchema.safeParse(id).success) {
     return new ChatbotError(
       "bad_request:api",
-      "Parameter id must be a valid chat id",
+      "Parameter id must be a valid chat id"
     ).toResponse();
   }
 
