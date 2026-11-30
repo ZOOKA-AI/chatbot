@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/seo/json-ld";
 import {
   Bot,
   Code2,
@@ -964,7 +965,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
 
       <script
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
+          __html: jsonLd({
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
             name: "ZOOKA-AI",
