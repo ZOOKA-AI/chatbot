@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/seo/json-ld";
 import type { Metadata, Viewport } from "next";
 import { Cairo, Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
@@ -134,7 +135,7 @@ export default function RootLayout({
         <script
           // Sitewide entity so every page references one Organization node.
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
+            __html: jsonLd({
               "@context": "https://schema.org",
               "@type": "Organization",
               "@id": `${SITE_URL}/#organization`,

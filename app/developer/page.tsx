@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/seo/json-ld";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -182,7 +183,7 @@ async function DeveloperContent() {
       style={{ fontFamily: fontOf(lang) }}
     >
       <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(personSchema) }}
         type="application/ld+json"
       />
 
