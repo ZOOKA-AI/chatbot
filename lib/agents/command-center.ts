@@ -69,6 +69,20 @@ export const AGENT_SCOPES = [
 
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
+/**
+ * What an agent gets when nobody chose its scopes: enough to read, claim and
+ * report tasks and to send a heartbeat. Writing decisions, requesting approvals
+ * and recording deployments must be granted explicitly (least privilege). This
+ * used to default to every scope, which is how agents ended up with
+ * deployment:write without anyone deciding it.
+ */
+export const DEFAULT_AGENT_SCOPES: AgentScope[] = [
+  "task:read",
+  "task:claim",
+  "task:report",
+  "heartbeat",
+];
+
 const LIVENESS_WINDOW_MINUTES = 10;
 
 function hashKey(key: string) {
@@ -148,7 +162,7 @@ export type RegisterInput = {
 /** Creates an identity and returns its key exactly once. */
 export async function registerAgent(input: RegisterInput) {
   const key = generateAgentKey();
-  const scopes = (input.scopes ?? [...AGENT_SCOPES]).filter((scope) =>
+  const scopes = (input.scopes ?? [...DEFAULT_AGENT_SCOPES]).filter((scope) =>
     (AGENT_SCOPES as readonly string[]).includes(scope)
   );
 
@@ -160,7 +174,7 @@ export async function registerAgent(input: RegisterInput) {
       displayName: input.displayName.slice(0, 120),
       role: input.role.slice(0, 64),
       keyHash: hashKey(key),
-      scopes: scopes.length > 0 ? scopes : [...AGENT_SCOPES],
+      scopes: scopes.length > 0 ? scopes : [...DEFAULT_AGENT_SCOPES],
       environment: input.environment ?? "production",
       // An agent starts with no tools. NULL means "never configured" and keeps the legacy
       // unrestricted behaviour only for identities that predate tool assignment; a new agent
