@@ -27,4 +27,9 @@ await q("migrations", audit`select count(*)::int applied, max(created_at)::text 
 await q("connections", audit`select state, count(*)::int from pg_stat_activity where datname=current_database() group by 1`);
 await q("top_seq_scans", audit`select relname, seq_scan, idx_scan, n_live_tup from pg_stat_user_tables where schemaname='public' and n_live_tup>1000 and seq_scan > coalesce(idx_scan,0) order by seq_scan desc limit 8`);
 await q("db_size", audit`select pg_size_pretty(pg_database_size(current_database())) size`);
+await q("anon_grant_tables", audit`select grantee, table_name, string_agg(privilege_type, ',' order by privilege_type) privs from information_schema.role_table_grants where table_schema='public' and grantee in ('anon','authenticated') group by 1,2 order by 2,1`);
+await q("webhook_bucket_grants", audit`select grantee, string_agg(privilege_type, ',') privs from information_schema.role_table_grants where table_schema='public' and table_name='WebhookRateBucket' group by 1`);
+await q("app_roles", audit`select rolname, rolbypassrls, rolsuper from pg_roles where rolname in (current_user, 'engineer_ro', 'authenticator', 'anon', 'authenticated') or rolname like 'zooka%' or rolname like 'app%'`);
+await q("current_user", audit`select current_user, session_user`);
+await q("migration_tables", audit`select table_schema, table_name from information_schema.tables where table_name ilike '%migration%'`);
 await audit.end();
