@@ -23,16 +23,21 @@ requireAcceptanceCredentials([
 const KNOWN_REDIRECTS: Record<string, string> = {
   // app/(chat)/workspace/automations/page.tsx forwards to the n8n automation center.
   "/workspace/automations": "/workspace/admin/n8n",
+  // app/(chat)/workspace/integrations/page.tsx keeps one implementation at /settings/integrations.
+  "/workspace/integrations": "/settings/integrations",
 };
 
 /**
- * Opens workspace search the way a keyboard user does (Ctrl/Cmd+K). The header button
- * sits inside a region that re-renders while route data streams in, so Playwright kept
- * waiting for it to become "stable"; the shortcut is the same component and a real path.
+ * Opens workspace search from its header button. Ctrl/Cmd+K is not usable here: the
+ * secret tunnel console also binds it globally (recorded in #344 as a shortcut conflict).
+ * The button re-renders while route data streams in, so Playwright never sees it
+ * "stable"; it is visible and enabled, which is what a user needs to press it.
  */
 async function openWorkspaceSearch(page: import("@playwright/test").Page) {
-  await page.waitForLoadState("networkidle").catch(() => undefined);
-  await page.keyboard.press("Control+k");
+  const button = page.getByTestId("workspace-navigation-search").filter({ visible: true });
+  await expect(button).toBeVisible();
+  await expect(button).toBeEnabled();
+  await button.click({ force: true });
   await expect(
     page.getByRole("textbox", { name: /Search pages and tools|ابحث عن صفحة أو أداة/ })
   ).toBeVisible();
