@@ -1,4 +1,5 @@
 import "server-only";
+import { localMediaReadiness } from "../local-engines";
 
 import { estimateCostUsd } from "../cloud-cost";
 import { runcomfyToken } from "../runcomfy";
@@ -58,7 +59,8 @@ export type GatewayReadiness = {
     | "credential_unverified"
     | "endpoint_missing"
     | "paid_disabled"
-    | "not_executable";
+    | "not_executable"
+    | "engine_missing";
   detail: string;
 };
 
@@ -88,14 +90,14 @@ export type SubmitInput = {
   outputs?: number | null;
 };
 
-export interface GatewayProvider {
+export interface GatewayProvider<R extends GatewayReadiness | Promise<GatewayReadiness> = GatewayReadiness | Promise<GatewayReadiness>> {
   id: string;
   tier: GatewayTier;
   paid: boolean;
   capabilities: GatewayCapability[];
   /** False when the provider has no asynchronous execution of its own and runs elsewhere. */
   executable: boolean;
-  readiness(env?: Record<string, string | undefined>): GatewayReadiness;
+  readiness(env?: Record<string, string | undefined>): R;
   listModels(capability: GatewayCapability, env?: Record<string, string | undefined>): Promise<ModelOffer[]>;
   estimate(offer: ModelOffer, units: { outputs?: number; seconds?: number }): GatewayCost;
   submit(offer: ModelOffer, input: SubmitInput): Promise<GatewayJobRef>;
@@ -131,7 +133,7 @@ const RUNCOMFY_CATEGORY: Record<string, string> = {
   video_generate: "text-to-video",
 };
 
-export const runcomfyGatewayProvider: GatewayProvider = {
+export const runcomfyGatewayProvider: GatewayProvider<GatewayReadiness> = {
   id: "runcomfy-cloud",
   tier: "cloud",
   paid: true,
@@ -250,7 +252,7 @@ export function falConfiguredModels(
     });
 }
 
-export const falGatewayProvider: GatewayProvider = {
+export const falGatewayProvider: GatewayProvider<GatewayReadiness> = {
   id: "fal-cloud",
   tier: "cloud",
   paid: true,
@@ -312,7 +314,7 @@ export const falGatewayProvider: GatewayProvider = {
  * existing self-hosted path (`lib/studio/providers.ts`), so this entry exists for selection and honesty
  * rather than to re-implement that client here.
  */
-export const comfyGatewayProvider: GatewayProvider = {
+export const comfyGatewayProvider: GatewayProvider<GatewayReadiness> = {
   id: "comfyui",
   tier: "self_hosted",
   paid: false,
@@ -354,8 +356,11 @@ export const localGatewayProvider: GatewayProvider = {
   paid: false,
   executable: false,
   capabilities: ["image_edit", "background_remove", "video_render", "narration"],
-  readiness() {
-    return { ready: true, code: "ready", detail: "ffmpeg, rembg and Piper run on our own CPU" };
+  async readiness() {
+    const engines = await localMediaReadiness();
+    return engines.ready
+      ? { ready: true, code: "ready", detail: "ffmpeg and ffprobe answered; voice and background removal require their own engines" }
+      : { ready: false, code: "engine_missing", detail: engines.detail ?? "local media probe failed" };
   },
   async listModels(capability) {
     return [{ id: `local:${capability}`, label: `Local ${capability}`, capabilities: [capability], priceUsd: 0, priceUnit: "job", source: "local" as const }];
