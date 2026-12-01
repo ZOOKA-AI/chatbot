@@ -18,7 +18,6 @@ import {
   ToolInput,
   ToolOutput,
 } from "./elements/tool";
-import { SparklesIcon } from "./icons";
 import { MessageActions } from "./message-actions";
 import { MessageEditor } from "./message-editor";
 import { MessageReasoning } from "./message-reasoning";
@@ -35,6 +34,12 @@ const GITHUB_WRITE_TOOLS = new Set([
   "commitGitHubFile",
   "createGitHubPullRequest",
 ]);
+
+function AssistantAvatar() {
+  return (
+    <img alt="" className="-mt-1 size-8 shrink-0 rounded-full bg-slate-950 p-0.5 ring-1 ring-border" height={32} src="/brand/flight-mark.svg" width={32} />
+  );
+}
 
 const PurePreviewMessage = ({
   addToolApprovalResponse,
@@ -87,9 +92,7 @@ const PurePreviewMessage = ({
         })}
       >
         {message.role === "assistant" && (
-          <div className="-mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-background ring-1 ring-border">
-            <SparklesIcon size={14} />
-          </div>
+          <AssistantAvatar />
         )}
 
         <div
@@ -795,24 +798,20 @@ export const PreviewMessage = PurePreviewMessage;
 export const ThinkingMessage = () => {
   return (
     <div
-      className="group/message fade-in w-full animate-in duration-300"
+      className="group/message w-full motion-safe:fade-in motion-safe:animate-in motion-safe:duration-300"
       data-role="assistant"
       data-testid="message-assistant-loading"
     >
       <div className="flex items-start justify-start gap-3">
-        <div className="-mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-background ring-1 ring-border">
-          <div className="animate-pulse">
-            <SparklesIcon size={14} />
-          </div>
-        </div>
+        <AssistantAvatar />
 
         <div className="flex w-full flex-col gap-2 md:gap-4">
           <div className="flex items-center gap-1 p-0 text-muted-foreground text-sm">
-            <span className="animate-pulse">Thinking</span>
+            <span className="motion-safe:animate-pulse">Thinking</span>
             <span className="inline-flex">
-              <span className="animate-bounce [animation-delay:0ms]">.</span>
-              <span className="animate-bounce [animation-delay:150ms]">.</span>
-              <span className="animate-bounce [animation-delay:300ms]">.</span>
+              <span className="motion-safe:animate-bounce [animation-delay:0ms]">.</span>
+              <span className="motion-safe:animate-bounce [animation-delay:150ms]">.</span>
+              <span className="motion-safe:animate-bounce [animation-delay:300ms]">.</span>
             </span>
           </div>
         </div>
