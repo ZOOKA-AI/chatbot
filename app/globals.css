@@ -14,6 +14,8 @@
 
 /* define design tokens (light mode) */
 :root {
+  --font-cairo: "Cairo Variable";
+  --font-geist: var(--font-geist-sans);
   --background: hsl(0 0% 100%);
   --foreground: hsl(240 10% 3.9%);
   --card: hsl(0 0% 100%);

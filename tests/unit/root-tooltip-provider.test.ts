@@ -2,11 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
-vi.mock("next/font/google", () => ({
-  Cairo: () => ({ variable: "font-cairo" }),
-  Geist: () => ({ variable: "font-geist" }),
-  Geist_Mono: () => ({ variable: "font-geist-mono" }),
-}));
+vi.mock("geist/font/sans", () => ({ GeistSans: { variable: "font-geist" } }));
+vi.mock("geist/font/mono", () => ({ GeistMono: { variable: "font-geist-mono" } }));
 
 const navigation = vi.hoisted(() => ({ suspended: false }));
 
