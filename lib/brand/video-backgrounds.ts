@@ -17,6 +17,11 @@
  *   warm-still        62        7.9      +12.4    dark, least movement
  *   warm-rich         54       15.5      +34.6    dark, warmest
  *
+ * Correction, 1 Dec 2026: "warm-still" (downloadfile-23) is the clip the owner
+ * sent as the AGENT model, a ghost floating in a copper kitchen. It is the
+ * agent's source footage (see public/agent), so it is no longer offered as a
+ * page background and the workspace slot moves to "warm-deep".
+ *
  * The slot assignment below is a tone-based proposal, so `confirmed` is false
  * everywhere: it says which clip is a plausible fit for a page, not that the
  * owner approved it. Nothing renders a clip that is not in this table, and the
@@ -96,9 +101,9 @@ export const VIDEO_BACKGROUNDS: Record<VideoSlot, SlotAssignment> = {
     rationale: "the warmest clip, closest to the gold balance treatment",
   },
   workspace: {
-    clip: "warm-still",
+    clip: "warm-deep",
     confirmed: false,
-    rationale: "least movement of the dark clips, so it stays quiet behind text",
+    rationale: "dark and warm with moderate movement, quiet enough behind text",
   },
   chat: {
     clip: null,
