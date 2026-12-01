@@ -30,7 +30,14 @@ function contentTypeFor(pathname: string, fromBlob?: string) {
  * engine produces, so the saved file keeps its real name.
  */
 function dispositionFor(pathname: string) {
-  const name = pathname.split("/").pop() ?? "file";
+  const last = pathname.split("/").pop() ?? "file";
+  // The blob pathname is URL-encoded, so the Arabic name is decoded for the saved file.
+  let name = last;
+  try {
+    name = decodeURIComponent(last);
+  } catch {
+    name = last;
+  }
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) =>
     `%${c.charCodeAt(0).toString(16).toUpperCase()}`

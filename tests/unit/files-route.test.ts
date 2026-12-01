@@ -97,3 +97,25 @@ describe("GET /api/files/[...pathname]", () => {
     expect(response.status).toBe(404);
   });
 });
+
+describe("GET /api/files with an encoded Arabic pathname", () => {
+  const ENCODED =
+    "org-1/exports/1700000000000-%D8%AE%D8%B7%D8%A9-%D8%AA%D8%B3%D9%88%D9%8A%D9%82.docx";
+
+  test("downloads it and restores the real Arabic filename", async () => {
+    const response = await call(pieces(ENCODED));
+    expect(response.status).toBe(200);
+    const disposition = response.headers.get("content-disposition") ?? "";
+    expect(disposition).toContain("attachment;");
+    expect(disposition).toContain(
+      `filename*=UTF-8''${encodeURIComponent("1700000000000-خطة-تسويق.docx")}`
+    );
+    expect(get).toHaveBeenCalledWith(ENCODED, expect.objectContaining({ access: "private" }));
+  });
+
+  test("an encoded traversal is still a 404", async () => {
+    const response = await call(pieces("org-1/exports/%2E%2E%2Fsecret.docx"));
+    expect(response.status).toBe(404);
+    expect(get).not.toHaveBeenCalled();
+  });
+});
