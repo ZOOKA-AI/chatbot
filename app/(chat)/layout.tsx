@@ -95,7 +95,7 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
               : undefined
           }
         />
-        <SidebarInset>
+        <SidebarInset className="zk-surface-reference">
           {children}
           <MobileBottomNav
             isPlatformAdmin={isPlatformAdmin}

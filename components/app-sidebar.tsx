@@ -1,5 +1,6 @@
 "use client";
 
+import { ZookaLogoV2 } from "@/components/brand/zooka-logo";
 import {
   Cable,
   ChevronDown,
@@ -272,6 +273,7 @@ export function AppSidebar({
                   setOpenMobile(false);
                 }}
               >
+                <ZookaLogoV2 height={28} />
                 <span className="hover:bg-muted cursor-pointer rounded-md px-2 text-lg font-semibold">
                   {SITE_NAME}
                 </span>

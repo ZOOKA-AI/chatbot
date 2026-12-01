@@ -84,6 +84,11 @@ export function createExecutionLedger(
     log?: Logger;
     /** Called after a call that succeeded, with its entry (never the payload). Must not throw. */
     onSuccess?: (entry: ExecutionLogEntry) => void;
+    /**
+     * Called for EVERY call, success or failure. This is the durable execution record: the
+     * deployment log rotates, and a failed call is exactly the one worth keeping.
+     */
+    onExecution?: (entry: ExecutionLogEntry) => void;
   } = {}
 ) {
   const entries: ExecutionLogEntry[] = [];
@@ -92,6 +97,13 @@ export function createExecutionLedger(
   function record(entry: ExecutionLogEntry) {
     entries.push(entry);
     log({ event: "agent_tool_execution", ...options.context, ...entry });
+    if (options.onExecution) {
+      try {
+        options.onExecution(entry);
+      } catch {
+        // Bookkeeping must never fail the tool call.
+      }
+    }
   }
 
   function wrapTools<T extends ToolSet>(tools: T): T {
