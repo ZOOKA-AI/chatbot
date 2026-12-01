@@ -214,6 +214,8 @@ const SECTIONS: Section[] = [
     links: [
       { href: "/privacy", ar: "الخصوصية", en: "Privacy" },
       { href: "/cookies", ar: "ملفات الارتباط", en: "Cookies" },
+      { href: "/terms", ar: "الشروط", en: "Terms" },
+      { href: "/refund", ar: "الاسترداد", en: "Refund" },
     ],
   },
   {

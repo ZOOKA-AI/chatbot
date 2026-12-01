@@ -17,6 +17,7 @@ import {
 } from "./schema";
 
 import { del as deleteBlob, list as listBlobs } from "@vercel/blob";
+import { randomBytes } from "node:crypto";
 import {
   and,
   asc,
@@ -41,7 +42,6 @@ import postgres from "postgres";
 import type { ArtifactKind } from "@/components/artifact";
 import type { VisibilityType } from "@/components/visibility-selector";
 import { ChatbotError } from "../errors";
-import { generateUUID } from "../utils";
 import { defaultWorkspaceNameForEmail } from "../workspace-name";
 import {
   type Chat,
@@ -854,6 +854,29 @@ export async function getGuestUsage(key: string) {
   }
 }
 
+/** How much of a named usage event this workspace has recorded since a moment. */
+export async function countWorkspaceUsageSince({
+  organizationId,
+  event,
+  since,
+}: {
+  organizationId: string;
+  event: string;
+  since: Date;
+}) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(usageEvent)
+    .where(
+      and(
+        eq(usageEvent.organizationId, organizationId),
+        eq(usageEvent.event, event),
+        gte(usageEvent.createdAt, since)
+      )
+    );
+  return Number(row?.n ?? 0);
+}
+
 export function trackWorkspaceUsage({
   organizationId,
   userId,
@@ -912,7 +935,9 @@ export async function createUser(
 
 export async function createGuestUser() {
   const email = `guest-${Date.now()}`;
-  const password = generateHashedPassword(generateUUID());
+  const password = generateHashedPassword(
+    randomBytes(32).toString("base64url")
+  );
 
   try {
     return await db.insert(user).values({ email, password }).returning({
