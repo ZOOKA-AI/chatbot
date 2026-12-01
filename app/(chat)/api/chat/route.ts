@@ -52,7 +52,8 @@ import {
   modelIdentityLine,
 } from "@/lib/ai/providers";
 import { createExecutionLedger } from "@/lib/ai/execution-ledger";
-import { recordToolSuccess } from "@/lib/integrations/executable";
+import { recordToolExecution, recordToolSuccess } from "@/lib/integrations/executable";
+import { recordChatFailure } from "@/lib/saas/chat-failure";
 import type { RunReport } from "@/lib/ai/execution-status";
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { createDocument } from "@/lib/ai/tools/create-document";
@@ -131,12 +132,18 @@ import { type PostRequestBody, postRequestBodySchema } from "./schema";
 import { uuidSchema as idSchema } from "@/lib/validation/chat";
 import { CHAT_TEXT_TOO_LONG } from "@/lib/chat-input-limit";
 
-/** Hard ceiling for one assistant turn (Vercel Pro allows 300s). */
-// Must stay below `maxDuration` on the line above, or the platform kills the
-// function before this timer can fire and the client gets a bare disconnect with
-// no explanation. At 240s inside a 60s route the graceful "this ran long, say
-// continue" message could never be sent.
-const RESPONSE_TIMEOUT_MS = 55_000;
+/**
+ * Hard ceiling for one assistant turn.
+ *
+ * This timer is what turns a long agent run into an explanation the user can act
+ * on ("say continue and I pick up from here") instead of a dead stream. It only
+ * works if it fires strictly inside the route budget: while the budget was 60 s
+ * and the timer 55 s, any real agent turn (several tool calls, a document build)
+ * was killed by the platform first, the client saw a bare disconnect, and the
+ * composer offered "retry" with no cause. The team plan is Vercel Pro, so the
+ * route budget is 300 s; the timer sits below it with room to write the message.
+ */
+const RESPONSE_TIMEOUT_MS = 285_000;
 
 /** The read-only connector health tools, offered outside Agent mode (no content, no writes). */
 const CONNECTOR_STATUS_TOOL_NAMES = ["listConnectorMatrix", "testConnectorConnection", "describeConnector"] as const;
@@ -146,7 +153,8 @@ function pickConnectorStatusTools<T extends Record<string, unknown>>(all: T): Pa
   ) as Partial<T>;
 }
 
-export const maxDuration = 60;
+/** Vercel Pro allows 300 s. Keep in step with RESPONSE_TIMEOUT_MS below. */
+export const maxDuration = 300;
 
 function getStreamContext() {
   try {
@@ -701,6 +709,15 @@ async function POSTImpl(request: Request) {
       modelFailed = true;
       modelErrorText = describeModelProviderFailure(error, lang);
       logModelProviderFailure(error, selectedChatModel, "chat");
+      // The deployment log rotates and the row used to say only "chat_failed". The cause is now
+      // kept with the turn, classified and sanitised, so a retry can be explained later.
+      void recordChatFailure({
+        chatId: typeof id === "string" ? id : null,
+        userId: session.user.id,
+        workspaceId: workspaceContext.organizationId,
+        model: selectedChatModel,
+        error,
+      });
       if (
         error instanceof Error &&
         error.message?.includes(
@@ -796,6 +813,23 @@ async function POSTImpl(request: Request) {
               tool: entry.tool,
               executionId: entry.executionId,
             }),
+          // One row per call, success or failure. The success callback above is throttled to one
+          // per provider per 10 minutes, so it cannot answer "what did the agent actually run".
+          onExecution: (entry) => {
+            void recordToolExecution({
+              workspaceId: workspaceContext.organizationId,
+              providerId: entry.provider ?? null,
+              userId: session.user.id,
+              tool: entry.tool,
+              // The ledger always sets this on a wrapped call; the fallback keeps the type honest.
+              executionId: entry.executionId ?? `${entry.toolCallId}:${entry.tool}`,
+              status: entry.status,
+              durationMs: entry.durationMs,
+              errorCode: entry.errorCode ?? null,
+              approved: entry.approved,
+              attempts: entry.attempts,
+            });
+          },
         });
         // Every tool that acts outside ZOOKA (mail, posts, messages, invites, workflow runs,
         // commits) waits for the user's approval of that one call; a model-supplied
