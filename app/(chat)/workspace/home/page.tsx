@@ -367,6 +367,16 @@ async function Dashboard() {
         </Card>
       </div>
 
+      <nav aria-label={t("أدوات مساحة العمل", "Workspace tools")} className="flex flex-wrap gap-x-4">
+        <Link className="inline-flex min-h-11 items-center gap-2 text-sm hover:underline" href="/workspace/skills">
+          <Sparkles aria-hidden="true" className="size-4" />
+          {t("مركز المهارات", "Skills center")}
+        </Link>
+        <Link className="inline-flex min-h-11 items-center gap-2 text-sm hover:underline" href="/workspace/integrations">
+          <Plug aria-hidden="true" className="size-4" />
+          {t("دليل التكاملات", "Integration directory")}
+        </Link>
+      </nav>
       <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
         <Sparkles aria-hidden="true" className="size-3.5" />
         {t(

@@ -499,6 +499,17 @@ body:has([data-sidebar="sidebar"]) [data-site-footer="global"] {
   position: relative;
   isolation: isolate;
 }
+/* Resolve Tailwind's inherited color aliases on the dark artwork panel, not
+   on the light document that contains it. */
+html.light .dark {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-input: var(--input);
+}
 .zk-cinematic::before {
   background:
     linear-gradient(180deg, #080d1bce, #080d1bf0),
