@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { test } from "vitest";
 
 /**
  * Production must never ship developer diagnostics.
  *
- * The owner reported an "Interaction Timing" panel in production. It is not in
- * this codebase: it is Vercel's team-only toolbar overlay, injected for team
- * members and absent for anonymous visitors (verified: the live HTML contains
- * zero matches for toolbar, react-scan or devtools markers). This test keeps
- * that true from our side, so the app itself can never start bundling such a
- * panel, and a future dependency cannot add one silently.
+ * These checks cover app dependencies and emitted assets. They do not identify
+ * overlays injected by a hosting provider or browser extension at runtime.
  */
 const ROOT = process.cwd();
 const BUILD = join(ROOT, ".next");
@@ -46,14 +43,12 @@ test("no dev-diagnostics library is a dependency", () => {
   assert.deepEqual(offenders, [], `dev diagnostics must not be dependencies: ${offenders.join(", ")}`);
 });
 
-test("the built client bundle carries no diagnostic overlay", () => {
-  const chunks = join(BUILD, "static");
-  if (!existsSync(chunks)) {
-    // A unit run without a build cannot judge the bundle; the gate runs it after build.
-    return;
-  }
+const chunks = join(BUILD, "static");
+test.skipIf(!existsSync(chunks) && process.env.GITHUB_WORKFLOW !== "gate")("the built client bundle carries no diagnostic overlay", () => {
+  const files = walk(chunks);
+  assert.ok(files.some((file) => /\.m?js$/.test(file)), "no client JavaScript found after build");
   const found: string[] = [];
-  for (const file of walk(chunks)) {
+  for (const file of files) {
     const text = readFileSync(file, "utf8");
     for (const marker of MARKERS) if (text.includes(marker)) found.push(`${file}:${marker}`);
   }
@@ -62,9 +57,25 @@ test("the built client bundle carries no diagnostic overlay", () => {
 
 test("the retry control only exists as a reaction to a failed request", () => {
   const source = readFileSync(join(ROOT, "components/multimodal-input.tsx"), "utf8");
-  const guard = source.indexOf('status === "error" && (');
-  const button = source.indexOf('data-testid="retry-response"');
-  assert.ok(guard > -1, "the retry block must be gated on a real error status");
-  assert.ok(button > guard, "the retry button must live inside that guard");
-  assert.equal(source.split('data-testid="retry-response"').length - 1, 1, "exactly one retry control");
+  const tree = ts.createSourceFile("input.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const controls: ts.JsxAttribute[] = [];
+  function visit(node: ts.Node) {
+    if (ts.isJsxAttribute(node) && node.name.getText() === "data-testid" &&
+        node.initializer && ts.isStringLiteral(node.initializer) && node.initializer.text === "retry-response") {
+      controls.push(node);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  assert.equal(controls.length, 1, "exactly one retry control");
+  for (let child: ts.Node = controls[0]; child.parent; child = child.parent) {
+    const guard = child.parent;
+    if (!ts.isBinaryExpression(guard) || guard.right !== child ||
+        guard.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken) continue;
+    const condition = guard.left;
+    if (ts.isBinaryExpression(condition) && ts.isIdentifier(condition.left) &&
+        condition.left.text === "status" && condition.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+        ts.isStringLiteral(condition.right) && condition.right.text === "error") return;
+  }
+  assert.fail("the retry control must be inside the error-status guard");
 });
