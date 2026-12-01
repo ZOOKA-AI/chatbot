@@ -45,3 +45,26 @@ export function toPdfVisualText(text: string, direction: "rtl" | "ltr"): string 
 export function isShapedArabic(text: string): boolean {
   return /[\uFE70-\uFEFF]/.test(text);
 }
+
+/**
+ * Splits a right-to-left line into runs and marks the direction of each one.
+ *
+ * PDF has no bidi engine, so a mixed line used to be written as one visual-order string: the page
+ * looked right and `pdftotext` returned the Arabic words reversed. A run is `rtl` when it carries
+ * Arabic letters and `ltr` when it is Latin or a number. Consecutive Latin words are kept together
+ * as one run, because `ZOOKA AI` is a single left-to-right phrase inside the sentence and must not
+ * be split and mirrored word by word.
+ */
+export function rtlLineRuns(text: string): Array<{ text: string; rtl: boolean }> {
+  const runs: Array<{ text: string; rtl: boolean }> = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const rtl = hasArabic(word);
+    const last = runs[runs.length - 1];
+    if (last && last.rtl === rtl && !rtl) {
+      last.text = `${last.text} ${word}`;
+    } else {
+      runs.push({ text: word, rtl });
+    }
+  }
+  return runs;
+}
