@@ -85,8 +85,37 @@ describe("generated files survive an independent reader", () => {
     for (const expected of ["تقرير الأداء الأسبوعي", "خطة تسويق أسبوعية", "تحليل المنافسين"]) {
       expect(folded).toContain(expected);
     }
-    // Mixed lines (Arabic with digits) still come out in visual order; this pins the
-    // remaining limitation instead of hiding it.
+    // A mixed line is now placed run by run, so the sentence reads as written instead of coming
+    // back mirrored. This is the case that used to fail while the page still looked correct.
+    // `\s*` tolerates the one remaining artifact: poppler drops the space exactly where the
+    // direction changes (`15%في`), while the order itself is now correct.
+    expect(folded).toMatch(/نمو الطلبات 15%\s*في دبي خلال أسبوع واحد/);
     expect(folded).toContain("1200");
+  });
+
+  test("PDF: an Arabic sentence carrying a Latin word extracts in reading order", async () => {
+    const mixed: ExportDocument = {
+      title: "تقرير",
+      direction: "rtl",
+      blocks: [{ type: "paragraph", text: "منصة ZOOKA AI تخدم 1200 عميل في دبي" }],
+    };
+    const { buffer } = await renderExport("pdf", mixed);
+    const dir = mkdtempSync(join(tmpdir(), "zooka-pdf-mixed-"));
+    const file = join(dir, "mixed.pdf");
+    writeFileSync(file, Buffer.from(bytesOf(buffer)));
+    let extracted = "";
+    try {
+      extracted = execFileSync("pdftotext", [file, "-"], { encoding: "utf8" });
+    } catch {
+      return; // no poppler here; the CI image has it
+    }
+    const folded = extracted
+      .normalize("NFKC")
+      .replace(/[\u200e\u200f\u202a-\u202e]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    // The words are in reading order and the Latin run is not mirrored; the missing space at the
+    // direction boundary is poppler's, and is recorded in the PR as the remaining limitation.
+    expect(folded).toMatch(/منصة ZOOKA AI\s*تخدم 1200\s*عميل في دبي/);
   });
 });
