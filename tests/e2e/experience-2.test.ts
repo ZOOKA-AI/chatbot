@@ -37,6 +37,10 @@ test("mobile menu closes on Escape and returns focus", async ({ page }) => {
 test("AI TV plays a brand video with captions and an English cut", async ({
   page,
 }) => {
+  const mediaRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith(".mp4")) mediaRequests.push(request.url());
+  });
   await page.goto("/tv");
   const player = page.getByTestId("tv-player");
   await expect(player).toBeVisible();
@@ -45,6 +49,7 @@ test("AI TV plays a brand video with captions and an English cut", async ({
   await expect(
     player.locator('video source[src$="-en-1920x1080.mp4"]')
   ).toHaveCount(1);
+  expect(mediaRequests).toEqual([]);
   const played = await page.evaluate(async () => {
     const video = document.querySelector("video");
     if (!video) {

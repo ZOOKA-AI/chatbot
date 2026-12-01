@@ -143,7 +143,7 @@ export function VideoSection({ lang }: { lang: Lang }) {
             muted
             playsInline
             poster="/images/zooka-demo-poster.png"
-            preload="metadata"
+            preload="none"
             src="/videos/zooka-demo.mp4"
           />
         </div>

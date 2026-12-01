@@ -45,7 +45,6 @@ import { MultimodalInput } from "./multimodal-input";
 import { getChatHistoryPaginationKey } from "./sidebar-history";
 import { toast } from "./toast";
 import type { VisibilityType } from "./visibility-selector";
-import { NeuralBackground } from "@/components/neural-background";
 
 export function Chat({
   id,
@@ -435,7 +434,6 @@ export function Chat({
         className="overscroll-behavior-contain relative isolate flex h-dvh min-w-0 touch-pan-y flex-col bg-background"
         data-app-shell
       >
-        <NeuralBackground />
         <ChatHeader
           chatId={id}
           isReadonly={isReadonly}

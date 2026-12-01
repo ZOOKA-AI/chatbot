@@ -9,7 +9,7 @@ import type { Lang } from "@/lib/i18n";
  *
  * Deliberate choices:
  * - no autoplay: 5 seconds of motion nobody asked for, and it would download
- *   160KB on every landing visit; `preload="metadata"` keeps the first paint light
+ *   160KB on every landing visit; preload only the poster, not the video
  * - the poster is a real frame of the same clip, so the card never jumps
  * - controls stay visible for keyboard and screen-reader users
  * - playsInline keeps iOS from hijacking the screen with its native player
@@ -78,7 +78,7 @@ export function BrandIntro({ lang }: { lang: Lang }) {
             onError={() => setFailed(true)}
             playsInline
             poster={POSTER_SRC}
-            preload="metadata"
+            preload="none"
             ref={videoRef}
             src={VIDEO_SRC}
             width={1080}

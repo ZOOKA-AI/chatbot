@@ -1,13 +1,13 @@
 .studio {
-  --surface: #191b1c;
-  --panel: #202224;
-  --line: #303335;
-  --muted: #929b98;
+  --surface: #14192c;
+  --panel: #1c2237;
+  --line: #343c59;
+  --muted: #a7b5cf;
   --ink: #eee;
-  --mint: #b8f3cc;
+  --mint: #9cebf3;
   display: flex;
   min-height: 100dvh;
-  background: #151718;
+  background: radial-gradient(ellipse at 80% 0, #241d42, transparent 58%), #0c1121;
   color: var(--ink);
   font-family: var(--font-cairo), system-ui, sans-serif;
   font-size: 14px;

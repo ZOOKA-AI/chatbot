@@ -197,7 +197,7 @@ export function StudioConsole() {
   };
 
   return (
-    <div dir="rtl" className="flex flex-col gap-4 p-4 text-sm" style={{ color: "#F8F9FA" }}>
+    <div dir="rtl" className="flex min-h-full flex-col gap-4 bg-linear-to-br from-[#231b42] via-[#11182a] to-[#0c1922] p-4 text-sm text-slate-50">
       <header className="flex flex-col gap-1">
         <h1 className="text-lg font-semibold">الاستوديو الإبداعي</h1>
         <p className="text-xs opacity-70">

@@ -39,6 +39,7 @@ import { getLiveIntegrationStatus } from "@/lib/integrations/live-status";
 import { getWorkspaceEntitlements } from "@/lib/saas/entitlements";
 import { workspacePlans } from "@/lib/saas/plans";
 import { displayWorkspaceName } from "@/lib/workspace-name";
+import DashboardSkeleton from "./loading";
 
 export const metadata: Metadata = { title: "الرئيسية" };
 
@@ -109,7 +110,7 @@ async function Dashboard() {
       style={{ fontFamily: fontOf(lang) }}
     >
       {/* Welcome */}
-      <section className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-background to-indigo-600/10 p-5 md:p-8">
+      <section className="zk-workspace-intro relative overflow-hidden rounded-3xl border border-violet-500/20 p-5 md:p-8">
         <div
           aria-hidden="true"
           className="-top-24 pointer-events-none absolute end-[-6rem] size-72 rounded-full bg-violet-500/20 blur-3xl"
@@ -164,7 +165,7 @@ async function Dashboard() {
                 className="group flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border bg-card/60 p-3 text-center font-medium text-sm transition hover:border-violet-500/50 hover:bg-violet-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
                 href={action.href}
               >
-                <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500/30 to-indigo-500/20 text-violet-300 transition group-hover:scale-105">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500/30 to-indigo-500/20 text-violet-800 dark:text-violet-300 motion-safe:transition motion-safe:group-hover:scale-105">
                   <action.icon aria-hidden="true" className="size-5" />
                 </span>
                 {ar ? action.ar : action.en}
@@ -334,9 +335,9 @@ async function Dashboard() {
         </Card>
 
         {/* Plan and wallet */}
-        <Card action={{ href: "/workspace/billing", label: t("الفوترة", "Billing") }} icon={Wallet} title={t("الباقة والرصيد", "Plan and balance")}>
+        <Card className="zk-wallet" action={{ href: "/workspace/billing", label: t("الفوترة", "Billing") }} icon={Wallet} title={t("الباقة والرصيد", "Plan and balance")}>
           {plan.ok ? (
-            <dl className="grid grid-cols-2 gap-3 text-sm">
+            <dl className="zk-wallet-summary grid grid-cols-2 gap-3 text-sm">
               <div>
                 <dt className="text-muted-foreground text-xs">{t("الباقة", "Plan")}</dt>
                 <dd className="font-semibold">
@@ -389,25 +390,27 @@ function Stat({ label, value, lang }: { label: string; value: string | null; lan
 }
 
 function Card({
+  className = "",
   title,
   icon: Icon,
   action,
   children,
 }: {
   title: string;
+  className?: string;
   icon: typeof Bot;
   action?: { href: string; label: string };
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-card/60 p-4 md:p-5">
+    <section className={`${className} flex min-w-0 flex-col gap-3 rounded-2xl border bg-card/60 p-4 md:p-5`}>
       <header className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold text-base">
           <Icon aria-hidden="true" className="size-4 text-violet-400" />
           {title}
         </h2>
         {action ? (
-          <Link className="inline-flex min-h-11 items-center px-1 text-violet-300 text-xs hover:underline" href={action.href}>
+          <Link className="inline-flex min-h-11 items-center px-1 text-violet-800 text-xs hover:underline dark:text-violet-300" href={action.href}>
             {action.label}
           </Link>
         ) : null}
@@ -457,24 +460,6 @@ function StatusPill({ status, lang }: { status: string; lang: Lang }) {
     <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${entry.cls}`}>
       {lang === "ar" ? entry.ar : entry.en}
     </span>
-  );
-}
-
-function DashboardSkeleton() {
-  return (
-    <div aria-busy="true" className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
-      <div className="h-44 animate-pulse rounded-3xl bg-muted/50" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div className="h-24 animate-pulse rounded-2xl bg-muted/40" key={i} />
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        {Array.from({ length: 3 }, (_, i) => (
-          <div className="h-48 animate-pulse rounded-2xl bg-muted/40" key={i} />
-        ))}
-      </div>
-    </div>
   );
 }
 

@@ -179,7 +179,7 @@ export function SiteHeader({ lang }: { lang: Lang }) {
             alt="ZOOKA-AI"
             className="h-9 w-9 rounded-lg"
             height={36}
-            src="/brand/zooka-mark-256.png"
+            src="/brand/flight-mark.svg"
             width={36}
           />
           <span className="text-base font-bold tracking-wide" dir="ltr">

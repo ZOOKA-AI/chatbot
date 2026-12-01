@@ -272,7 +272,8 @@ export function AppSidebar({
                   setOpenMobile(false);
                 }}
               >
-                <span className="hover:bg-muted cursor-pointer rounded-md px-2 text-lg font-semibold">
+                <span className="hover:bg-muted inline-flex items-center gap-1 rounded-md px-1 text-base font-semibold">
+                  <img alt="" height={24} src="/brand/flight-mark.svg" width={24} />
                   {SITE_NAME}
                 </span>
               </Link>

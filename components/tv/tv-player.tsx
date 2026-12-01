@@ -54,7 +54,7 @@ export function TvPlayer({ video, lang }: { video: TvVideo; lang: Lang }) {
           key={`${video.id}-${voice}`}
           playsInline
           poster={video.thumbnail}
-          preload="metadata"
+          preload="none"
         >
           {verticalSource ? (
             <source

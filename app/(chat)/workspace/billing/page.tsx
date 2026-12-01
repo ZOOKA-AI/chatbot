@@ -82,8 +82,8 @@ async function WorkspaceBillingPageImpl({
           </p>
         </>
       )}
-      <section className="flex flex-col gap-3 rounded-lg border p-5">
-        <h2 className="font-medium text-lg">
+      <section className="zk-wallet flex flex-col gap-3 rounded-lg border p-5">
+        <h2 className="zk-wallet-summary flex min-h-16 items-center font-medium text-lg">
           {isArabic
             ? planKey === "free"
               ? "الباقة المجانية"

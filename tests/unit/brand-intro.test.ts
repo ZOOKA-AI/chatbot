@@ -22,8 +22,8 @@ describe("brand intro card", () => {
     expect(markup).toContain("playsInline");
   });
 
-  test("loads metadata only, so the clip is not downloaded up front", () => {
-    expect(markup).toContain('preload="metadata"');
+  test("defers even the metadata download until playback", () => {
+    expect(markup).toContain('preload="none"');
   });
 
   test("points at assets that exist in the repository", () => {

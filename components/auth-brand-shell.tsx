@@ -21,19 +21,19 @@ export function AuthBrandShell({
 
   return (
     <div
-      className="dark zk-brand zk-brand-bg relative grid min-h-dvh w-full overflow-hidden lg:grid-cols-[1.05fr_0.95fr]"
+      className="zk-brand-bg zk-cinematic relative grid min-h-dvh w-full overflow-hidden lg:grid-cols-[1.05fr_0.95fr]"
       dir={isArabic ? "rtl" : "ltr"}
     >
       <LanguageToggle lang={lang} />
 
-      <aside className="border-border relative hidden flex-col justify-between gap-10 overflow-hidden border-e p-10 lg:flex">
+      <aside className="dark border-border text-foreground relative hidden flex-col justify-between gap-10 overflow-hidden border-e p-10 lg:flex">
         <Link className="flex items-center gap-3" href="/">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt="ZOOKA-AI"
             className="size-11 rounded-xl"
             height={44}
-            src="/brand/zooka-mark-256.png"
+            src="/brand/flight-mark.svg"
             width={44}
           />
           <span className="text-xl font-bold tracking-wide" dir="ltr">
@@ -48,16 +48,12 @@ export function AuthBrandShell({
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            alt={
-              isArabic
-                ? "شخصية زوكا AI الروبوتية — رسم توضيحي للعلامة"
-                : "The ZOOKA-AI robot character — a brand illustration"
-            }
-            className="zk-mascot relative w-full max-w-xl object-cover"
+            alt=""
+            className="relative w-2/3 max-w-xs object-contain"
             decoding="async"
-            height={675}
-            src="/images/zooka-mascot.webp"
-            width={1200}
+            height={320}
+            src="/brand/flight-mark.svg"
+            width={320}
           />
         </div>
 
@@ -104,7 +100,7 @@ export function AuthBrandShell({
       </aside>
 
       <main className="relative flex w-full items-start justify-center px-4 pt-20 pb-10 md:items-center md:py-10">
-        <div className="zk-frame flex w-full max-w-md flex-col gap-6 px-2 py-8 sm:gap-8 sm:px-4">
+        <div className="zk-frame flex w-full max-w-md flex-col gap-6 px-2 py-8 text-foreground sm:gap-8 sm:px-4 light:bg-white light:bg-none">
           <div className="flex flex-col items-center justify-center gap-3 px-4 text-center sm:px-10">
             <Link
               aria-label="ZOOKA-AI"
@@ -116,7 +112,7 @@ export function AuthBrandShell({
                 alt=""
                 className="size-10 rounded-xl"
                 height={40}
-                src="/brand/zooka-mark-256.png"
+                src="/brand/flight-mark.svg"
                 width={40}
               />
               <span className="text-lg font-bold tracking-wide" dir="ltr">

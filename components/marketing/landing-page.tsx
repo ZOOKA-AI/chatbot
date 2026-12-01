@@ -327,7 +327,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
 
   return (
     <div
-      className="dark zk-brand bg-background text-foreground flex min-h-dvh flex-col"
+      className="bg-background text-foreground flex min-h-dvh flex-col"
       dir={dirOf(lang)}
       lang={lang}
       style={{ fontFamily: fontOf(lang) }}
@@ -335,7 +335,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
       <SiteHeader lang={lang} />
 
       <main className="flex-1">
-        <section className="zk-brand-bg relative overflow-hidden">
+        <section className="dark zk-brand zk-brand-bg zk-cinematic relative overflow-hidden">
           <div className="relative mx-auto flex w-full max-w-6xl flex-col items-center gap-5 px-5 pt-10 pb-6 text-center md:pt-14">
             <span className="zk-kicker">
               <span
@@ -484,7 +484,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
 
         <div aria-hidden="true" className="zk-section-divider" />
 
-        <section className="border-b" id="brand">
+        <section className="dark zk-brand border-b" id="brand">
           <div className="mx-auto w-full max-w-6xl px-5 py-14">
             <BrandIntro lang={lang} />
           </div>
@@ -527,7 +527,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
               },
             ].map((card) => (
               <div className="zk-card p-5" key={card.title}>
-                <span className="text-xs tracking-widest text-[#8fb2ff] uppercase">
+                <span className="text-xs tracking-widest text-blue-700 uppercase dark:text-[#8fb2ff]">
                   {card.kicker}
                 </span>
                 <h3 className="mt-2 font-medium">{card.title}</h3>
@@ -685,7 +685,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
         <section className="border-b" id="tv">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-16">
             <div className="flex flex-col gap-2">
-              <span className="text-xs tracking-widest text-[#8fb2ff] uppercase">
+              <span className="text-xs tracking-widest text-blue-700 uppercase dark:text-[#8fb2ff]">
                 ZOOKA-AI TV
               </span>
               <h2 className="text-3xl font-semibold">
@@ -736,7 +736,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
 
         <section className="border-b" id="proof">
           <div className="mx-auto w-full max-w-6xl px-5 py-16">
-            <span className="text-xs tracking-widest text-[#8fb2ff] uppercase">
+            <span className="text-xs tracking-widest text-blue-700 uppercase dark:text-[#8fb2ff]">
               {t("أرقام حقيقية", "Real numbers")}
             </span>
             <h2 className="mt-2 text-3xl font-semibold">
@@ -935,7 +935,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
         </section>
 
         <section className="mx-auto w-full max-w-6xl px-5 py-20">
-          <div className="zk-frame zk-brand-bg relative overflow-hidden px-6 py-14 text-center">
+          <div className="dark zk-brand zk-frame zk-brand-bg relative overflow-hidden px-6 py-14 text-center">
             <h2 className="text-3xl font-semibold">
               {t(
                 "جاهز؟ افتح مساحة عملك في دقيقة",

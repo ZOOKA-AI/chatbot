@@ -6,6 +6,7 @@
 
 /* custom variant for setting dark mode programmatically */
 @custom-variant dark (&:is(.dark, .dark *));
+@custom-variant light (&:where(html.light *));
 
 /* include plugins */
 @plugin "tailwindcss-animate";
@@ -496,16 +497,49 @@ body:has([data-sidebar="sidebar"]) [data-site-footer="global"] {
   position: relative;
   isolation: isolate;
 }
+.zk-cinematic::before {
+  background:
+    linear-gradient(180deg, #080d1bce, #080d1bf0),
+    url("/images/landing-hero.webp") center / cover;
+}
+.zk-workspace-intro {
+  background:
+    radial-gradient(ellipse at 92% 10%, #7655df24, transparent 48%),
+    radial-gradient(ellipse at 8% 95%, #20bfd51a, transparent 45%),
+    var(--card);
+}
+.zk-wallet {
+  background:
+    radial-gradient(ellipse at 90% 60%, #edb54c20, transparent 75%),
+    var(--card);
+  border-color: color-mix(in srgb, #cc9846 44%, var(--border));
+}
+.zk-wallet-summary {
+  position: relative;
+  padding-inline-end: clamp(4rem, 18%, 7rem);
+}
+.zk-wallet-summary::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  width: clamp(4rem, 18%, 7rem);
+  background: url("/brand/wallet-night.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+.zk-brand-bg:not(.zk-cinematic)::before {
+  background:
+    radial-gradient(55rem 38rem at 50% -8%, rgb(var(--zk-neon-b) / 0.32), transparent 62%),
+    radial-gradient(40rem 30rem at 92% 12%, rgb(var(--zk-blue) / 0.22), transparent 64%),
+    radial-gradient(36rem 28rem at 6% 40%, rgb(var(--zk-neon-a) / 0.1), transparent 66%);
+}
 .zk-brand-bg::before {
   content: "";
   pointer-events: none;
   position: absolute;
   inset: 0;
   z-index: -1;
-  background:
-    radial-gradient(55rem 38rem at 50% -8%, rgb(var(--zk-neon-b) / 0.32), transparent 62%),
-    radial-gradient(40rem 30rem at 92% 12%, rgb(var(--zk-blue) / 0.22), transparent 64%),
-    radial-gradient(36rem 28rem at 6% 40%, rgb(var(--zk-neon-a) / 0.1), transparent 66%);
 }
 .zk-brand-bg::after {
   content: "";
