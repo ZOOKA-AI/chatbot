@@ -52,7 +52,8 @@ import {
   modelIdentityLine,
 } from "@/lib/ai/providers";
 import { createExecutionLedger } from "@/lib/ai/execution-ledger";
-import { recordToolSuccess } from "@/lib/integrations/executable";
+import { recordToolExecution, recordToolSuccess } from "@/lib/integrations/executable";
+import { recordChatFailure } from "@/lib/saas/chat-failure";
 import type { RunReport } from "@/lib/ai/execution-status";
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { createDocument } from "@/lib/ai/tools/create-document";
@@ -708,6 +709,15 @@ async function POSTImpl(request: Request) {
       modelFailed = true;
       modelErrorText = describeModelProviderFailure(error, lang);
       logModelProviderFailure(error, selectedChatModel, "chat");
+      // The deployment log rotates and the row used to say only "chat_failed". The cause is now
+      // kept with the turn, classified and sanitised, so a retry can be explained later.
+      void recordChatFailure({
+        chatId: typeof id === "string" ? id : null,
+        userId: session.user.id,
+        workspaceId: workspaceContext.organizationId,
+        model: selectedChatModel,
+        error,
+      });
       if (
         error instanceof Error &&
         error.message?.includes(
@@ -803,6 +813,23 @@ async function POSTImpl(request: Request) {
               tool: entry.tool,
               executionId: entry.executionId,
             }),
+          // One row per call, success or failure. The success callback above is throttled to one
+          // per provider per 10 minutes, so it cannot answer "what did the agent actually run".
+          onExecution: (entry) => {
+            void recordToolExecution({
+              workspaceId: workspaceContext.organizationId,
+              providerId: entry.provider ?? null,
+              userId: session.user.id,
+              tool: entry.tool,
+              // The ledger always sets this on a wrapped call; the fallback keeps the type honest.
+              executionId: entry.executionId ?? `${entry.toolCallId}:${entry.tool}`,
+              status: entry.status,
+              durationMs: entry.durationMs,
+              errorCode: entry.errorCode ?? null,
+              approved: entry.approved,
+              attempts: entry.attempts,
+            });
+          },
         });
         // Every tool that acts outside ZOOKA (mail, posts, messages, invites, workflow runs,
         // commits) waits for the user's approval of that one call; a model-supplied
