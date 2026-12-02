@@ -12,19 +12,13 @@ export function StripeSetupPanel({ lang }: { lang: "ar" | "en" }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Result>(null);
   const [error, setError] = useState<string | null>(null);
+  // An in-page confirmation, not window.confirm: a native dialog blocks browser automation and
+  // screen readers handle it poorly.
+  const [confirming, setConfirming] = useState(false);
   const ar = lang === "ar";
 
   async function run(action: "stripe_account" | "stripe_setup") {
-    if (
-      action === "stripe_setup" &&
-      !window.confirm(
-        ar
-          ? "إنشاء سعرَي Pro و Business وwebhook وبوابة الاشتراكات في حساب Stripe الحالي؟ لا يتم خصم أي مبلغ."
-          : "Create the Pro and Business prices, the webhook and the billing portal in the current Stripe account? Nothing is charged."
-      )
-    ) {
-      return;
-    }
+    setConfirming(false);
     setBusy(action);
     setError(null);
     try {
@@ -64,15 +58,42 @@ export function StripeSetupPanel({ lang }: { lang: "ar" | "en" }) {
         >
           {busy === "stripe_account" ? "…" : ar ? "فحص حساب Stripe" : "Inspect Stripe account"}
         </button>
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => run("stripe_setup")}
-          className="rounded-full bg-violet-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-violet-500 disabled:opacity-50"
-        >
-          {busy === "stripe_setup" ? "…" : ar ? "إعداد الأسعار والـ webhook" : "Set up prices and webhook"}
-        </button>
+        {confirming ? null : (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => setConfirming(true)}
+            className="rounded-full bg-violet-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+          >
+            {busy === "stripe_setup" ? "…" : ar ? "إعداد الأسعار والـ webhook" : "Set up prices and webhook"}
+          </button>
+        )}
       </div>
+      {confirming ? (
+        <div role="alertdialog" className="mt-3 rounded-xl border border-violet-400/30 bg-violet-500/10 p-3">
+          <p className="text-[12px] text-white/85">
+            {ar
+              ? "سيُنشأ سعرا Pro (19$) و Business (49$) الشهريان، وwebhook، وبوابة الاشتراكات في حساب Stripe الحالي. لا يتم خصم أي مبلغ."
+              : "This creates the Pro ($19) and Business ($49) monthly prices, a webhook and the billing portal in the current Stripe account. Nothing is charged."}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => run("stripe_setup")}
+              className="rounded-full bg-violet-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-violet-500"
+            >
+              {ar ? "تأكيد الإعداد" : "Confirm setup"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              className="rounded-full border border-white/15 px-3 py-1.5 text-[12px] text-white/70"
+            >
+              {ar ? "إلغاء" : "Cancel"}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-[12px] text-rose-300">
           {error}
