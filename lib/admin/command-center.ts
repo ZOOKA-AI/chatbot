@@ -113,7 +113,19 @@ function text(value: unknown): string {
 }
 
 /** Real accounts exclude anonymous guest sessions and our own fixtures. */
-const OWNER_ACCOUNTS = sql`('helmyharoon8@gmail.com', 'zookaalmrzwq@gmail.com')`;
+// The owner's own addresses live in the environment, never in this public repository.
+// ADMIN_INTERNAL_EMAILS is a comma-separated list; when unset, nothing extra is excluded.
+const OWNER_EMAILS = (process.env.ADMIN_INTERNAL_EMAILS ?? "")
+  .split(",")
+  .map((value) => value.trim().toLowerCase())
+  .filter((value) => value.includes("@"));
+const OWNER_ACCOUNTS =
+  OWNER_EMAILS.length > 0
+    ? sql`(${sql.join(
+        OWNER_EMAILS.map((value) => sql`${value}`),
+        sql`, `
+      )})`
+    : sql`('')`;
 
 const REAL_USER = sql`"email" not like 'guest-%'
   and "email" not like '%@zooka-ai.com'

@@ -26,7 +26,6 @@ import sys
 import urllib.request
 
 BACKUP_URL = "https://zooka-ai.com/api/admin/backup"
-TOKEN_FILE = "/app/conversations/6a59a371c2ba4e8b61701eff/.zooka_backup_token"
 
 
 def load_backup(path: str | None) -> dict:
@@ -35,8 +34,6 @@ def load_backup(path: str | None) -> dict:
             return json.load(handle)
 
     token = os.environ.get("ZOOKA_BACKUP_TOKEN", "")
-    if not token and os.path.exists(TOKEN_FILE):
-        token = open(TOKEN_FILE, encoding="utf-8").read().strip()
     if not token:
         raise SystemExit("no backup token: set ZOOKA_BACKUP_TOKEN or pass --from-file")
 
@@ -45,7 +42,12 @@ def load_backup(path: str | None) -> dict:
         return json.load(response)
 
 
-OWNER_ACCOUNTS = {"helmyharoon8@gmail.com", "zookaalmrzwq@gmail.com"}
+# The owner's own addresses come from the environment, never from this public repository.
+OWNER_ACCOUNTS = {
+    value.strip().lower()
+    for value in os.environ.get("ADMIN_INTERNAL_EMAILS", "").split(",")
+    if "@" in value
+}
 
 
 def classify(email: str) -> str:
