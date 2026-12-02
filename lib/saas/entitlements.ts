@@ -6,13 +6,10 @@ import {
 import { isOwnerTestingEmail, ownerTestingEmails } from "@/lib/billing/owner-testing";
 import { hasLaunchSlot, isLaunchProgramOpen } from "@/lib/billing/launch-program";
 import { type WorkspacePlan, workspacePlans } from "@/lib/saas/plans";
-
-/**
- * Statuses that still grant paid entitlements. `past_due` is deliberately
- * excluded: paid features stop while a payment is outstanding, and resume as
- * soon as Stripe reports the subscription active again.
- */
-const ENTITLED_STATUSES = ["active", "trialing"] as const;
+import {
+  decideSubscriptionEntitlement,
+  readStripeSubscriptionState,
+} from "@/lib/saas/subscription-state";
 
 export type EntitlementGrant =
   | "subscription"
@@ -91,12 +88,30 @@ export async function getWorkspaceEntitlements(
 
   const billing = await billingRead;
   const subscription = billing?.subscription;
-  const isPaid =
-    !!subscription &&
-    subscription.plan !== "free" &&
-    (ENTITLED_STATUSES as readonly string[]).includes(subscription.status);
+  if (!subscription) {
+    return freeEntitlements;
+  }
 
-  if (!isPaid || !subscription) {
+  // A row whose own period has ended is not proof of anything: the renewal webhook
+  // was only configured on 2026-12-02, so earlier renewals never reached this row.
+  // Ask Stripe once for the live subscription before deciding, and fall back to the
+  // row plus a short grace window when Stripe cannot answer.
+  const snapshot = {
+    plan: subscription.plan,
+    status: subscription.status,
+    periodEnd: subscription.periodEnd,
+    externalSubscriptionId: subscription.externalSubscriptionId,
+  };
+  let decision = decideSubscriptionEntitlement({ subscription: snapshot });
+  if (decision.needsReconcile && subscription.externalSubscriptionId) {
+    const stripeState = await readStripeSubscriptionState(
+      subscription.externalSubscriptionId
+    );
+    if (stripeState) {
+      decision = decideSubscriptionEntitlement({ subscription: snapshot, stripeState });
+    }
+  }
+  if (!decision.entitled) {
     return freeEntitlements;
   }
 
