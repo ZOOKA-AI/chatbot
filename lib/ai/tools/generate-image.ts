@@ -1,7 +1,8 @@
 import { put } from "@vercel/blob";
 import { tool } from "ai";
 import { z } from "zod";
-import { blobPathToUrl } from "@/lib/blob-path";
+import { absoluteFileUrl, blobPathToUrl } from "@/lib/blob-path";
+import { requestOrigin } from "@/lib/app-origin";
 import { finishMediaJob, reserveFreeImage } from "@/lib/db/queries";
 import {
   anyFreeImageProvider,
@@ -103,8 +104,11 @@ export function createGenerateImage({
             addRandomSuffix: true,
           }
         );
-        const url = blobPathToUrl(stored.pathname);
-        await finishMediaJob({ id: jobId, status: "succeeded", assetUrl: url });
+        const path = blobPathToUrl(stored.pathname);
+        const url = absoluteFileUrl(path, await requestOrigin());
+        // The job row keeps the site-relative path: it is read back by code that expects it,
+        // and a host stored in the database would outlive a domain change.
+        await finishMediaJob({ id: jobId, status: "succeeded", assetUrl: path });
         return {
           url,
           provider: outcome.provider,
