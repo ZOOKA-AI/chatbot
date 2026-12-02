@@ -32,4 +32,30 @@ describe("rtlLineRuns", () => {
       { text: "Weekly plan 2026", rtl: false },
     ]);
   });
+
+  test("a word mixing scripts splits so the Latin part is not reversed", () => {
+    expect(rtlLineRuns("من PDF وDOCX معًا")).toEqual([
+      { text: "من", rtl: true },
+      { text: "PDF", rtl: false },
+      { text: "و", rtl: true, glue: true },
+      { text: "DOCX", rtl: false },
+      { text: "معًا", rtl: true },
+    ]);
+  });
+
+  test("a prefix before a brand name stays attached and in order", () => {
+    expect(rtlLineRuns("بـZOOKA")).toEqual([
+      { text: "بـ", rtl: true, glue: true },
+      { text: "ZOOKA", rtl: false },
+    ]);
+  });
+
+  test("Arabic-Indic digits read left to right, like any number", () => {
+    expect(rtlLineRuns("وأرقام ٣٢١ و321")).toEqual([
+      { text: "وأرقام", rtl: true },
+      { text: "٣٢١", rtl: false },
+      { text: "و", rtl: true, glue: true },
+      { text: "321", rtl: false },
+    ]);
+  });
 });
