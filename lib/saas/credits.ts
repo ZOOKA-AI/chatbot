@@ -39,7 +39,7 @@ function sql() {
 
 /** For tests: point the module at a disposable database. */
 export function useCreditsDatabase(url: string) {
-  client = postgres(url, { max: 1, prepare: false });
+  client = postgres(url, { max: 4, prepare: false });
 }
 
 type Tx = postgres.TransactionSql;
@@ -49,7 +49,7 @@ function wholeCredits(value: number): boolean {
 }
 
 async function lock(tx: Tx, organizationId: string) {
-  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`credits:${organizationId}`}, 0))`;
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended('credits:' || (${organizationId}::uuid)::text, 0))`;
 }
 
 async function balanceIn(tx: Tx, organizationId: string): Promise<number> {
