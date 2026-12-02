@@ -41,7 +41,49 @@ export function blobPathToUrl(pathname: string) {
   return FILES_PREFIX + pathname.split("/").map(encodeURIComponent).join("/");
 }
 
-export function blobUrlToPath(url: string) {
+/**
+ * The same file link, pinned to the app's own origin.
+ *
+ * A tool result is text the model may quote back to the person, and a bare
+ * `/api/files/...` invited it to invent a host: production 2026-12-03 showed
+ * `https://platform.zoka.ai/api/files/...` in a reply, so a customer clicking the
+ * link left zooka-ai.com with the file path. Tools now hand the model an absolute
+ * URL built here, from the request's own origin, never from model text.
+ */
+export function absoluteFileUrl(url: string, origin: string | null) {
+  if (!url.startsWith(FILES_PREFIX)) {
+    return url;
+  }
+  if (!origin) {
+    return url;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return url;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return url;
+  }
+  return `${parsed.origin}${url}`;
+}
+
+export function blobUrlToPath(input: string) {
+  // Tool results now carry absolute links (absoluteFileUrl). The path is what identifies the
+  // file; the workspace check in the callers still decides whether it may be read.
+  let url = input;
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.search || parsed.hash) {
+        return null;
+      }
+      url = parsed.pathname;
+    } catch {
+      return null;
+    }
+  }
   if (!url.startsWith(FILES_PREFIX)) {
     return null;
   }
