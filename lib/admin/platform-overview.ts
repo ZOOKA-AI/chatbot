@@ -28,17 +28,18 @@ async function scalar(query: SQL): Promise<number> {
 /**
  * Which User rows count as real accounts.
  *
- * Every anonymous session gets a throwaway row (`guest-<ts>@guest-<ts>`), and our
- * own QA, smoke and demo runs create accounts on zooka-ai.com and on plus-addressed
- * owner mailboxes. None of those are registered users, so the platform totals below
- * exclude them and count them in their own metrics instead of hiding them.
+ * Every anonymous session gets a throwaway row whose email is just `guest-<ts>`
+ * (no domain), and our own QA, smoke and demo runs create accounts on zooka-ai.com
+ * and on plus-addressed owner mailboxes. None of those are registered users, so the
+ * platform totals below exclude them and report them in their own metrics instead of
+ * hiding them.
  */
 function emailScope(column: string) {
   const col = sql.raw(column);
-  const guest = sql`(${col} ~* '^guest-[0-9]+@')`;
+  const guest = sql`(${col} ~* '^guest-[0-9]+$')`;
   const internal = sql`((${col} ~* '^(helmy|qa-test|qa\\.iso\\.alpha|solas\\.test|demo|admin|smoke-[^@]*)@zooka-ai\\.com$')
     or (${col} ~* '^helmyharoon8(\\+[^@]*)?@gmail\\.com$')
-    or (${col} ~* '^zokaalmrzwq@gmail\\.com$'))`;
+    or (${col} ~* '^zookaalmrzwq@gmail\\.com$'))`;
   return { guest, internal, real: sql`not (${guest} or ${internal})` };
 }
 
@@ -97,11 +98,11 @@ async function getPlatformAggregates(): Promise<AdminSection> {
       "platform_workspaces",
       "مساحات العمل",
       "Workspaces",
-      "Organization rows owned by a registered user",
+      "Organization rows whose owner is a registered user",
       () =>
-        scalar(
-          sql`select count(*)::int as value from "Organization" o join "User" u on u."id" = o."ownerId" where ${emailScope('u."email"').real}`
-        )
+        scalar(sql`select count(*)::int as value from "Organization" o where exists (
+          select 1 from "OrganizationMember" m join "User" u on u."id" = m."userId"
+          where m."organizationId" = o."id" and m."role" = 'owner' and ${emailScope('u."email"').real})`)
     ),
     probe("platform_chats", "المحادثات", "Conversations", "Chat (all workspaces)", () =>
       scalar(sql`select count(*)::int as value from "Chat"`)
