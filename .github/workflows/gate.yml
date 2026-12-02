@@ -54,6 +54,9 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
 
+      - name: Owner policy - public paid subscriptions stay closed
+        run: pnpm exec vitest run tests/unit/public-checkout-gate.test.ts
+
       - name: Install Chromium for browser security tests
         timeout-minutes: 15
         run: |
