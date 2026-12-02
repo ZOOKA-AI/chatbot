@@ -6,16 +6,6 @@
  */
 export type ServiceState = "operational" | "degraded" | "unavailable" | "unknown";
 
-export type InfraRow = {
-  service: string;
-  environment: string;
-  state: ServiceState;
-  detail: string;
-  /** The moment the value describes (deployment time, commit time), not the time we read it. */
-  observedAt: string | null;
-  href: string | null;
-};
-
 export type ApprovalRow = {
   id: string;
   reason: string;
@@ -48,8 +38,6 @@ export type ControlSurface = {
   readAt: string;
   environment: string;
   emergency: EmergencyState;
-  infra: InfraRow[];
   approvals: ApprovalRow[];
   events: EventRow[];
-  sources: { key: string; state: ServiceState; detail: string | null }[];
 };

@@ -1,12 +1,8 @@
+import { formatCount } from "@/lib/admin/format";
 import type { Kpi } from "@/lib/admin/command-center";
 import type { Lang } from "@/lib/i18n";
 
 import { Sparkline } from "./sparkline";
-
-function formatValue(value: number | null): string {
-  if (value === null) return "—";
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 export function KpiCard({ kpi, lang }: { kpi: Kpi; lang: Lang }) {
   const label = lang === "ar" ? kpi.labelAr : kpi.labelEn;
@@ -43,7 +39,7 @@ export function KpiCard({ kpi, lang }: { kpi: Kpi; lang: Lang }) {
         {kpi.state === "unavailable" ? (
           <span className="text-base text-amber-300">{lang === "ar" ? "غير متاحة" : "Unavailable"}</span>
         ) : (
-          formatValue(kpi.value)
+          formatCount(kpi.value)
         )}
       </p>
 

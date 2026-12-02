@@ -23,6 +23,7 @@ vi.mock("@/lib/db/queries", () => ({
 }));
 
 const { getControlSurface } = await import("@/lib/admin/control");
+const { getCommandCenter } = await import("@/lib/admin/command-center");
 
 const savedEnv = { ...process.env };
 
@@ -46,6 +47,9 @@ beforeEach(() => {
   delete process.env.VERCEL_TOKEN;
   delete process.env.VERCEL_TEAM_ID;
   delete process.env.WORKER_GITHUB_TOKEN;
+  // The sandbox itself carries a GITHUB_TOKEN that GitHub rejects; a probe test must not inherit it.
+  delete process.env.GITHUB_TOKEN;
+  delete process.env.GH_TOKEN;
 });
 
 afterEach(() => {
@@ -53,22 +57,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("control surface sources", () => {
-  it("says why Vercel and GitHub cannot be read instead of guessing a state", async () => {
-    const surface = await getControlSurface();
+/**
+ * The infrastructure probes moved to the command center's `serviceProbes`, so there is one probe set
+ * and one table instead of two. These cases hold the properties that mattered where they now live:
+ * a source we cannot read says why, production and preview are separate measured rows, and a
+ * provider that answers with an error does not throw the page away.
+ */
+describe("service probes (the one infrastructure source)", () => {
+  it("says why Vercel, GitHub and n8n cannot be read instead of guessing a state", async () => {
+    const { services } = await getCommandCenter("super_admin");
 
-    const vercel = surface.sources.find((source) => source.key === "vercel");
-    const github = surface.sources.find((source) => source.key === "github");
-    expect(vercel?.state).toBe("unavailable");
+    const vercel = services.find((service) => service.key === "vercel_production");
+    const github = services.find((service) => service.key === "github");
+    const n8n = services.find((service) => service.key === "n8n");
+
+    expect(vercel?.state).toBe("not_connected");
     expect(vercel?.detail).toContain("VERCEL_TOKEN");
-    expect(github?.state).toBe("unavailable");
-    expect(github?.detail).toContain("WORKER_GITHUB_TOKEN");
-
-    // n8n has no key in the app environment, so its row is unavailable with that reason rather
-    // than a fabricated "operational".
-    const n8n = surface.infra.find((row) => row.service === "n8n");
-    expect(n8n?.state).toBe("unavailable");
-    expect(n8n?.detail).toContain("n8n API key");
+    expect(github?.state).toBe("not_connected");
+    expect(github?.detail).toContain("GITHUB_TOKEN");
+    expect(n8n?.state).toBe("not_connected");
+    expect(n8n?.detail).toContain("N8N_API_KEY");
   });
 
   it("reports production and preview as separate rows from the deployment list", async () => {
@@ -93,21 +101,23 @@ describe("control surface sources", () => {
         return new Response(
           JSON.stringify({
             sha: "86c44cd1d3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            commit: { message: "Merge pull request #424\n\nbody", author: { date: "2026-12-02T15:29:00.000Z" } },
+            commit: { message: "Merge pull request #424\n\nbody", committer: { date: "2026-12-02T15:29:00.000Z" } },
           }),
           { status: 200 }
         );
       })
     );
 
-    const surface = await getControlSurface();
-    const production = surface.infra.find((row) => row.service === "Vercel" && row.environment === "production");
-    const preview = surface.infra.find((row) => row.service === "Vercel" && row.environment === "preview");
+    const { services } = await getCommandCenter("super_admin");
+    const production = services.find((service) => service.key === "vercel_production");
+    const preview = services.find((service) => service.key === "vercel_preview");
+    const github = services.find((service) => service.key === "github");
 
-    expect(production?.state).toBe("operational");
+    expect(production?.state).toBe("up");
     expect(production?.detail).toContain("86c44cd1d");
-    expect(production?.observedAt).toBe("2026-12-02T15:29:00.000Z");
-    expect(preview?.state).toBe("degraded");
+    expect(preview?.state).toBe("down");
+    expect(github?.state).toBe("up");
+    expect(github?.detail).toContain("main 86c44cd1d");
   });
 
   it("does not throw when a provider answers with an error", async () => {
@@ -116,11 +126,11 @@ describe("control surface sources", () => {
     process.env.WORKER_GITHUB_TOKEN = "github-token";
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })));
 
-    const surface = await getControlSurface();
-    const vercel = surface.sources.find((source) => source.key === "vercel");
-    expect(vercel?.state).toBe("unavailable");
+    const { services } = await getCommandCenter("super_admin");
+    const vercel = services.find((service) => service.key === "vercel_production");
+    expect(vercel?.state).toBe("down");
     expect(vercel?.detail).toContain("500");
-    expect(surface.infra.some((row) => row.service === "n8n")).toBe(true);
+    expect(services.some((service) => service.key === "n8n")).toBe(true);
   });
 
   it("returns the read timestamp and the runtime environment with every surface", async () => {
