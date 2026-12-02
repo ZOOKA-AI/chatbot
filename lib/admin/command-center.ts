@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 
+import { limited } from "@/lib/admin/db-limit";
 import { messageOf, stateOf } from "@/lib/admin/probe";
 import type { PlatformRoleName } from "@/lib/auth/platform-role-policy";
 import { adminDb } from "@/lib/db/queries";
@@ -99,7 +100,9 @@ function withTimeout<T>(run: () => Promise<T>, ms = QUERY_TIMEOUT_MS): Promise<T
 }
 
 async function rows(query: ReturnType<typeof sql>): Promise<Row[]> {
-  return (await withTimeout(() => adminDb().execute(query) as unknown as Promise<Row[]>)) ?? [];
+  // Every read on this page passes the same ceiling: a cold load used to hand the pooler thirty
+  // reads at once and the ones that passed six seconds were failed by the watchdog.
+  return (await withTimeout(() => limited(() => adminDb().execute(query) as unknown as Promise<Row[]>))) ?? [];
 }
 
 function num(value: unknown): number {
@@ -152,21 +155,52 @@ function fillDays(map: Map<string, number>): Trend[] {
   return out;
 }
 
-async function seriesFor(table: string, column: string, extra: ReturnType<typeof sql> | null): Promise<SeriesResult> {
+/** One branch per series: same 30-day window, same daily bucket, one round trip. */
+function seriesBranch(key: string, table: string, column: string, extra: ReturnType<typeof sql> | null) {
+  const columnRef = sql.raw(`"${column}"`);
+  const where = extra ? sql` and ${extra}` : sql``;
+  return sql`select ${key} as k, to_char(date_trunc('day', ${columnRef}), 'YYYY-MM-DD') as day, count(*)::int as value
+    from ${sql.raw(`"${table}"`)}
+    where ${columnRef} > now() - interval '${sql.raw(String(SERIES_DAYS))} days'${where}
+    group by 2`;
+}
+
+const SERIES_SOURCES: { key: string; table: string; column: string; extra: ReturnType<typeof sql> | null }[] = [
+  { key: "chats", table: "Chat", column: "createdAt", extra: null },
+  { key: "messages", table: "Message_v2", column: "createdAt", extra: null },
+  { key: "usage", table: "UsageEvent", column: "createdAt", extra: null },
+  { key: "failures", table: "UsageEvent", column: "createdAt", extra: sql`"event" = 'chat_failed'` },
+  { key: "executions", table: "AgentExecution", column: "startedAt", extra: null },
+];
+
+/**
+ * All five 30-day series in one read.
+ *
+ * They were five reads, and on a cold page one of them regularly passed the six-second stall: the
+ * chart then drew 0 while its own KPI showed the real count, because the count came from a different
+ * read that had answered. One statement cannot disagree with itself.
+ */
+async function seriesAll(): Promise<Record<string, SeriesResult>> {
   try {
-    const columnRef = sql.raw(`"${column}"`);
-    const where = extra ? sql` and ${extra}` : sql``;
-    const result = await rows(sql`
-      select to_char(date_trunc('day', ${columnRef}), 'YYYY-MM-DD') as day, count(*)::int as value
-      from ${sql.raw(`"${table}"`)}
-      where ${columnRef} > now() - interval '${sql.raw(String(SERIES_DAYS))} days'${where}
-      group by 1
-      order by 1`);
-    const map = new Map<string, number>();
-    for (const row of result) map.set(text(row.day), num(row.value));
-    return { series: fillDays(map), reason: null };
+    const result = await rows(sql`${sql.join(
+      SERIES_SOURCES.map((source) => seriesBranch(source.key, source.table, source.column, source.extra)),
+      sql` union all `
+    )}`);
+
+    const maps = new Map<string, Map<string, number>>(SERIES_SOURCES.map((source) => [source.key, new Map<string, number>()]));
+    for (const row of result) {
+      const bucket = maps.get(text(row.k));
+      if (bucket) bucket.set(text(row.day), num(row.value));
+    }
+
+    const out: Record<string, SeriesResult> = {};
+    for (const source of SERIES_SOURCES) out[source.key] = { series: fillDays(maps.get(source.key) ?? new Map()), reason: null };
+    return out;
   } catch (error) {
-    return { series: [], reason: messageOf(error) ?? stateOf(error) };
+    const reason = messageOf(error) ?? stateOf(error);
+    const out: Record<string, SeriesResult> = {};
+    for (const source of SERIES_SOURCES) out[source.key] = { series: [], reason };
+    return out;
   }
 }
 
@@ -178,19 +212,41 @@ function delta(current: number | null, previous: number | null): number | null {
 
 type Window = { current: number; previous: number };
 
-async function windowed(table: string, column: string, extra: ReturnType<typeof sql> | null): Promise<Window> {
-  const columnRef = sql.raw(`"${column}"`);
-  const where = extra ? sql` and ${extra}` : sql``;
-  const result = await rows(sql`
-    select count(*) filter (where ${columnRef} > now() - interval '7 days')::int as current,
-           count(*) filter (
-             where ${columnRef} <= now() - interval '7 days'
-               and ${columnRef} > now() - interval '14 days'
-           )::int as previous
-    from ${sql.raw(`"${table}"`)}
-    where ${columnRef} > now() - interval '14 days'${where}`);
-  const row = result[0] ?? {};
-  return { current: num(row.current), previous: num(row.previous) };
+const WINDOW_SOURCES: { key: string; table: string; extra: ReturnType<typeof sql> | null }[] = [
+  { key: "chats", table: "Chat", extra: null },
+  { key: "messages", table: "Message_v2", extra: null },
+  { key: "usage", table: "UsageEvent", extra: null },
+  { key: "failures", table: "UsageEvent", extra: sql`"event" = 'chat_failed'` },
+];
+
+/** Eight counts in one row: this window and the window before it, for four sources. */
+async function windowsAll(): Promise<Record<string, { window: Window | null; reason: string | null }>> {
+  const counts = WINDOW_SOURCES.map((source) => {
+    const columnRef = sql.raw(`"createdAt"`);
+    const where = source.extra ? sql` and ${source.extra}` : sql``;
+    return sql`(select count(*) from ${sql.raw(`"${source.table}"`)}
+        where ${columnRef} > now() - interval '7 days'${where})::int as ${sql.raw(`"${source.key}_current"`)},
+      (select count(*) from ${sql.raw(`"${source.table}"`)}
+        where ${columnRef} <= now() - interval '7 days' and ${columnRef} > now() - interval '14 days'${where})::int as ${sql.raw(`"${source.key}_previous"`)}`;
+  });
+
+  try {
+    const result = await rows(sql`select ${sql.join(counts, sql`, `)}`);
+    const row = result[0] ?? {};
+    const out: Record<string, { window: Window | null; reason: string | null }> = {};
+    for (const source of WINDOW_SOURCES) {
+      out[source.key] = {
+        window: { current: num(row[`${source.key}_current`]), previous: num(row[`${source.key}_previous`]) },
+        reason: null,
+      };
+    }
+    return out;
+  } catch (error) {
+    const reason = messageOf(error) ?? stateOf(error);
+    const out: Record<string, { window: Window | null; reason: string | null }> = {};
+    for (const source of WINDOW_SOURCES) out[source.key] = { window: null, reason };
+    return out;
+  }
 }
 
 async function usersBreakdown(): Promise<UsersBreakdown> {
@@ -275,30 +331,110 @@ async function serviceProbes(): Promise<ServiceStatus[]> {
     return { state: response.ok ? "up" : "down", detail: `HTTP ${response.status}` };
   }
 
-  const githubToken = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+  const githubToken = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? process.env.WORKER_GITHUB_TOKEN;
   const vercelToken = process.env.VERCEL_TOKEN;
+  const vercelTeam = process.env.VERCEL_TEAM_ID;
+  const vercelProject = process.env.VERCEL_PROJECT_ID ?? process.env.VERCEL_PROJECT_NAME;
   const n8nKey = process.env.N8N_API_KEY;
   const n8nUrl = process.env.N8N_API_URL ?? process.env.N8N_BASE_URL;
   const anthropic = process.env.ANTHROPIC_API_KEY;
 
-  const [database, github, vercel, n8n, neon] = await Promise.all([
+  /** The newest deployment per target, so "what is live" is a commit, not a colour. */
+  async function vercelDeployments(): Promise<ServiceStatus[]> {
+    const base = { scope: "production" as const, latencyMs: null };
+    if (!vercelToken) {
+      const detail = "لا يوجد VERCEL_TOKEN في بيئة الإنتاج";
+      return [
+        { ...base, key: "vercel_production", name: "Vercel · الإنتاج", state: "not_connected", detail },
+        { ...base, key: "vercel_preview", name: "Vercel · المعاينة", state: "not_connected", detail },
+      ];
+    }
+
+    const at = Date.now();
+    const query = new URLSearchParams({ limit: "20" });
+    if (vercelTeam) query.set("teamId", vercelTeam);
+    if (vercelProject) query.set("projectId", vercelProject);
+
+    try {
+      const response = await fetch(`https://api.vercel.com/v6/deployments?${query.toString()}`, {
+        headers: { Authorization: `Bearer ${vercelToken}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        const detail = `HTTP ${response.status}`;
+        return [
+          { ...base, key: "vercel_production", name: "Vercel · الإنتاج", state: "down", detail, latencyMs: Date.now() - at },
+          { ...base, key: "vercel_preview", name: "Vercel · المعاينة", state: "down", detail, latencyMs: Date.now() - at },
+        ];
+      }
+      const body = (await response.json()) as {
+        deployments?: { url: string; state: string; target?: string; created: number; meta?: Record<string, string> }[];
+      };
+      const list = body.deployments ?? [];
+
+      return (["production", "preview"] as const).map((target) => {
+        const newest = list.find((item) => (item.target ?? "preview") === target);
+        if (!newest) {
+          return {
+            ...base,
+            key: `vercel_${target}`,
+            name: target === "production" ? "Vercel · الإنتاج" : "Vercel · المعاينة",
+            state: "unverified" as ServiceState,
+            detail: "لا يوجد نشر لهذا الهدف في آخر 20 نشرًا",
+            latencyMs: Date.now() - at,
+          };
+        }
+        const sha = newest.meta?.githubCommitSha?.slice(0, 9) ?? "بلا التزام";
+        const when = new Date(newest.created).toISOString().slice(0, 16).replace("T", " ");
+        return {
+          ...base,
+          key: `vercel_${target}`,
+          name: target === "production" ? "Vercel · الإنتاج" : "Vercel · المعاينة",
+          state: (newest.state === "READY" ? "up" : newest.state === "ERROR" ? "down" : "unverified") as ServiceState,
+          detail: `${newest.state} · ${sha} · ${when} UTC`,
+          latencyMs: Date.now() - at,
+        };
+      });
+    } catch (error) {
+      const detail = messageOf(error) ?? "vercel read failed";
+      return [
+        { ...base, key: "vercel_production", name: "Vercel · الإنتاج", state: "down", detail, latencyMs: Date.now() - at },
+        { ...base, key: "vercel_preview", name: "Vercel · المعاينة", state: "down", detail, latencyMs: Date.now() - at },
+      ];
+    }
+  }
+
+  /** The commit main is on, so the deployed sha can be compared with the merged one. */
+  async function githubStatus(): Promise<ServiceStatus> {
+    const at = Date.now();
+    const base = { key: "github", name: "GitHub · platform", scope: "shared" as const };
+    if (!githubToken) {
+      return { ...base, state: "not_connected", detail: "لا يوجد GITHUB_TOKEN في بيئة الإنتاج", latencyMs: null };
+    }
+    try {
+      const response = await fetch("https://api.github.com/repos/ZOOKA-AI/platform/commits/main", {
+        headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      if (!response.ok) return { ...base, state: "down", detail: `HTTP ${response.status}`, latencyMs: Date.now() - at };
+      const body = (await response.json()) as { sha?: string; commit?: { message?: string; committer?: { date?: string } } };
+      const sha = body.sha?.slice(0, 9) ?? "بلا التزام";
+      const message = (body.commit?.message ?? "").split("\n")[0].slice(0, 48);
+      return { ...base, state: "up", detail: `main ${sha} · ${message}`, latencyMs: Date.now() - at };
+    } catch (error) {
+      return { ...base, state: "down", detail: messageOf(error) ?? "github read failed", latencyMs: Date.now() - at };
+    }
+  }
+
+  const [database, github, vercelRows, n8n, neon] = await Promise.all([
     timed("database", "Supabase · قاعدة الإنتاج", "production", async () => {
       await rows(sql`select 1 as value`);
       return { state: "up" as ServiceState, detail: "select 1 عبر مجمّع الإنتاج" };
     }),
-    timed("github", "GitHub", "shared", () =>
-      githubToken
-        ? http("https://api.github.com/repos/ZOOKA-AI/platform", {
-            Authorization: `Bearer ${githubToken}`,
-            Accept: "application/vnd.github+json",
-          })
-        : Promise.resolve({ state: "not_connected" as ServiceState, detail: "لا يوجد GITHUB_TOKEN في بيئة الإنتاج" })
-    ),
-    timed("vercel", "Vercel", "production", () =>
-      vercelToken
-        ? http("https://api.vercel.com/v2/user", { Authorization: `Bearer ${vercelToken}` })
-        : Promise.resolve({ state: "not_connected" as ServiceState, detail: "لا يوجد VERCEL_TOKEN في بيئة الإنتاج" })
-    ),
+    githubStatus(),
+    vercelDeployments(),
     timed("n8n", "n8n · المحرك", "shared", () =>
       n8nKey && n8nUrl
         ? http(`${n8nUrl.replace(/\/$/, "")}/healthz`, { "X-N8N-API-KEY": n8nKey })
@@ -322,7 +458,7 @@ async function serviceProbes(): Promise<ServiceStatus[]> {
     latencyMs: null,
   };
 
-  return [database, github, vercel, n8n, neon, claude];
+  return [database, ...vercelRows, github, n8n, neon, claude];
 }
 
 async function approvals(): Promise<CommandCenter["approvals"]> {
@@ -371,34 +507,33 @@ async function auditLog(): Promise<CommandCenter["audit"]> {
 }
 
 export async function getCommandCenter(role: PlatformRoleName): Promise<CommandCenter> {
-  const [users, services, approvalBlock, audit, chats, messages, usage, failures, executions] = await Promise.all([
+  // Four independent groups, each one read where it used to be several: the series and the windows
+  // are two statements instead of nine, and everything passes the shared ceiling in `limited`.
+  const [users, services, approvalBlock, audit, series, windows] = await Promise.all([
     usersBreakdown(),
     serviceProbes(),
     approvals(),
     auditLog(),
-    seriesFor("Chat", "createdAt", null),
-    seriesFor("Message_v2", "createdAt", null),
-    seriesFor("UsageEvent", "createdAt", null),
-    seriesFor("UsageEvent", "createdAt", sql`"event" = 'chat_failed'`),
-    seriesFor("AgentExecution", "startedAt", null),
+    seriesAll(),
+    windowsAll(),
   ]);
 
-  const [chatWindow, messageWindow, usageWindow, failureWindow] = await Promise.allSettled([
-    windowed("Chat", "createdAt", null),
-    windowed("Message_v2", "createdAt", null),
-    windowed("UsageEvent", "createdAt", null),
-    windowed("UsageEvent", "createdAt", sql`"event" = 'chat_failed'`),
-  ]);
+  const chats = series.chats ?? { series: [], reason: "series unavailable" };
+  const messages = series.messages ?? { series: [], reason: "series unavailable" };
+  const usage = series.usage ?? { series: [], reason: "series unavailable" };
+  const failures = series.failures ?? { series: [], reason: "series unavailable" };
+  const executions = series.executions ?? { series: [], reason: "series unavailable" };
 
-  function pair(result: PromiseSettledResult<Window>): { current: number | null; previous: number | null; reason: string | null } {
-    if (result.status === "fulfilled") return { current: result.value.current, previous: result.value.previous, reason: null };
-    return { current: null, previous: null, reason: messageOf(result.reason) ?? stateOf(result.reason) };
+  function pair(key: string): { current: number | null; previous: number | null; reason: string | null } {
+    const entry = windows[key];
+    if (!entry || !entry.window) return { current: null, previous: null, reason: entry?.reason ?? "read failed" };
+    return { current: entry.window.current, previous: entry.window.previous, reason: null };
   }
 
-  const chatPair = pair(chatWindow);
-  const messagePair = pair(messageWindow);
-  const usagePair = pair(usageWindow);
-  const failurePair = pair(failureWindow);
+  const chatPair = pair("chats");
+  const messagePair = pair("messages");
+  const usagePair = pair("usage");
+  const failurePair = pair("failures");
 
   function kpi(
     key: string,
