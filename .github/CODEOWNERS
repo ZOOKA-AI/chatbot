@@ -1,0 +1,9 @@
+# Owner approval for commercial policy and the controls that enforce it.
+/.github/CODEOWNERS @ZOOKA-AI
+/.github/workflows/ @ZOOKA-AI
+/lib/policy/ @ZOOKA-AI
+/lib/saas/commercial-launch.ts @ZOOKA-AI
+/app/(chat)/api/billing/ @ZOOKA-AI
+/app/(chat)/pricing/page.tsx @ZOOKA-AI
+/tests/unit/public-checkout-gate.test.ts @ZOOKA-AI
+/vercel.json @ZOOKA-AI
