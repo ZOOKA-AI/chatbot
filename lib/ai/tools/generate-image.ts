@@ -1,7 +1,8 @@
 import { put } from "@vercel/blob";
 import { tool } from "ai";
 import { z } from "zod";
-import { blobPathToUrl } from "@/lib/blob-path";
+import { absoluteFileUrl, blobPathToUrl } from "@/lib/blob-path";
+import { requestOrigin } from "@/lib/app-origin";
 import { finishMediaJob, reserveFreeImage } from "@/lib/db/queries";
 import {
   anyFreeImageProvider,
@@ -103,7 +104,8 @@ export function createGenerateImage({
             addRandomSuffix: true,
           }
         );
-        const url = blobPathToUrl(stored.pathname);
+        const path = blobPathToUrl(stored.pathname);
+        const url = absoluteFileUrl(path, await requestOrigin());
         await finishMediaJob({ id: jobId, status: "succeeded", assetUrl: url });
         return {
           url,
