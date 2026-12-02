@@ -13,6 +13,12 @@ import { requirePlatformRole } from "@/lib/auth/platform-role";
 import { requireWorkspaceRole } from "@/lib/auth/workspace";
 import { adminDb } from "@/lib/db/queries";
 import { agentApproval } from "@/lib/db/schema";
+import {
+  describeStripeAccount,
+  ensurePlanPrices,
+  ensurePortalConfiguration,
+  ensureWebhook,
+} from "@/lib/saas/stripe-setup";
 
 /**
  * The command center's write surface.
@@ -45,6 +51,8 @@ export async function GET() {
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("refresh") }),
+  z.object({ action: z.literal("stripe_account") }),
+  z.object({ action: z.literal("stripe_setup"), confirm: z.literal("SETUP") }),
   z.object({ action: z.literal("resync") }),
   z.object({
     action: z.literal("emergency_stop"),
@@ -58,6 +66,46 @@ const bodySchema = z.discriminatedUnion("action", [
     reason: z.string().max(2000).optional(),
   }),
 ]);
+
+async function stripeAction(action: "stripe_account" | "stripe_setup", actorUserId: string) {
+  if (action === "stripe_account") {
+    const account = await describeStripeAccount();
+    await auditAction({
+      actorUserId: actorUserId,
+      action: "billing.stripe_account",
+      target: account.id,
+      outcome: "success",
+      metadata: { mode: account.mode, chargesEnabled: account.chargesEnabled },
+    });
+    return NextResponse.json({ ok: true, account });
+  }
+
+  if (action === "stripe_setup") {
+    // Creating prices and a webhook in the payment account is reserved to super_admin.
+    const superAdmin = await requirePlatformRole("super_admin", "api.admin.control.stripe_setup");
+    if (!superAdmin || superAdmin.userId !== actorUserId) {
+      await auditAction({ actorUserId: actorUserId, action: "billing.stripe_setup", outcome: "refused" });
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+    const origin = process.env.NEXT_PUBLIC_APP_URL ?? process.env.AUTH_URL ?? null;
+    if (!origin || !origin.startsWith("https://")) {
+      return NextResponse.json({ error: "app_url_not_configured" }, { status: 503 });
+    }
+    const account = await describeStripeAccount();
+    const prices = await ensurePlanPrices();
+    const webhook = await ensureWebhook(new URL("/api/stripe/webhook", origin).toString(), actorUserId);
+    const portal = await ensurePortalConfiguration(origin, actorUserId);
+    await auditAction({
+      actorUserId: actorUserId,
+      action: "billing.stripe_setup",
+      target: account.id,
+      outcome: "success",
+      metadata: { mode: account.mode, prices, webhook, portal },
+    });
+    return NextResponse.json({ ok: true, account, prices, webhook, portal });
+  }
+  return NextResponse.json({ error: "unknown_action" }, { status: 400 });
+}
 
 export async function POST(request: Request) {
   const caller = await requireAdmin();
@@ -91,6 +139,17 @@ export async function POST(request: Request) {
         metadata: { environment: surface.environment, approvals: surface.approvals.length, events: surface.events.length },
       });
       return NextResponse.json({ ok: true, surface });
+    }
+
+    if (body.action === "stripe_account" || body.action === "stripe_setup") {
+      try {
+        return await stripeAction(body.action, caller.userId);
+      } catch (error) {
+        // Stripe's own error text names the problem (permission, mode, URL) and carries no secret.
+        const message = error instanceof Error ? error.message.slice(0, 300) : "unknown";
+        await auditAction({ actorUserId: caller.userId, action: `billing.${body.action}`, outcome: "error", metadata: { message } });
+        return NextResponse.json({ error: message }, { status: 502 });
+      }
     }
 
     if (body.action === "emergency_stop") {

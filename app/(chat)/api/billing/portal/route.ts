@@ -3,6 +3,7 @@ import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import { requireWorkspaceRole } from "@/lib/auth/workspace";
 import { getWorkspaceBilling } from "@/lib/db/queries";
 import { getStripe } from "@/lib/saas/stripe";
+import { resolvePortalConfiguration } from "@/lib/saas/stripe-setup";
 
 async function POSTImpl(request: Request) {
   const context = await requireWorkspaceRole("admin");
@@ -54,9 +55,11 @@ async function POSTImpl(request: Request) {
       );
     }
 
+    const configuration = await resolvePortalConfiguration();
     const session = await getStripe().billingPortal.sessions.create({
       customer: customerId,
       return_url: new URL("/workspace/billing", appOrigin).toString(),
+      ...(configuration ? { configuration } : {}),
     });
 
     return NextResponse.json({ url: session.url });
