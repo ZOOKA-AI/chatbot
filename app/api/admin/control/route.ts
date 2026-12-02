@@ -13,6 +13,7 @@ import { requirePlatformRole } from "@/lib/auth/platform-role";
 import { requireWorkspaceRole } from "@/lib/auth/workspace";
 import { adminDb } from "@/lib/db/queries";
 import { agentApproval } from "@/lib/db/schema";
+import { runBillingAudit } from "@/lib/admin/billing-audit";
 import {
   describeStripeAccount,
   ensurePlanPrices,
@@ -52,6 +53,7 @@ export async function GET() {
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("refresh") }),
   z.object({ action: z.literal("stripe_account") }),
+  z.object({ action: z.literal("billing_audit") }),
   z.object({ action: z.literal("stripe_setup"), confirm: z.literal("SETUP") }),
   z.object({ action: z.literal("resync") }),
   z.object({
@@ -139,6 +141,19 @@ export async function POST(request: Request) {
         metadata: { environment: surface.environment, approvals: surface.approvals.length, events: surface.events.length },
       });
       return NextResponse.json({ ok: true, surface });
+    }
+
+    if (body.action === "billing_audit") {
+      // Read-only: counts, findings and Stripe lookups. Nothing is changed anywhere.
+      const audit = await runBillingAudit();
+      await auditAction({
+        actorUserId: caller.userId,
+        action: "billing.audit",
+        target: "Subscription",
+        outcome: "success",
+        metadata: { rows: audit.totals.rows, findings: audit.findings, stripeMode: audit.stripeMode },
+      });
+      return NextResponse.json({ ok: true, audit });
     }
 
     if (body.action === "stripe_account" || body.action === "stripe_setup") {
