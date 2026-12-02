@@ -798,7 +798,8 @@ export const ThinkingMessage = () => {
       data-testid="message-assistant-loading"
     >
       <div className="flex items-start justify-start gap-3">
-        <ZookaAgentAvatar className="-mt-1" size={32} />
+        {/* Larger while working, so "ZOOKA AGENT" on the sheet can be read. */}
+        <ZookaAgentAvatar className="-mt-2" size={44} />
 
         <div className="flex w-full flex-col gap-2 md:gap-4">
           <div className="flex items-center gap-1 p-0 text-muted-foreground text-sm">
