@@ -14,5 +14,23 @@ CREATE TABLE IF NOT EXISTS "PlatformFlag" (
   "updatedAt" timestamp NOT NULL DEFAULT now()
 );
 
--- Every admin write is audited; this index keeps the newest-first read cheap as the log grows.
+-- Keeps a newest-first read of the switches cheap.
 CREATE INDEX IF NOT EXISTS "PlatformFlag_updatedAt_idx" ON "PlatformFlag" ("updatedAt");
+
+-- Same pattern as PhoneOtp (0056) and the support tables (0072/0073): RLS on with no policy,
+-- and Supabase's default anon/authenticated grants removed, so only the server-side bootstrap
+-- connection can read or flip the switch. Without this the stop could be toggled through the
+-- REST API by anyone holding the public anon key.
+ALTER TABLE "PlatformFlag" ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON public."PlatformFlag" FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON public."PlatformFlag" FROM authenticated';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'engineer_ro') THEN
+    EXECUTE 'REVOKE ALL ON public."PlatformFlag" FROM engineer_ro';
+  END IF;
+END $$;
