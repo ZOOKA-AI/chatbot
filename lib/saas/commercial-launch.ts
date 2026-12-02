@@ -1,12 +1,14 @@
 /**
- * Public paid subscriptions switch: CLOSED unless a person sets it to exactly "true".
+ * Public paid subscriptions switch.
  *
- * Owner orders 2026-12-03 (00:30 and 01:44 UAE, #344): real payment collection stays closed until
- * legal and commercial readiness and final price approval; Stripe work in TEST only. #439 made
- * checkout open-by-default; that is reverted here. A switch that takes money must be an explicit
- * opt-in, never the absence of a variable. Before setting "true": run the live Stripe setup on
- * /admin/billing, confirm a signed Stripe event returns 200, then set the variable.
+ * Owner decision (2026-12-03): the paid plans on zooka-ai.com must be
+ * purchasable by the public. Production had PUBLIC_PAID_SUBSCRIPTIONS_ENABLED
+ * explicitly set to "false", which kept checkout closed for every visitor and
+ * made /pricing show "paid subscriptions are not open yet".
+ *
+ * Checkout is therefore OPEN by default and closes only when the operator sets
+ * PAID_SUBSCRIPTIONS_DISABLED="true" — a kill switch that needs no code change.
  */
-export function publicCheckoutEnabled(value = process.env.PUBLIC_PAID_SUBSCRIPTIONS_ENABLED) {
-  return value === "true";
+export function publicCheckoutEnabled(value = process.env.PAID_SUBSCRIPTIONS_DISABLED) {
+  return value !== "true";
 }

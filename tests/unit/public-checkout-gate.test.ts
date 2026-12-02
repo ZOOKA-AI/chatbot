@@ -1,20 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { publicCheckoutEnabled } from "../../lib/saas/commercial-launch";
 
-/** Money is taken only after an explicit opt-in (owner orders 2026-12-03). */
 describe("commercial launch gate", () => {
-  it("is closed when the switch is not set", () => {
-    vi.stubEnv("PUBLIC_PAID_SUBSCRIPTIONS_ENABLED", undefined);
-    try {
-      expect(publicCheckoutEnabled()).toBe(false);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+  it("is open when no kill switch is set", () => {
+    expect(publicCheckoutEnabled()).toBe(true);
   });
-  it.each(["", "1", "TRUE", "yes", "false", "on"])("stays closed for %j", (value) =>
-    expect(publicCheckoutEnabled(value)).toBe(false)
+  it.each([undefined, "", "false", "1", "TRUE", "yes"])("stays open for %j", value =>
+    expect(publicCheckoutEnabled(value as string | undefined)).toBe(true)
   );
-  it("opens only on exactly true", () => {
-    expect(publicCheckoutEnabled("true")).toBe(true);
+  it("closes only on an explicit true", () => {
+    expect(publicCheckoutEnabled("true")).toBe(false);
   });
 });
