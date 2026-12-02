@@ -1,5 +1,6 @@
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
+import { isPlatformStopped } from "@/lib/platform/emergency-stop";
 import {
   appendAgentMessage,
   getAgentHistory,
@@ -60,6 +61,16 @@ async function POSTImpl(request: Request) {
   const context = await getWorkspaceContext();
   if (!context) {
     return new ChatbotError("unauthorized:chat").toResponse();
+  }
+
+  // The emergency stop has to stop something, or the command center button is theatre. Checked
+  // before any model call or spend, and the reason travels to the caller so the UI can say why.
+  const stop = await isPlatformStopped();
+  if (stop.stopped) {
+    return Response.json(
+      { error: "platform_paused", reason: stop.state.reason ?? null },
+      { status: 503, headers: { "cache-control": "no-store" } }
+    );
   }
 
   if (!WEBHOOK_KEY) {
