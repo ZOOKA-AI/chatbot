@@ -23,7 +23,7 @@ describe("product identity in the system prompt", () => {
   });
 
   test("the identity travels with every system prompt, reasoning models included", () => {
-    const hints = { latitude: 25.2, longitude: 55.3, city: "Dubai", country: "AE" };
+    const hints = { latitude: "25.2", longitude: "55.3", city: "Dubai", country: "AE" };
     for (const model of ["openai/gpt-4.1-mini", "xai/grok-code-fast-1-thinking"]) {
       const prompt = systemPrompt({ selectedChatModel: model, requestHints: hints });
       expect(prompt).toContain("AI workspace for service businesses");
