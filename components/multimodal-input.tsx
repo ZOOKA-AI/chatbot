@@ -106,7 +106,7 @@ function PureMultimodalInput({
   onRetry: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { unavailable: unavailableModels } = useModelAvailability();
+  const availability = useModelAvailability();
   const { width } = useWindowSize();
   const { canUseAgentMode, hasAgentPlan, agentRunsRemaining, lang, isGuest } =
     useBilling();
@@ -472,7 +472,7 @@ function PureMultimodalInput({
           }
         }}
       >
-        {agentMode && messages.length === 0 && (
+        {agentMode && availability.ready && messages.length === 0 && (
           <div className="grid gap-2" data-testid="agent-presets">
             <p className="px-2 text-sm font-medium">
               {lang === "ar"
@@ -488,7 +488,7 @@ function PureMultimodalInput({
               {agentPresets.map((preset) => {
                 // A preset is only offered when this deployment can actually call one of its
                 // models; a refused id used to leave the button failing or silently rerouting.
-                const presetModelId = resolvePresetModelId(preset, unavailableModels);
+                const presetModelId = resolvePresetModelId(preset, availability.unavailable);
                 if (!presetModelId) {
                   return null;
                 }
@@ -714,6 +714,7 @@ function PureMultimodalInput({
             />
             <LiveSessionConsole lang={lang} slug={chatId} />
             <ModelSelectorCompact
+              availability={availability}
               onModelChange={onModelChange}
               selectedModelId={selectedModelId}
             />
@@ -861,14 +862,16 @@ function PureAttachmentsButton({
 const AttachmentsButton = memo(PureAttachmentsButton);
 
 function PureModelSelectorCompact({
+  availability,
   selectedModelId,
   onModelChange,
 }: {
+  availability: ReturnType<typeof useModelAvailability>;
   selectedModelId: string;
   onModelChange?: (modelId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const { unavailable, fallbackId } = useModelAvailability();
+  const { unavailable, fallbackId } = availability;
 
   const routingOption = ROUTING_OPTIONS.find((option) => option.id === selectedModelId);
   const selectedModel = routingOption

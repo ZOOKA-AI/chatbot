@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
  */
 export function useModelAvailability() {
   const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
+  const [ready, setReady] = useState(false);
   const [fallbackId, setFallbackId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -18,6 +19,7 @@ export function useModelAvailability() {
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { unavailable?: unknown; fallback?: unknown } | null) => {
         if (!cancelled && Array.isArray(body?.unavailable)) {
+          setReady(true);
           setUnavailable(
             new Set(
               body.unavailable.filter((id): id is string => typeof id === "string")
@@ -34,5 +36,5 @@ export function useModelAvailability() {
     };
   }, []);
 
-  return { unavailable, fallbackId };
+  return { unavailable, fallbackId, ready };
 }
