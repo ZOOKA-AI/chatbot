@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The agent's face in the chat: the floating ghost from the owner's reference
- * clip, cut out per frame so it sits on any surface.
+ * clip (1000412662, 2 Dec 2026), cut out per frame so it sits on any surface,
+ * with "ZOOKA AGENT" on the sheet under its face.
  *
  * The still frame is what renders first and what stays for anyone who prefers
  * reduced motion or is on a metered connection. The animated version is a
@@ -51,6 +52,8 @@ export function ZookaAgentAvatar({
         "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full",
         "bg-[radial-gradient(circle_at_50%_30%,rgba(125,41,254,0.35),rgba(13,19,36,0.9)_70%)]",
         "ring-1 ring-[rgba(169,155,226,0.35)]",
+        // While the agent works it floats up and down; never under reduced motion.
+        motionOk && "zk-agent-bob",
         className,
       )}
       style={{ height: size, width: size }}
