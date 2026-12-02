@@ -376,12 +376,16 @@ async function POSTImpl(request: Request) {
         ? billing.subscription.plan
         : "free";
     const plan = workspacePlans[effectivePlan];
+    // The hourly cap follows the same plan source as every other limit: a paid subscription,
+    // the launch program or owner testing. It read the Stripe subscription alone, so an
+    // owner-testing or launch account had Pro features with the free 10-per-hour cap.
+    const hourlyPlan = entitlements.plan === "free" ? effectivePlan : entitlements.plan;
     const hourlyLimit =
       userType === "guest"
         ? entitlementsByUserType.guest.maxMessagesPerHour
-        : effectivePlan === "business"
+        : hourlyPlan === "business"
           ? 100
-          : effectivePlan === "pro"
+          : hourlyPlan === "pro"
             ? 40
             : entitlementsByUserType.regular.maxMessagesPerHour;
 
