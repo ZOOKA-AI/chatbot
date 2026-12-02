@@ -119,8 +119,13 @@ async function Dashboard() {
         </p>
         <h1 className="mt-1 font-bold text-2xl tracking-tight md:text-3xl">
           {t("مرحباً بك في ZOOKA-AI", "Welcome to ZOOKA-AI")}
+          {firstName ? " " : null}
           {firstName ? (
-            <span className="block font-medium text-base text-muted-foreground md:inline md:ps-2">
+            // dir="auto" isolates a Latin name inside Arabic text, so it no longer fuses with "ZOOKA-AI".
+            <span
+              className="block font-medium text-base text-muted-foreground md:inline"
+              dir="auto"
+            >
               {firstName}
             </span>
           ) : null}

@@ -148,8 +148,8 @@ async function IntegrationsPage({
         </h1>
         <p className="text-muted-foreground text-sm">
           {isArabic
-            ? "يستخدم الوكيل Google Drive للقراءة، وGmail للبحث والقراءة والإرسال عند تفعيل الاتصال في مساحة العمل. لا تتوفر تكاملات Notion وShopify."
-            : "The Agent can use Google Drive read-only, and Gmail to search, read and send, when connected to this workspace. Notion and Shopify are unavailable."}
+            ? "يستخدم الوكيل Google Drive للقراءة، وGmail للبحث والقراءة والإرسال عند تفعيل الاتصال في مساحة العمل. بعد ربط الخدمة بمساحة العمل، يستطيع الوكيل أيضًا البحث في Notion وعرض المنتجات أو عدّ الطلبات في Shopify."
+            : "The Agent can use Google Drive read-only, and Gmail to search, read and send, when connected to this workspace. With a workspace connection, the Agent can also search Notion and list products or count orders in Shopify."}
         </p>
       </header>
 
