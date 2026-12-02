@@ -70,3 +70,13 @@ describe("sameOriginFileLinks", () => {
     ).toBe("/api/files/o/e/f.pdf ");
   });
 });
+
+describe("blobUrlToPath accepts the absolute links tools now return", () => {
+  test("maps an absolute same-path link back to the stored path, and refuses query strings", async () => {
+    const { blobPathToUrl, blobUrlToPath } = await import("@/lib/blob-path");
+    const relative = blobPathToUrl("org-1/exports/file.pdf");
+    expect(blobUrlToPath(`https://zooka-ai.com${relative}`)).toBe(blobUrlToPath(relative));
+    expect(blobUrlToPath(`https://zooka-ai.com${relative}?x=1`)).toBeNull();
+    expect(blobUrlToPath("https://zooka-ai.com/not-files/x")).toBeNull();
+  });
+});

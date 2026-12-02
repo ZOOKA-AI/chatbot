@@ -69,7 +69,21 @@ export function absoluteFileUrl(url: string, origin: string | null) {
   return `${parsed.origin}${url}`;
 }
 
-export function blobUrlToPath(url: string) {
+export function blobUrlToPath(input: string) {
+  // Tool results now carry absolute links (absoluteFileUrl). The path is what identifies the
+  // file; the workspace check in the callers still decides whether it may be read.
+  let url = input;
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.search || parsed.hash) {
+        return null;
+      }
+      url = parsed.pathname;
+    } catch {
+      return null;
+    }
+  }
   if (!url.startsWith(FILES_PREFIX)) {
     return null;
   }

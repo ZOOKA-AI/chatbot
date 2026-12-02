@@ -106,7 +106,9 @@ export function createGenerateImage({
         );
         const path = blobPathToUrl(stored.pathname);
         const url = absoluteFileUrl(path, await requestOrigin());
-        await finishMediaJob({ id: jobId, status: "succeeded", assetUrl: url });
+        // The job row keeps the site-relative path: it is read back by code that expects it,
+        // and a host stored in the database would outlive a domain change.
+        await finishMediaJob({ id: jobId, status: "succeeded", assetUrl: path });
         return {
           url,
           provider: outcome.provider,
