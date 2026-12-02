@@ -96,7 +96,7 @@ describe("admin overview rendering", () => {
       await vi.waitFor(() => expect(stream.html()).toContain("Workspace members"));
       expect(stream.html()).toContain("Loading");
       expect(stream.html()).not.toContain("unavailable right now");
-      await vi.advanceTimersByTimeAsync(8000);
+      await vi.advanceTimersByTimeAsync(10_000);
       expect(await stream.finished).toContain("unavailable right now");
       expect(stream.html()).toContain('href="/admin"');
       expect(getCommandOverview).toHaveBeenCalledWith(admin.organizationId);
