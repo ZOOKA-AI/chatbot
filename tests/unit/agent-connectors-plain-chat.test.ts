@@ -41,6 +41,12 @@ describe("connector health reaches plain chat, content and writes do not", () =>
     expect(ROUTE).toMatch(/do not say it is unavailable or impossible: say "Agent mode is off"/);
   });
 
+  it("directs Agent mode to discover and run tenant-scoped Notion and Shopify reads", () => {
+    expect(ROUTE).toMatch(/agentAccessAuthorized\s*\? createConnectorTools/);
+    expect(ROUTE).toMatch(/Notion and Shopify, use describeConnector .*?runConnectorRead/);
+    expect(ROUTE).not.toContain("Notion and Shopify are unavailable");
+  });
+
   it("the status tools are reads, never an approval card; writes still need approval on the server", () => {
     for (const name of ["listConnectorMatrix", "testConnectorConnection", "describeConnector"]) {
       expect(requiresHumanApproval(name)).toBe(false);
