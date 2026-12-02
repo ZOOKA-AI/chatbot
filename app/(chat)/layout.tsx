@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
+import { BackgroundScene } from "@/components/brand/background-scene";
 import { BillingProvider } from "@/components/billing-provider";
 import { DataStreamProvider } from "@/components/data-stream-provider";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
@@ -95,7 +96,8 @@ async function SidebarWrapper({ children }: { children: React.ReactNode }) {
               : undefined
           }
         />
-        <SidebarInset className="zk-surface-reference">
+        <SidebarInset className="zk-surface-reference isolate">
+          <BackgroundScene />
           {children}
           <MobileBottomNav
             isPlatformAdmin={isPlatformAdmin}
