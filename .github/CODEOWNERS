@@ -7,3 +7,7 @@
 /app/(chat)/pricing/page.tsx @ZOOKA-AI
 /tests/unit/public-checkout-gate.test.ts @ZOOKA-AI
 /vercel.json @ZOOKA-AI
+/package.json @ZOOKA-AI
+/pnpm-lock.yaml @ZOOKA-AI
+/next.config.* @ZOOKA-AI
+/vitest.config.* @ZOOKA-AI
