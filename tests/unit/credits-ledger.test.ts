@@ -72,6 +72,14 @@ describe.skipIf(!ready)("credit ledger on PostgreSQL", () => {
     expect(await creditBalance(ORG)).toBe(1000);
   });
 
+  test("rejects a global key reused for a different workspace or operation", async () => {
+    const key = "topup:cs_test_1";
+    expect(await grantCredits({ organizationId: OTHER, credits: 1000, key }))
+      .toMatchObject({ ok: false, reason: "key_conflict", balance: 0 });
+    expect(await spendCredits({ organizationId: ORG, credits: 100, key }))
+      .toMatchObject({ ok: false, reason: "key_conflict", balance: 1000 });
+  });
+
   test("a spend larger than the balance is refused and writes nothing", async () => {
     const refused = await spendCredits({ organizationId: ORG, credits: 5000, key: "spend:too-much" });
     expect(refused).toMatchObject({ ok: false, reason: "insufficient", balance: 1000 });
