@@ -22,9 +22,13 @@
  * agent's source footage (see public/agent), so it is no longer offered as a
  * page background and the workspace slot moves to "warm-deep".
  *
- * The slot assignment below is a tone-based proposal, so `confirmed` is false
- * everywhere: it says which clip is a plausible fit for a page, not that the
- * owner approved it. Nothing renders a clip that is not in this table, and the
+ * 2 Dec 2026: the owner sent the full set again (12 clips plus two stills) and
+ * delegated the mapping ("use them for backgrounds and logo as you see fit").
+ * Four clips were new and are added below. Looking at what each clip SHOWS
+ * (CLIP_CONTENT) changed the mapping: the tone-only proposal had put ghost-kitchen
+ * footage behind the wallet and the sign-in form, and the wallet clip behind the
+ * marketing hero. Slots are now assigned by content and marked confirmed under
+ * that delegation. Nothing renders a clip that is not in this table, and the
  * unit test fails if a slot points at a file that does not exist.
  */
 
@@ -38,6 +42,10 @@ export const VIDEO_CLIP_IDS = [
   "warm-motion",
   "warm-still",
   "warm-rich",
+  "zooka-z-teal",
+  "zooka-z-clouds",
+  "wallet-jungle",
+  "pharaoh",
 ] as const;
 
 export type VideoClipId = (typeof VIDEO_CLIP_IDS)[number];
@@ -74,6 +82,34 @@ export const CLIP_TONES: Record<VideoClipId, ClipTone> = {
   "warm-motion": { brightness: 56.1, motion: 22.2, warmth: 11.4 },
   "warm-still": { brightness: 62.1, motion: 7.9, warmth: 12.4 },
   "warm-rich": { brightness: 53.5, motion: 15.5, warmth: 34.6 },
+  // Measured at 4 fps on 116x208 frames, same method as above.
+  "zooka-z-teal": { brightness: 109.6, motion: 5.2, warmth: -121.5 },
+  "zooka-z-clouds": { brightness: 211.9, motion: 4.1, warmth: -26.4 },
+  "wallet-jungle": { brightness: 77.8, motion: 5.0, warmth: -56.0 },
+  pharaoh: { brightness: 82.2, motion: 4.6, warmth: 34.3 },
+};
+
+/** What each clip shows, checked frame by frame on 2 Dec 2026. */
+export const CLIP_CONTENT: Record<VideoClipId, string> = {
+  "cool-deep":
+    "the zooka wordmark over a gold wallet with coins in a blue paper jungle",
+  "light-neutral":
+    "the zooka wordmark over a phone with a wallet card, plants, white",
+  "light-warm":
+    "the zooka wordmark over a phone with a play button and coins, violet",
+  "light-cool": "a phone with app tiles floating around it, light grey",
+  "warm-deep": "the ghost agent in a copper kitchen",
+  "deep-neutral": "the ghost agent in a copper kitchen, wide",
+  "warm-motion": "the ghost agent flying in a copper kitchen",
+  "warm-still":
+    "the ghost agent in a copper kitchen, close (the agent source footage)",
+  "warm-rich": "the ghost agent in a copper kitchen, steam",
+  "zooka-z-teal": "the rainbow Z with leaves and the zooka wordmark on teal",
+  "zooka-z-clouds":
+    "the pastel Z rising through clouds under the zooka wordmark",
+  "wallet-jungle":
+    "a wallet filling with coins in a blue paper jungle, no wordmark",
+  pharaoh: "a golden pharaoh bust, slow turn",
 };
 
 export type SlotAssignment = {
@@ -86,24 +122,27 @@ export type SlotAssignment = {
 
 export const VIDEO_BACKGROUNDS: Record<VideoSlot, SlotAssignment> = {
   "marketing-hero": {
-    clip: "cool-deep",
-    confirmed: false,
-    rationale: "dark and strongly cool with the highest contrast: cinematic tech",
+    clip: "zooka-z-clouds",
+    confirmed: true,
+    rationale:
+      "the brand Z rising through clouds: the identity itself, bright and calm",
   },
   auth: {
-    clip: "deep-neutral",
-    confirmed: false,
-    rationale: "darkest headroom, so the logo and the form keep full contrast",
+    clip: "pharaoh",
+    confirmed: true,
+    rationale:
+      "the pharaoh bust: the Egyptian heritage line, slow and quiet behind a form",
   },
   wallet: {
-    clip: "warm-rich",
-    confirmed: false,
-    rationale: "the warmest clip, closest to the gold balance treatment",
+    clip: "cool-deep",
+    confirmed: true,
+    rationale: "the zooka wallet filling with coins: literally the wallet",
   },
   workspace: {
-    clip: "warm-deep",
-    confirmed: false,
-    rationale: "dark and warm with moderate movement, quiet enough behind text",
+    clip: null,
+    confirmed: true,
+    rationale:
+      "the workspace stays on the static reference surface: text and numbers first",
   },
   chat: {
     clip: null,
@@ -111,19 +150,19 @@ export const VIDEO_BACKGROUNDS: Record<VideoSlot, SlotAssignment> = {
     rationale: "the owner asked for a plain dark chat background, so no clip",
   },
   studio: {
-    clip: "warm-motion",
-    confirmed: false,
-    rationale: "most movement in the set: creative and cinematic",
+    clip: "light-warm",
+    confirmed: true,
+    rationale: "zooka on a phone with a play button: create and publish",
   },
   tv: {
-    clip: "light-neutral",
-    confirmed: false,
-    rationale: "bright and neutral, which reads on a video shelf",
+    clip: "light-cool",
+    confirmed: true,
+    rationale: "a phone with apps floating around it: watch and apps",
   },
   loading: {
-    clip: "cool-deep",
-    confirmed: false,
-    rationale: "same cool tone as the hero, so the transition does not jump",
+    clip: "zooka-z-teal",
+    confirmed: true,
+    rationale: "the rainbow Z on teal: the brand mark while something loads",
   },
 };
 

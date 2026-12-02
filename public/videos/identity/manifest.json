@@ -97,5 +97,49 @@
     "height": 832,
     "duration_s": 5.209,
     "audio": false
+  },
+  "zooka-z-teal": {
+    "source_file": "1000412652.mp4",
+    "mp4_bytes": 124889,
+    "webm_bytes": 134840,
+    "poster_bytes": 11738,
+    "sha256_mp4": "4fc6a6d022959f5d",
+    "width": 464,
+    "height": 832,
+    "duration_s": 5.208,
+    "audio": false
+  },
+  "zooka-z-clouds": {
+    "source_file": "1000412654.mp4",
+    "mp4_bytes": 77812,
+    "webm_bytes": 74100,
+    "poster_bytes": 11928,
+    "sha256_mp4": "b859e92ca3dda56b",
+    "width": 464,
+    "height": 832,
+    "duration_s": 5.208,
+    "audio": false
+  },
+  "wallet-jungle": {
+    "source_file": "1000412653.mp4",
+    "mp4_bytes": 197592,
+    "webm_bytes": 383993,
+    "poster_bytes": 39956,
+    "sha256_mp4": "66f93a912abeaeec",
+    "width": 464,
+    "height": 832,
+    "duration_s": 5.208,
+    "audio": false
+  },
+  "pharaoh": {
+    "source_file": "1000412659.mp4",
+    "mp4_bytes": 144745,
+    "webm_bytes": 252562,
+    "poster_bytes": 33984,
+    "sha256_mp4": "05b6d46a4e64dbca",
+    "width": 464,
+    "height": 832,
+    "duration_s": 5.208,
+    "audio": false
   }
 }
