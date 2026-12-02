@@ -172,7 +172,7 @@
       "minimatch@>=7.0.0 <11.0.1": "11.0.1",
       "esbuild@<0.25.0": "0.25.12",
       "@opentelemetry/core@<2.8.0": "2.8.0",
-      "glob@>=9.0.0 <13.0.7": "13.0.7"
+      "glob@>=9.0.0 <14.0.6": "14.0.6"
     }
   },
   "description": "ZOOKA-AI — unified AI platform for intelligent agents, automation, creative studio, integrations and business workflows.",
