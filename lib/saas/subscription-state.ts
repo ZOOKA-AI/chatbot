@@ -1,9 +1,9 @@
 /**
  * Whether a subscription row still grants paid features, and when to ask Stripe instead.
  *
- * The row is a cache of Stripe's state, and the cache can be stale: the webhook that
- * carries a renewal was only configured on 2026-12-02, so every renewal before that
- * never reached us. A row can therefore say "active" with a `periodEnd` in the past
+ * The row is a cache of Stripe's state, and the cache can be stale: no live webhook was
+ * configured until the setup on /admin/billing (#430), so renewals before that never
+ * reached us. A row can therefore say "active" with a `periodEnd` in the past
  * while the customer is genuinely paying (a 19 USD invoice was paid in the last thirty
  * days). Dropping someone to free because of that date alone punishes a paying
  * customer for our own missing webhook.
@@ -122,6 +122,14 @@ export function decideSubscriptionEntitlement({
  * silently downgrade anyone either. `null` means "no answer", which the decision
  * treats as the row's own state plus the grace window.
  */
+const STATE_CACHE_MS = 10 * 60 * 1000;
+const stateCache = new Map<string, { at: number; value: StripeSubscriptionState }>();
+
+/** Test hook: forget cached Stripe answers. */
+export function clearStripeStateCache() {
+  stateCache.clear();
+}
+
 export async function readStripeSubscriptionState(
   externalSubscriptionId: string | null | undefined,
   timeoutMs = STRIPE_READ_TIMEOUT_MS
@@ -129,6 +137,23 @@ export async function readStripeSubscriptionState(
   if (!externalSubscriptionId) {
     return null;
   }
+  // Entitlements are read on every request; one answer per subscription per ten minutes is
+  // enough, and only real answers are kept (a timeout or error is asked again next time).
+  const hit = stateCache.get(externalSubscriptionId);
+  if (hit && Date.now() - hit.at < STATE_CACHE_MS) {
+    return hit.value;
+  }
+  const value = await readStripeSubscriptionStateUncached(externalSubscriptionId, timeoutMs);
+  if (value) {
+    stateCache.set(externalSubscriptionId, { at: Date.now(), value });
+  }
+  return value;
+}
+
+async function readStripeSubscriptionStateUncached(
+  externalSubscriptionId: string,
+  timeoutMs: number
+): Promise<StripeSubscriptionState> {
   try {
     const { getStripe } = await import("@/lib/saas/stripe");
     const stripe = getStripe();
@@ -141,9 +166,18 @@ export async function readStripeSubscriptionState(
       read.catch(() => undefined);
       return null;
     }
-    const periodEndSeconds = (
-      subscription as unknown as { current_period_end?: number }
-    ).current_period_end;
+    // Since Stripe API 2025-03-31 the period lives on the subscription items, not on the
+    // subscription (stripe-node 23 here). Reading only the old field returned null for every
+    // subscription and would have dropped paying customers to free once the grace ran out.
+    const shape = subscription as unknown as {
+      current_period_end?: number;
+      items?: { data?: Array<{ current_period_end?: number }> };
+    };
+    const itemEnds = (shape.items?.data ?? [])
+      .map((item) => item.current_period_end)
+      .filter((value): value is number => typeof value === "number");
+    const periodEndSeconds =
+      shape.current_period_end ?? (itemEnds.length > 0 ? Math.max(...itemEnds) : undefined);
     return {
       status: subscription.status,
       currentPeriodEnd: periodEndSeconds

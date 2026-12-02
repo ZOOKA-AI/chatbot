@@ -92,8 +92,8 @@ export async function getWorkspaceEntitlements(
     return freeEntitlements;
   }
 
-  // A row whose own period has ended is not proof of anything: the renewal webhook
-  // was only configured on 2026-12-02, so earlier renewals never reached this row.
+  // A row whose own period has ended is not proof of anything: no live renewal webhook
+  // was configured before the /admin/billing setup, so earlier renewals never reached this row.
   // Ask Stripe once for the live subscription before deciding, and fall back to the
   // row plus a short grace window when Stripe cannot answer.
   const snapshot = {

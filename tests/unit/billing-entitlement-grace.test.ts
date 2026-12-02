@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 /**
  * Defect: a workspace stayed on Pro after `periodEnd` had passed, because the read
- * trusted `status: active` alone. The opposite mistake is worse: the renewal webhook
- * was only configured on 2026-12-02, so a paying customer's row can also carry a past
- * `periodEnd`. These tests pin the rule that replaced the bare status check.
+ * trusted `status: active` alone. The opposite mistake is worse: no live renewal webhook
+ * was configured before the /admin/billing setup, so a paying customer's row can also
+ * carry a past `periodEnd`. These tests pin the rule that replaced the bare status check.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -35,6 +35,7 @@ vi.mock("@/lib/billing/launch-program", () => ({
 import { getWorkspaceEntitlements } from "@/lib/saas/entitlements";
 import {
   SUBSCRIPTION_GRACE_DAYS,
+  clearStripeStateCache,
   decideSubscriptionEntitlement,
 } from "@/lib/saas/subscription-state";
 
@@ -160,6 +161,36 @@ describe("decideSubscriptionEntitlement", () => {
 });
 
 describe("getWorkspaceEntitlements reconciliation", () => {
+  beforeEach(() => {
+    clearStripeStateCache();
+  });
+
+  test("Stripe's current API puts the period on the items: a paying customer still keeps Pro", async () => {
+    mocks.billing.mockResolvedValue(billingWith({ periodEnd: daysAgo(9) }));
+    mocks.retrieve.mockResolvedValue({
+      status: "active",
+      items: { data: [{ current_period_end: Math.floor((NOW.getTime() + 20 * DAY) / 1000) }] },
+    });
+
+    const entitlements = await getWorkspaceEntitlements("org_one");
+
+    expect(entitlements.plan).toBe("pro");
+    expect(entitlements.isPaid).toBe(true);
+  });
+
+  test("one Stripe answer per subscription is reused instead of a call on every request", async () => {
+    mocks.billing.mockResolvedValue(billingWith({ periodEnd: daysAgo(9) }));
+    mocks.retrieve.mockResolvedValue({
+      status: "active",
+      items: { data: [{ current_period_end: Math.floor((NOW.getTime() + 20 * DAY) / 1000) }] },
+    });
+
+    await getWorkspaceEntitlements("org_one");
+    await getWorkspaceEntitlements("org_one");
+
+    expect(mocks.retrieve).toHaveBeenCalledTimes(1);
+  });
+
   test("a paying customer whose row has a past periodEnd keeps Pro because Stripe says active", async () => {
     mocks.billing.mockResolvedValue(billingWith({ periodEnd: daysAgo(9) }));
     mocks.retrieve.mockResolvedValue({

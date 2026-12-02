@@ -46,6 +46,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.auth.mockResolvedValue(context);
   process.env.NEXT_PUBLIC_APP_URL = "https://zooka-ai.com";
+  // The route refuses before reaching the portal when no key is configured; CI has none.
+  process.env.STRIPE_SECRET_KEY = "unit-test-placeholder";
 });
 
 describe("POST /api/billing/portal", () => {
