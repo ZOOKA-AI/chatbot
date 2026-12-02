@@ -9,6 +9,7 @@ import {
   wrapLanguageModel,
 } from "ai";
 import { isTestEnvironment } from "../constants";
+import { gatewayDeniedModelIds } from "./routing/registry";
 
 const THINKING_SUFFIX_REGEX = /-thinking$/;
 
@@ -365,5 +366,15 @@ export function getArtifactModel() {
   if (USE_DIRECT_GOOGLE) {
     return googleWithKey(DIRECT_MODEL);
   }
-  return gatewayModel("anthropic/claude-haiku-4.5");
+  return gatewayModel(ARTIFACT_GATEWAY_MODEL);
 }
+
+/**
+ * The model that writes documents, sheets and code through the gateway. It was
+ * anthropic/claude-haiku-4.5, which this account's gateway refuses (production 2026-11-29,
+ * preview 2026-12-02): the chat route already substitutes it, but every createDocument and
+ * updateDocument failed outright. A refused model is never used here.
+ */
+export const ARTIFACT_GATEWAY_MODEL = gatewayDeniedModelIds().includes("anthropic/claude-haiku-4.5")
+  ? GATEWAY_FALLBACK_MODEL
+  : "anthropic/claude-haiku-4.5";
