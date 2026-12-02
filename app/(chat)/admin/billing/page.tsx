@@ -1,5 +1,6 @@
 import { AdminDenied, adminPageContext } from "@/lib/admin/page-guard";
 import { getBilling } from "@/lib/admin/sections";
+import { StripeSetupPanel } from "@/components/admin/stripe-setup-panel";
 import { MetricGrid, SectionView } from "@/components/admin/ui";
 import type { Metric } from "@/lib/admin/types";
 
@@ -46,6 +47,7 @@ export default async function BillingPage() {
           plan={billing.plan} status={billing.status} periodEnd={billing.periodEnd ?? "—"}
         </p>
       </div>
+      <StripeSetupPanel lang={lang === "ar" ? "ar" : "en"} />
     </SectionView>
   );
 }
