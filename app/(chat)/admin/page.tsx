@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 
+import { ControlPanel } from "@/components/admin/control-panel";
 import { KpiCard } from "@/components/admin/dashboard/kpi-card";
 import { RefreshButton } from "@/components/admin/dashboard/refresh-button";
 import { ServiceTable } from "@/components/admin/dashboard/service-table";
@@ -164,6 +165,7 @@ async function CommandCenterContent({ lang, loadCenter }: { lang: Lang; loadCent
 
   return (
     <div className="flex flex-col gap-4">
+      <ControlPanel lang={lang} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
