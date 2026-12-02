@@ -17,6 +17,7 @@ import {
   organizationMember,
   usageEvent,
 } from "@/lib/db/schema";
+import { limited } from "@/lib/admin/db-limit";
 import { messageOf, probe, probeRows } from "@/lib/admin/probe";
 import { readWorkspaceCounts, type WorkspaceCounts } from "@/lib/admin/workspace-counts";
 import type { AdminSection, AdminTable, Metric } from "@/lib/admin/types";
@@ -51,7 +52,8 @@ export async function getCommandOverview(organizationId: string): Promise<AdminS
           { key: "started", labelAr: "البداية", labelEn: "Started" },
         ],
       },
-      async () => {
+      async () =>
+        limited(async () => {
         const rows = await db
           .select({
             tool: agentExecution.tool,
@@ -70,7 +72,7 @@ export async function getCommandOverview(organizationId: string): Promise<AdminS
             row.durationMs === null ? null : Math.round((row.durationMs / 1000) * 10) / 10,
           started: row.startedAt?.toISOString().slice(0, 16).replace("T", " ") ?? null,
         }));
-      }
+      })
     ),
     probeRows(
       {
@@ -83,7 +85,8 @@ export async function getCommandOverview(organizationId: string): Promise<AdminS
           { key: "time", labelAr: "الوقت", labelEn: "Time" },
         ],
       },
-      async () => {
+      async () =>
+        limited(async () => {
         const rows = await db
           .select({
             event: usageEvent.event,
@@ -99,7 +102,7 @@ export async function getCommandOverview(organizationId: string): Promise<AdminS
           quantity: row.quantity,
           time: row.createdAt?.toISOString().slice(0, 16).replace("T", " ") ?? null,
         }));
-      }
+      })
     ),
   ]);
 

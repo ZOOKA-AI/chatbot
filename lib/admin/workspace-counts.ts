@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 
+import { limited } from "@/lib/admin/db-limit";
 import { adminDb } from "@/lib/db/queries";
 import { asFiniteNumber } from "@/lib/admin/format";
 
@@ -38,7 +39,7 @@ export type WorkspaceCounts = {
 const TIMEOUT_MS = 8000;
 
 export async function readWorkspaceCounts(organizationId: string, today: Date): Promise<WorkspaceCounts> {
-  const query = adminDb().execute(sql`
+  const query = limited(() => adminDb().execute(sql`
     select
       (select count(*) from "OrganizationMember" where "organizationId" = ${organizationId}::uuid)::int as "members",
       (select count(*) from "OrganizationMember" where "organizationId" = ${organizationId}::uuid and "createdAt" >= ${today})::int as "newMembersToday",
@@ -55,7 +56,7 @@ export async function readWorkspaceCounts(organizationId: string, today: Date): 
       (select count(*) from "BrowserSession" where "organizationId" = ${organizationId})::int as "browserSessions",
       (select count(*) from "MailMessage" where "organizationId" = ${organizationId}::uuid)::int as "mailMessages",
       (select count(*) from "UsageEvent" where "organizationId" = ${organizationId}::uuid)::int as "usageEvents"
-  `);
+  `));
 
   const row = await withTimeout(query, "workspace counts");
   const first = (row as unknown as Record<string, unknown>[])[0] ?? {};

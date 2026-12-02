@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import type { ControlSurface, InfraRow, ServiceState } from "@/lib/admin/control-types";
+import type { ControlSurface } from "@/lib/admin/control-types";
 
 /**
  * The command center's action surface.
@@ -14,20 +14,6 @@ import type { ControlSurface, InfraRow, ServiceState } from "@/lib/admin/control
 const MIN_REASON = 8;
 const MIN_REJECTION = 4;
 
-const STATE_STYLE: Record<ServiceState, string> = {
-  operational: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
-  degraded: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-  unavailable: "border-rose-400/30 bg-rose-400/10 text-rose-300",
-  unknown: "border-white/15 bg-white/5 text-white/60",
-};
-
-const STATE_LABEL = {
-  operational: { ar: "يعمل", en: "operational" },
-  degraded: { ar: "متدهور", en: "degraded" },
-  unavailable: { ar: "غير متاح", en: "unavailable" },
-  unknown: { ar: "غير معروف", en: "unknown" },
-} as const;
-
 function timeOf(iso: string | null, lang: "ar" | "en"): string {
   if (!iso) return lang === "ar" ? "غير متاح" : "unavailable";
   return new Date(iso).toLocaleString(lang === "ar" ? "ar-AE" : "en-GB", {
@@ -35,14 +21,6 @@ function timeOf(iso: string | null, lang: "ar" | "en"): string {
     timeStyle: "short",
     timeZone: "Asia/Dubai",
   });
-}
-
-function Badge({ state, lang }: { state: ServiceState; lang: "ar" | "en" }) {
-  return (
-    <span className={`rounded-full border px-2 py-0.5 text-[10px] ${STATE_STYLE[state]}`}>
-      {lang === "ar" ? STATE_LABEL[state].ar : STATE_LABEL[state].en}
-    </span>
-  );
 }
 
 export function ControlPanel({ lang }: { lang: "ar" | "en" }) {
@@ -176,130 +154,6 @@ export function ControlPanel({ lang }: { lang: "ar" | "en" }) {
 
         {notice ? <p className="mt-2 text-[11px] text-emerald-300">{notice}</p> : null}
         {error ? <p role="alert" className="mt-2 text-[11px] text-rose-300">{error}</p> : null}
-      </div>
-
-      <div className="rounded-xl border border-white/10 bg-[#0f1726] p-3">
-        <h2 className="mb-3 text-sm font-semibold text-white">{t("حالة البنية والنشر", "Infrastructure and deployment")}</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] text-start text-xs">
-            <thead className="text-[10px] uppercase tracking-wide text-white/35">
-              <tr>
-                <th className="py-1 text-start">{t("الخدمة", "Service")}</th>
-                <th className="py-1 text-start">{t("البيئة", "Environment")}</th>
-                <th className="py-1 text-start">{t("الحالة", "State")}</th>
-                <th className="py-1 text-start">{t("التفصيل", "Detail")}</th>
-                <th className="py-1 text-start">{t("وقت القياس", "Observed")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {(surface?.infra ?? []).map((row: InfraRow, index) => (
-                <tr key={`${row.service}-${row.environment}-${index}`} className="align-top">
-                  <td className="py-2 pe-2 text-white/85">{row.service}</td>
-                  <td className="py-2 pe-2 font-mono text-[10px] text-white/50">{row.environment}</td>
-                  <td className="py-2 pe-2"><Badge state={row.state} lang={lang} /></td>
-                  <td className="py-2 pe-2 text-white/60">
-                    {row.href ? (
-                      <a href={row.href} target="_blank" rel="noreferrer" className="underline decoration-white/20 hover:text-white">
-                        {row.detail}
-                      </a>
-                    ) : (
-                      row.detail
-                    )}
-                  </td>
-                  <td className="py-2 font-mono text-[10px] text-white/40">{timeOf(row.observedAt, lang)}</td>
-                </tr>
-              ))}
-              {surface && surface.infra.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-3 text-white/50">
-                    {t("لا توجد قراءات متاحة. السبب في قائمة المصادر أدناه.", "No readings available. The reason is in the sources list below.")}
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-
-        {surface ? (
-          <ul className="mt-3 space-y-1 border-t border-white/5 pt-2 text-[10px] text-white/45">
-            {surface.sources.map((source) => (
-              <li key={source.key} className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-white/60">{source.key}</span>
-                <Badge state={source.state} lang={lang} />
-                {source.detail ? <span className="text-rose-300/80">{source.detail}</span> : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-
-      <div id="approvals" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0f1726] p-3">
-        <h2 className="mb-3 text-sm font-semibold text-white">{t("طلبات بانتظار الاعتماد", "Awaiting approval")}</h2>
-        {surface && surface.approvals.length === 0 ? (
-          <p className="text-xs text-white/50">{t("لا طلبات معلّقة الآن.", "Nothing pending right now.")}</p>
-        ) : null}
-        <ul className="space-y-2">
-          {(surface?.approvals ?? []).map((approval) => (
-            <li key={approval.id} className="rounded-lg border border-white/10 bg-black/20 p-2">
-              <p className="text-xs text-white/85">{approval.taskTitle ?? approval.reason}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-white/40">
-                {approval.organizationId} · {timeOf(approval.createdAt, lang)}
-              </p>
-              {openApproval === approval.id ? (
-                <p className="mt-1 rounded bg-white/5 p-2 text-[11px] text-white/70">{approval.reason}</p>
-              ) : null}
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => act(`a-${approval.id}`, { action: "approval", approvalId: approval.id, decision: "approved" }, t("اعتُمد الطلب.", "Approved."))}
-                  className="rounded-lg bg-emerald-500/90 px-2.5 py-1 text-[11px] font-medium text-emerald-950 disabled:opacity-40"
-                >
-                  {t("اعتماد", "Approve")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    setRejectFor(approval.id);
-                    setRejectReason("");
-                  }}
-                  className="rounded-lg border border-rose-400/40 px-2.5 py-1 text-[11px] text-rose-200 disabled:opacity-40"
-                >
-                  {t("رفض", "Reject")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpenApproval(openApproval === approval.id ? null : approval.id)}
-                  className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-white/70"
-                >
-                  {t("عرض", "View")}
-                </button>
-              </div>
-              {rejectFor === approval.id ? (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <input
-                    value={rejectReason}
-                    onChange={(event) => setRejectReason(event.target.value)}
-                    placeholder={t("سبب الرفض (4 أحرف على الأقل)", "Reason (4+ characters)")}
-                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/30 px-2 py-1 text-[11px] text-white outline-none focus:border-rose-400/60"
-                  />
-                  <button
-                    type="button"
-                    disabled={rejectReason.trim().length < MIN_REJECTION || busy !== null}
-                    onClick={async () => {
-                      await act(`r-${approval.id}`, { action: "approval", approvalId: approval.id, decision: "rejected", reason: rejectReason.trim() }, t("رُفض الطلب.", "Rejected."));
-                      setRejectFor(null);
-                    }}
-                    className="rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-40"
-                  >
-                    {t("تأكيد الرفض", "Confirm")}
-                  </button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
       </div>
 
       <div className="rounded-xl border border-white/10 bg-[#0f1726] p-3">

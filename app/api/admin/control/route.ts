@@ -88,7 +88,7 @@ export async function POST(request: Request) {
         action: body.action === "refresh" ? "admin.refresh" : "admin.resync",
         target: "control_surface",
         outcome: "success",
-        metadata: { sources: surface.sources },
+        metadata: { environment: surface.environment, approvals: surface.approvals.length, events: surface.events.length },
       });
       return NextResponse.json({ ok: true, surface });
     }
