@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { formatCount } from "@/lib/admin/format";
 import type { Trend } from "@/lib/admin/command-center";
 import type { Lang } from "@/lib/i18n";
 
@@ -55,7 +56,7 @@ export function TrendChart({ series, title, tone = "violet", lang }: { series: T
         <div>
           <p className="text-xs font-medium text-white/60">{title}</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="font-semibold text-xl text-white tabular-nums">{new Intl.NumberFormat("en-US").format(view.currentTotal)}</span>
+            <span className="font-semibold text-xl text-white tabular-nums">{formatCount(view.currentTotal)}</span>
             {view.change !== null ? (
               <span className={`text-[11px] font-semibold ${tone === "rose" ? (up ? "text-rose-300" : "text-emerald-300") : up ? "text-emerald-300" : "text-rose-300"}`}>
                 {up ? "▲" : view.change === 0 ? "→" : "▼"} {Math.abs(view.change)}%
