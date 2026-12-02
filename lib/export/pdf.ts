@@ -8,10 +8,13 @@ const FONT_NAME = "Amiri";
 let cachedFont: Buffer | null = null;
 
 /** Reads the bundled Arabic font once per process. */
+export function arabicFontPath(): string {
+  return path.join(process.cwd(), "assets", "fonts", "Amiri-Regular.ttf");
+}
+
 export function loadArabicFont(): Buffer {
   if (cachedFont) return cachedFont;
-  const fontPath = path.join(process.cwd(), "assets", "fonts", "Amiri-Regular.ttf");
-  cachedFont = fs.readFileSync(fontPath);
+  cachedFont = fs.readFileSync(arabicFontPath());
   return cachedFont;
 }
 
@@ -87,6 +90,11 @@ export async function renderPdf(doc: ExportDocument): Promise<Buffer> {
   const rtl = direction === "rtl";
 
   const pdf = new PDFDocument({
+    // Without this, the constructor loads the standard Helvetica font from pdfkit's own data
+    // directory. Once pdfkit is bundled into a server function that directory does not exist, and
+    // every PDF export failed with "Cannot load the standard font Helvetica" (preview, 2 Dec 2026).
+    // Starting on the embedded Amiri font means no standard font is ever read.
+    font: arabicFontPath(),
     size: "A4",
     margins: { top: 56, bottom: 56, left: 56, right: 56 },
     info: {
