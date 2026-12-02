@@ -707,6 +707,7 @@ function PureMultimodalInput({
             />
             <LiveSessionConsole lang={lang} slug={chatId} />
             <ModelSelectorCompact
+              canUseAgentMode={canUseAgentMode}
               onModelChange={onModelChange}
               selectedModelId={selectedModelId}
             />
@@ -862,20 +863,21 @@ const AttachmentsButton = memo(PureAttachmentsButton);
  */
 function modelBlockedReason(
   modelId: string,
-  unavailable: ReadonlySet<string>
+  unavailable: ReadonlySet<string>,
+  canUseAgentMode: boolean
 ): string | null {
-  if (!unavailable.has(modelId)) {
-    return null;
-  }
-  return paidModelIds.has(modelId)
+  if (unavailable.has(modelId)) return "البوابة لا تسمح بهذا النموذج";
+  return !canUseAgentMode && paidModelIds.has(modelId)
     ? "يحتاج خطة مدفوعة"
-    : "البوابة لا تسمح بهذا النموذج";
+    : null;
 }
 
 function PureModelSelectorCompact({
+  canUseAgentMode,
   selectedModelId,
   onModelChange,
 }: {
+  canUseAgentMode: boolean;
   selectedModelId: string;
   onModelChange?: (modelId: string) => void;
 }) {
@@ -900,6 +902,9 @@ function PureModelSelectorCompact({
     };
   }, []);
 
+  const blockedCount = chatModels.filter((model) =>
+    modelBlockedReason(model.id, unavailable, canUseAgentMode)
+  ).length;
   const routingOption = ROUTING_OPTIONS.find((option) => option.id === selectedModelId);
   const selectedModel = routingOption
     ? { id: routingOption.id, name: routingOption.name, provider: "routing", description: routingOption.description }
@@ -966,7 +971,7 @@ function PureModelSelectorCompact({
               className="text-muted-foreground px-2 pb-1 text-xs"
               data-testid="model-availability-summary"
             >
-              {`${chatModels.length - unavailable.size} متاح · ${unavailable.size} محجوب، والسبب مكتوب على كل نموذج`}
+              {`${chatModels.length - blockedCount} متاح · ${blockedCount} محجوب، والسبب مكتوب على كل نموذج`}
             </p>
           </ModelSelectorGroup>
           {Object.entries(modelsByProvider).map(
@@ -977,7 +982,7 @@ function PureModelSelectorCompact({
               >
                 {providerModels.map((model) => {
                   const logoProvider = model.id.split("/")[0];
-                  const blocked = modelBlockedReason(model.id, unavailable);
+                  const blocked = modelBlockedReason(model.id, unavailable, canUseAgentMode);
                   if (blocked) {
                     return (
                       <ModelSelectorItem
