@@ -33,7 +33,8 @@ import { useBilling } from "@/components/billing-provider";
 import { LiveSessionConsole } from "@/components/live-session-console";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { speakText, useVoiceMode } from "@/hooks/use-voice-mode";
-import { agentPresets } from "@/lib/ai/agent-presets";
+import { agentPresets, resolvePresetModelId } from "@/lib/ai/agent-presets";
+import { useModelAvailability } from "./ai-elements/use-model-availability";
 import {
   chatModels,
   DEFAULT_CHAT_MODEL,
@@ -105,6 +106,7 @@ function PureMultimodalInput({
   onRetry: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { unavailable: unavailableModels } = useModelAvailability();
   const { width } = useWindowSize();
   const { canUseAgentMode, hasAgentPlan, agentRunsRemaining, lang, isGuest } =
     useBilling();
@@ -484,8 +486,14 @@ function PureMultimodalInput({
               className="flex flex-wrap gap-2 px-2"
             >
               {agentPresets.map((preset) => {
+                // A preset is only offered when this deployment can actually call one of its
+                // models; a refused id used to leave the button failing or silently rerouting.
+                const presetModelId = resolvePresetModelId(preset, unavailableModels);
+                if (!presetModelId) {
+                  return null;
+                }
                 const modelName = chatModels.find(
-                  (model) => model.id === preset.modelId,
+                  (model) => model.id === presetModelId,
                 )?.name;
 
                 return (
@@ -493,7 +501,7 @@ function PureMultimodalInput({
                     data-testid={`agent-preset-${preset.id}`}
                     key={preset.id}
                     onClick={() => {
-                      onModelChange?.(preset.modelId);
+                      onModelChange?.(presetModelId);
                       setInput(preset.prompt[lang]);
                       textareaRef.current?.focus();
                     }}
@@ -860,25 +868,7 @@ function PureModelSelectorCompact({
   onModelChange?: (modelId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
-  const [fallbackId, setFallbackId] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/models/availability")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { unavailable?: unknown; fallback?: unknown } | null) => {
-        if (!cancelled && Array.isArray(body?.unavailable)) {
-          setUnavailable(new Set(body.unavailable.filter((id): id is string => typeof id === "string")));
-        }
-        if (!cancelled && typeof body?.fallback === "string") {
-          setFallbackId(body.fallback);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { unavailable, fallbackId } = useModelAvailability();
 
   const routingOption = ROUTING_OPTIONS.find((option) => option.id === selectedModelId);
   const selectedModel = routingOption
