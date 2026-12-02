@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
-import { hasArabic, shapeArabic, toPdfVisualText } from "./arabic";
+import { hasArabic, rtlLineRuns, shapeArabic, toPdfVisualText } from "./arabic";
 import type { ExportDocument } from "./types";
 
 const FONT_NAME = "Amiri";
@@ -16,10 +16,6 @@ export function loadArabicFont(): Buffer {
 }
 
 
-/** True when a line is Arabic only, so it can be drawn cluster by cluster. */
-function isPureArabic(text: string) {
-  return hasArabic(text) && !/[A-Za-z0-9]/.test(text);
-}
 
 /**
  * Draws a pure-Arabic line so the glyphs land right-to-left but the text stream
@@ -29,7 +25,7 @@ function isPureArabic(text: string) {
  * reading order, so copy, search and pdftotext return the original words.
  * Returns the y after the last line.
  */
-function drawArabicLogical(
+function drawRtlLogical(
   pdf: PDFKit.PDFDocument,
   text: string,
   options: { x: number; width: number; y: number; size: number }
@@ -41,9 +37,14 @@ function drawArabicLogical(
   let lineY = options.y;
   let cursor = rightEdge;
 
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const clusters = Array.from(shapeArabic(word));
-    const widths = clusters.map((cluster) => pdf.widthOfString(cluster));
+  for (const run of rtlLineRuns(text)) {
+    // An Arabic run is shaped and drawn cluster by cluster, right to left, while the stream keeps
+    // the reading order. A Latin or numeric run is drawn in one call so it is not reversed, and its
+    // own spaces survive, which is what makes `pdftotext` keep the words apart.
+    // The trailing space travels with the run so the stream itself carries the separator; a gap
+    // alone loses the word break exactly where the direction changes (`AIتخدم`).
+    const pieces = run.rtl ? Array.from(shapeArabic(run.text)) : [run.text];
+    const widths = pieces.map((piece) => pdf.widthOfString(piece));
     const wordWidth = widths.reduce((total, w) => total + w, 0);
 
     if (cursor - wordWidth < x && cursor !== rightEdge) {
@@ -52,12 +53,15 @@ function drawArabicLogical(
     }
 
     let consumed = 0;
-    for (let index = 0; index < clusters.length; index += 1) {
+    for (let index = 0; index < pieces.length; index += 1) {
       consumed += widths[index];
-      // Cluster 0 is the first letter read, so it sits furthest right.
-      pdf.text(clusters[index], cursor - consumed, lineY, { lineBreak: false });
+      // Piece 0 is the first character read, so it sits furthest right.
+      pdf.text(pieces[index], cursor - consumed, lineY, { lineBreak: false });
     }
-    cursor -= wordWidth + spaceWidth;
+    // The gap alone is not enough: an extractor rebuilds words from positions, and a run drawn
+    // right to left makes the next one jump back to the right, so `ZOOKA AIتخدم` came back joined.
+    // A real space in the stream, drawn in the gap, keeps the words apart for any reader.
+    cursor -= wordWidth + spaceWidth * 1.25;
   }
 
   return lineY + lineHeight;
@@ -105,11 +109,11 @@ export async function renderPdf(doc: ExportDocument): Promise<Buffer> {
     if (options.boldish) pdf.fillColor("#111111");
     else pdf.fillColor("#1f2937");
 
-    // Arabic-only lines keep logical order in the stream; mixed lines still use the
-    // visual string, because placing Latin runs inside an RTL line needs the full
-    // bidi algorithm and is not part of this fix.
-    if (rtl && isPureArabic(text)) {
-      const nextY = drawArabicLogical(pdf, text, { x, width, y: pdf.y, size });
+    // Any line carrying Arabic is placed run by run: the Arabic words stay in logical order in
+    // the stream and the Latin or numeric words keep their own order, so extraction returns the
+    // sentence as written instead of the mirrored visual string.
+    if (rtl && hasArabic(text)) {
+      const nextY = drawRtlLogical(pdf, text, { x, width, y: pdf.y, size });
       pdf.y = nextY;
       if (options.gapAfter) pdf.moveDown(options.gapAfter);
       return;
