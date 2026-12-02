@@ -222,15 +222,14 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
     // an INSERT that relies on the unique ("scheduleId", "scheduledFor") index, not on this
     // lock being the only writer.
     let materialised = { created: 0, advanced: 0, skipped: 0 };
+    let materialiseError: string | null = null;
     try {
       materialised = await materialiseDueSchedules({});
     } catch (error) {
       // A schedule that cannot be materialised must not stop execution of the tasks that
       // already exist; it is reported in the run row instead.
-      console.error(JSON.stringify({
-        event: "schedule_materialisation_failed",
-        error: error instanceof Error ? error.message : String(error),
-      }));
+      materialiseError = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+      console.error(JSON.stringify({ event: "schedule_materialisation_failed", error: materialiseError }));
     }
 
     const repaired = await reclaimExpiredLeases(
@@ -249,7 +248,7 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
       if (capacity === 0) {
         await sql`update "SchedulerRun" set status='idle', "finishedAt"=now(),
                   "reclaimedCount"=${repaired.length},
-                  detail=${sql.json({ reason: "global_limit_reached", totalRunning })}
+                  detail=${sql.json({ reason: "global_limit_reached", totalRunning, materialised, materialiseError })}
                   where id = ${runId}`;
         return {
           ran: true,
@@ -336,7 +335,7 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
                 "claimedCount"=${chosen.length}, "succeededCount"=${succeeded},
                 "failedCount"=${failed}, "skippedCount"=${skipped},
                 "reclaimedCount"=${repaired.length},
-                detail=${sql.json({ config, outcomes, repaired })}
+                detail=${sql.json({ config, outcomes, repaired, materialised, materialiseError })}
                 where id = ${runId}`;
 
       return {
