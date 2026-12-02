@@ -25,24 +25,63 @@ async function scalar(query: SQL): Promise<number> {
   return value === null || value === undefined ? 0 : Number(value);
 }
 
+/**
+ * Which User rows count as real accounts.
+ *
+ * Every anonymous session gets a throwaway row (`guest-<ts>@guest-<ts>`), and our
+ * own QA, smoke and demo runs create accounts on zooka-ai.com and on plus-addressed
+ * owner mailboxes. None of those are registered users, so the platform totals below
+ * exclude them and count them in their own metrics instead of hiding them.
+ */
+function emailScope(column: string) {
+  const col = sql.raw(column);
+  const guest = sql`(${col} ~* '^guest-[0-9]+@')`;
+  const internal = sql`((${col} ~* '^(helmy|qa-test|qa\\.iso\\.alpha|solas\\.test|demo|admin|smoke-[^@]*)@zooka-ai\\.com$')
+    or (${col} ~* '^helmyharoon8(\\+[^@]*)?@gmail\\.com$')
+    or (${col} ~* '^zokaalmrzwq@gmail\\.com$'))`;
+  return { guest, internal, real: sql`not (${guest} or ${internal})` };
+}
+
 async function getPlatformAggregates(): Promise<AdminSection> {
   "use cache: remote";
 
   cacheLife({ stale: 30, revalidate: 45, expire: 60 });
 
+  const userEmail = emailScope('"email"');
+
   const metrics: Metric[] = await Promise.all([
-    probe("platform_users", "إجمالي المستخدمين", "Total users", "User (all rows)", () =>
-      scalar(sql`select count(*)::int as value from "User"`)
+    probe(
+      "platform_users",
+      "مستخدمون مسجلون",
+      "Registered users",
+      "User rows excluding guest sessions and internal/test accounts",
+      () => scalar(sql`select count(*)::int as value from "User" where ${userEmail.real}`)
+    ),
+    probe(
+      "platform_guests",
+      "جلسات ضيافة (ليست مستخدمين)",
+      "Guest sessions (not users)",
+      "One throwaway User row per anonymous session",
+      () => scalar(sql`select count(*)::int as value from "User" where ${userEmail.guest}`)
+    ),
+    probe(
+      "platform_internal_accounts",
+      "حسابات داخلية/اختبار (ليست عملاء)",
+      "Internal/test accounts (not customers)",
+      "Owner, QA, smoke and demo accounts",
+      () => scalar(sql`select count(*)::int as value from "User" where ${userEmail.internal}`)
     ),
     probe(
       "platform_new_users_7d",
-      "مستخدمون جدد (7 أيام)",
-      "New users (7 days)",
-      "User whose first OrganizationMember row is within 7 days (User has no createdAt)",
+      "مستخدمون مسجلون جدد (7 أيام)",
+      "New registered users (7 days)",
+      "Registered user whose first OrganizationMember row is within 7 days",
       () =>
         scalar(sql`select count(*)::int as value from (
-          select "userId" from "OrganizationMember" group by "userId"
-          having min("createdAt") > now() - interval '7 days') first_join`)
+          select m."userId", u."email" from "OrganizationMember" m join "User" u on u."id" = m."userId"
+          group by m."userId", u."email"
+          having min(m."createdAt") > now() - interval '7 days') first_join
+          where ${emailScope('first_join."email"').real}`)
     ),
     probe(
       "platform_active_users_7d",
@@ -54,8 +93,15 @@ async function getPlatformAggregates(): Promise<AdminSection> {
           sql`select count(distinct "userId")::int as value from "UsageEvent" where "createdAt" > now() - interval '7 days'`
         )
     ),
-    probe("platform_workspaces", "مساحات العمل", "Workspaces", "Organization (all rows)", () =>
-      scalar(sql`select count(*)::int as value from "Organization"`)
+    probe(
+      "platform_workspaces",
+      "مساحات العمل",
+      "Workspaces",
+      "Organization rows owned by a registered user",
+      () =>
+        scalar(
+          sql`select count(*)::int as value from "Organization" o join "User" u on u."id" = o."ownerId" where ${emailScope('u."email"').real}`
+        )
     ),
     probe("platform_chats", "المحادثات", "Conversations", "Chat (all workspaces)", () =>
       scalar(sql`select count(*)::int as value from "Chat"`)
