@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { publicCheckoutEnabled } from "../../lib/saas/commercial-launch";
 
 describe("commercial launch gate", () => {
-  it("closes new checkout by default", () => {
+  it("is open when the switch is not set", () => {
     vi.stubEnv("PUBLIC_PAID_SUBSCRIPTIONS_ENABLED", undefined);
-    try { expect(publicCheckoutEnabled()).toBe(false); } finally { vi.unstubAllEnvs(); }
+    try { expect(publicCheckoutEnabled()).toBe(true); } finally { vi.unstubAllEnvs(); }
   });
-  it.each(["", "false", "1", "TRUE"])("rejects %j", value => expect(publicCheckoutEnabled(value)).toBe(false));
-  it("requires explicit opt-in", () => expect(publicCheckoutEnabled("true")).toBe(true));
+  it.each(["", "1", "TRUE", "true", "yes"])("stays open for %j", value =>
+    expect(publicCheckoutEnabled(value)).toBe(true)
+  );
+  it("closes only on an explicit false", () => {
+    expect(publicCheckoutEnabled("false")).toBe(false);
+    expect(publicCheckoutEnabled("FALSE")).toBe(true);
+  });
 });
