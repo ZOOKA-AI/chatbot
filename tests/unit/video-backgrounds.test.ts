@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "vitest";
 
 import {
+  CLIP_CONTENT,
   CLIP_TONES,
   VIDEO_BACKGROUNDS,
   VIDEO_CLIP_IDS,
@@ -46,7 +47,15 @@ test("every slot is assigned, and an unassigned slot renders nothing", () => {
   assert.equal(VIDEO_BACKGROUNDS.chat.clip, null, "chat stays a plain dark surface");
   assert.equal(slotBackground("chat"), null);
   const studio = slotBackground("studio");
-  assert.ok(studio && studio.clip === "warm-motion" && studio.mp4.endsWith(".mp4"));
+  assert.ok(studio && studio.clip === "light-warm" && studio.mp4.endsWith(".mp4"));
+});
+
+test("no ghost-kitchen clip sits behind the wallet, the sign-in form or the hero", () => {
+  for (const slot of ["wallet", "auth", "marketing-hero"] as const) {
+    const clip = VIDEO_BACKGROUNDS[slot].clip;
+    assert.ok(clip, `${slot} has a clip`);
+    assert.ok(!/ghost/.test(CLIP_CONTENT[clip]), `${slot} shows the ghost: ${CLIP_CONTENT[clip]}`);
+  }
 });
 
 test("an assignment that is not confirmed says so", () => {

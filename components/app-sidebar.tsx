@@ -147,18 +147,32 @@ export function AppSidebar({
   }));
   // Admin-only entries are appended rather than inlined in the list above, so nothing renders for a
   // member even if a future edit forgets a role check: the items simply do not exist for them.
-  const adminItems = adminNavItems(role);
+  const adminItems = adminNavItems(role).map((item) => ({
+    href: item.href,
+    icon: <Cable />,
+    label: isArabic ? item.labelAr : item.labelEn,
+    title: undefined,
+  }));
   if (adminItems.length > 0) {
-    navigationSections.push({
-      id: "workspace-admin",
-      label: adminNavSectionLabel(isArabic),
-      items: adminItems.map((item) => ({
-        href: item.href,
-        icon: <Cable />,
-        label: isArabic ? item.labelAr : item.labelEn,
-        title: undefined,
-      })),
-    });
+    // Join the existing "Administration" center instead of adding a second section with the
+    // same label (the sidebar showed "الإدارة" twice for workspace owners).
+    const adminSection = navigationSections.find(
+      (section) => section.id === "admin"
+    );
+    if (adminSection) {
+      adminSection.items.push(
+        ...adminItems.filter(
+          (item) =>
+            !adminSection.items.some((existing) => existing.href === item.href)
+        )
+      );
+    } else {
+      navigationSections.push({
+        id: "workspace-admin",
+        label: adminNavSectionLabel(isArabic),
+        items: adminItems,
+      });
+    }
   }
 
   if (!isWorkspaceNavigationPath(pathname)) {
