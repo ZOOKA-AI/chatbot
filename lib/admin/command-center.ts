@@ -3,6 +3,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 
 import { limited } from "@/lib/admin/db-limit";
+import { type FinanceBlock, readHostingCost, readRevenue } from "@/lib/admin/finance";
 import { messageOf, stateOf } from "@/lib/admin/probe";
 import type { PlatformRoleName } from "@/lib/auth/platform-role-policy";
 import { adminDb } from "@/lib/db/queries";
@@ -77,8 +78,8 @@ export type CommandCenter = {
   users: UsersBreakdown;
   approvals: { pending: number | null; items: ApprovalItem[]; reason: string | null };
   audit: { items: AuditItem[]; reason: string | null };
-  revenue: { state: "unavailable"; reason: string };
-  cost: { state: "unavailable"; reason: string };
+  revenue: FinanceBlock;
+  cost: FinanceBlock;
 };
 
 type Row = Record<string, unknown>;
@@ -509,13 +510,16 @@ async function auditLog(): Promise<CommandCenter["audit"]> {
 export async function getCommandCenter(role: PlatformRoleName): Promise<CommandCenter> {
   // Four independent groups, each one read where it used to be several: the series and the windows
   // are two statements instead of nine, and everything passes the shared ceiling in `limited`.
-  const [users, services, approvalBlock, audit, series, windows] = await Promise.all([
+  const [users, services, approvalBlock, audit, series, windows, revenue, cost] = await Promise.all([
     usersBreakdown(),
     serviceProbes(),
     approvals(),
     auditLog(),
     seriesAll(),
     windowsAll(),
+    // Outside the database ceiling: these read Stripe and Vercel, not the pool.
+    readRevenue(),
+    readHostingCost(),
   ]);
 
   const chats = series.chats ?? { series: [], reason: "series unavailable" };
@@ -581,13 +585,7 @@ export async function getCommandCenter(role: PlatformRoleName): Promise<CommandC
     users,
     approvals: approvalBlock,
     audit,
-    revenue: {
-      state: "unavailable",
-      reason: "لا يوجد جدول فواتير أو عمود مبلغ في قاعدة الإنتاج؛ Subscription يحفظ الخطة والحالة فقط",
-    },
-    cost: {
-      state: "unavailable",
-      reason: "UsageEvent لا يحفظ تكلفة ولا عدد توكنات لكل حدث",
-    },
+    revenue,
+    cost,
   };
 }
