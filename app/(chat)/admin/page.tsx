@@ -156,6 +156,57 @@ function AuditPanel({ data, lang }: { data: CommandCenter; lang: Lang }) {
   );
 }
 
+function FinanceCard({ block, lang, title }: { block: CommandCenter["revenue"]; lang: Lang; title: string }) {
+  const hasValue = (block.state === "ok" || block.state === "empty") && typeof block.current === "number";
+  const label =
+    block.state === "not_connected"
+      ? lang === "ar"
+        ? "غير متصل"
+        : "Not connected"
+      : lang === "ar"
+        ? "غير متاحة"
+        : "Unavailable";
+  const amount = hasValue
+    ? new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: block.currency ?? "USD",
+        maximumFractionDigits: 2,
+      }).format(block.current as number)
+    : null;
+  const delta = block.deltaPct;
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-white/60">{title}</p>
+        {block.mode === "test" ? (
+          <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] text-amber-300">
+            {lang === "ar" ? "وضع تجريبي" : "Test mode"}
+          </span>
+        ) : null}
+      </div>
+      {amount ? (
+        <p className="mt-1 text-xl font-semibold text-white tabular-nums">
+          {amount}
+          {typeof delta === "number" ? (
+            <span className={`ms-2 text-[11px] ${delta >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
+              {delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}%
+            </span>
+          ) : null}
+        </p>
+      ) : (
+        <p className="mt-1 text-sm font-semibold text-amber-300">{label}</p>
+      )}
+      {block.reason ? <p className="mt-1 text-[10px] text-white/40">{block.reason}</p> : null}
+      {block.source ? (
+        <p dir="ltr" className="mt-1 font-mono text-[10px] text-white/30">
+          {block.source}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 async function CommandCenterContent({ lang, loadCenter }: { lang: Lang; loadCenter: () => Promise<CommandCenter> }) {
   const data = await load(loadCenter);
   if (!data) return <Unavailable lang={lang} />;
@@ -201,16 +252,16 @@ async function CommandCenterContent({ lang, loadCenter }: { lang: Lang; loadCent
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <p className="text-xs font-medium text-white/60">{lang === "ar" ? "الإيراد" : "Revenue"}</p>
-          <p className="mt-1 text-sm font-semibold text-amber-300">{lang === "ar" ? "غير متاحة" : "Unavailable"}</p>
-          <p className="mt-1 text-[10px] text-white/40">{data.revenue.reason}</p>
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <p className="text-xs font-medium text-white/60">{lang === "ar" ? "التكلفة" : "Cost"}</p>
-          <p className="mt-1 text-sm font-semibold text-amber-300">{lang === "ar" ? "غير متاحة" : "Unavailable"}</p>
-          <p className="mt-1 text-[10px] text-white/40">{data.cost.reason}</p>
-        </div>
+        <FinanceCard
+          block={data.revenue}
+          lang={lang}
+          title={lang === "ar" ? "الإيراد (30 يومًا)" : "Revenue (30 days)"}
+        />
+        <FinanceCard
+          block={data.cost}
+          lang={lang}
+          title={lang === "ar" ? "تكلفة الاستضافة (7 أيام)" : "Hosting cost (7 days)"}
+        />
       </div>
     </div>
   );
