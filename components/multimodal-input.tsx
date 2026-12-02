@@ -33,7 +33,8 @@ import { useBilling } from "@/components/billing-provider";
 import { LiveSessionConsole } from "@/components/live-session-console";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { speakText, useVoiceMode } from "@/hooks/use-voice-mode";
-import { agentPresets } from "@/lib/ai/agent-presets";
+import { agentPresets, resolvePresetModelId } from "@/lib/ai/agent-presets";
+import { useModelAvailability } from "./ai-elements/use-model-availability";
 import {
   chatModels,
   DEFAULT_CHAT_MODEL,
@@ -106,6 +107,7 @@ function PureMultimodalInput({
   onRetry: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const availability = useModelAvailability();
   const { width } = useWindowSize();
   const { canUseAgentMode, hasAgentPlan, agentRunsRemaining, lang, isGuest } =
     useBilling();
@@ -471,7 +473,7 @@ function PureMultimodalInput({
           }
         }}
       >
-        {agentMode && messages.length === 0 && (
+        {agentMode && availability.ready && messages.length === 0 && (
           <div className="grid gap-2" data-testid="agent-presets">
             <p className="px-2 text-sm font-medium">
               {lang === "ar"
@@ -485,8 +487,14 @@ function PureMultimodalInput({
               className="flex flex-wrap gap-2 px-2"
             >
               {agentPresets.map((preset) => {
+                // A preset is only offered when this deployment can actually call one of its
+                // models; a refused id used to leave the button failing or silently rerouting.
+                const presetModelId = resolvePresetModelId(preset, availability.unavailable);
+                if (!presetModelId) {
+                  return null;
+                }
                 const modelName = chatModels.find(
-                  (model) => model.id === preset.modelId,
+                  (model) => model.id === presetModelId,
                 )?.name;
 
                 return (
@@ -494,7 +502,7 @@ function PureMultimodalInput({
                     data-testid={`agent-preset-${preset.id}`}
                     key={preset.id}
                     onClick={() => {
-                      onModelChange?.(preset.modelId);
+                      onModelChange?.(presetModelId);
                       setInput(preset.prompt[lang]);
                       textareaRef.current?.focus();
                     }}
@@ -707,6 +715,7 @@ function PureMultimodalInput({
             />
             <LiveSessionConsole lang={lang} slug={chatId} />
             <ModelSelectorCompact
+              availability={availability}
               canUseAgentMode={canUseAgentMode}
               onModelChange={onModelChange}
               selectedModelId={selectedModelId}
@@ -873,34 +882,18 @@ function modelBlockedReason(
 }
 
 function PureModelSelectorCompact({
+  availability,
   canUseAgentMode,
   selectedModelId,
   onModelChange,
 }: {
+  availability: ReturnType<typeof useModelAvailability>;
   canUseAgentMode: boolean;
   selectedModelId: string;
   onModelChange?: (modelId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
-  const [fallbackId, setFallbackId] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/models/availability")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { unavailable?: unknown; fallback?: unknown } | null) => {
-        if (!cancelled && Array.isArray(body?.unavailable)) {
-          setUnavailable(new Set(body.unavailable.filter((id): id is string => typeof id === "string")));
-        }
-        if (!cancelled && typeof body?.fallback === "string") {
-          setFallbackId(body.fallback);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { unavailable, fallbackId } = availability;
 
   const blockedCount = chatModels.filter((model) =>
     modelBlockedReason(model.id, unavailable, canUseAgentMode)
