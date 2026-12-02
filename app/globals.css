@@ -666,3 +666,22 @@ body:has([data-sidebar="sidebar"]) [data-site-footer="global"] {
   border-color: rgb(var(--zk-neon-a) / 0.7);
   box-shadow: 0 0 0 3px rgb(var(--zk-neon-a) / 0.18);
 }
+
+/* The working agent avatar floats gently; still for anyone who prefers reduced motion. */
+@keyframes zk-agent-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.zk-agent-bob {
+  animation: zk-agent-bob 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zk-agent-bob {
+    animation: none;
+  }
+}
