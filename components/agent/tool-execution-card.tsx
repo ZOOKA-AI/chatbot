@@ -65,6 +65,40 @@ function keepRequestForReturn(url: string, output: unknown) {
   }
 }
 
+/**
+ * A file the tool actually produced, as a link this site serves.
+ *
+ * The chat used to depend on the model quoting the link correctly, and production
+ * 2026-12-03 showed it inventing `platform.zoka.ai`. The button comes from the tool output,
+ * so the download works whether or not the prose mentions it.
+ */
+function downloadOf(output: unknown): { url: string; filename: string } | null {
+  if (!output || typeof output !== "object") return null;
+  const value = output as { url?: unknown; filename?: unknown; path?: unknown };
+  const raw =
+    typeof value.url === "string"
+      ? value.url
+      : typeof value.path === "string"
+        ? value.path
+        : null;
+  if (!raw) return null;
+  // Same origin only: an absolute link from a tool result may keep its path, never another host.
+  let url = raw;
+  try {
+    const parsed = new URL(raw, window.location.origin);
+    if (parsed.origin !== window.location.origin) return null;
+    url = `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+  if (!url.startsWith("/api/files/")) return null;
+  const filename =
+    typeof value.filename === "string" && value.filename.trim()
+      ? value.filename.trim()
+      : url.split("/").pop() ?? "file";
+  return { url, filename };
+}
+
 function reauthorizeUrlOf(output: unknown): string | null {
   if (!output || typeof output !== "object") return null;
   const value = (output as { reauthorizeUrl?: unknown }).reauthorizeUrl;
@@ -92,6 +126,7 @@ export function ToolExecutionCard({
   const { status, error } = classifyToolPart(part, ledger);
   const entry = ledger?.find((line) => line.toolCallId === part.toolCallId);
   const reconnect = reauthorizeUrlOf(part.output);
+  const download = status === "SUCCESS" ? downloadOf(part.output) : null;
   const approvalId = part.approval?.id;
 
   return (
@@ -155,6 +190,17 @@ export function ToolExecutionCard({
             موافقة
           </button>
         </div>
+      )}
+      {download && (
+        <a
+          className="bg-primary text-primary-foreground hover:bg-primary/90 mt-3 inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm"
+          data-testid="tool-download"
+          download={download.filename}
+          href={download.url}
+          rel="noopener"
+        >
+          تنزيل {download.filename}
+        </a>
       )}
       {reconnect && (status === "FAILED" || status === "BLOCKED") && (
         <a
