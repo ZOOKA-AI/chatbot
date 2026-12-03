@@ -8,7 +8,17 @@ CREATE TABLE IF NOT EXISTS public."AgentExportReplay" (
 );
 
 ALTER TABLE public."AgentExportReplay" ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public."AgentExportReplay" FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public."AgentExportReplay" FROM PUBLIC;
+-- Supabase roles; absent on plain PostgreSQL (CI), so revoked only where they exist.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON public."AgentExportReplay" FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON public."AgentExportReplay" FROM authenticated;
+  END IF;
+END $$;
 GRANT SELECT, INSERT ON public."AgentExportReplay" TO zooka_app, zooka_runtime;
 DROP POLICY IF EXISTS agent_export_replay_owner ON public."AgentExportReplay";
 CREATE POLICY agent_export_replay_owner ON public."AgentExportReplay"
