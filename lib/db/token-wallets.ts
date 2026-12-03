@@ -9,7 +9,9 @@ import { holdUntilIdle, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 
 export const PLAN_TOKEN_ALLOWANCE: Record<string, number> = {
   free: 0,
-  starter: 3_300_000,
+  // Starter sits below Pro: it used to grant 3.3M, more than Pro (1.28M), which the owner flagged.
+  // Half of Pro until the cost per weighted token is measured and the owner approves final limits.
+  starter: 640_000,
   pro: 1_280_000,
   business: 3_300_000,
 };
