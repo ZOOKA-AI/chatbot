@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   award: vi.fn(),
   search: vi.fn(),
   fetch: vi.fn(),
+  exportDocument: vi.fn(),
   entitlements: vi.fn(),
   /** Simulates the UsageEvent rows the month already holds for this workspace. */
   ledger: [] as { event: string; id: string }[],
@@ -46,6 +47,10 @@ vi.mock("@/lib/db/queries", () => ({
   trackWorkspaceUsage: mocks.track,
 }));
 vi.mock("@/lib/growth/referrals", () => ({ awardFirstTask: mocks.award }));
+vi.mock("@/lib/ai/tools/export-document", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/tools/export-document")>()),
+  createExportDocument: mocks.exportDocument,
+}));
 vi.mock("@/lib/ai/tools/web-search", () => ({ searchTavily: mocks.search }));
 vi.mock("@/lib/saas/quota", () => ({
   checkQuota: async () => ({ allowed: true }),
@@ -59,11 +64,11 @@ delete process.env.AGENT_WEBHOOK_KEY_PREVIEW;
 delete process.env.AGENT_WEBHOOK_URL_PREVIEW;
 delete process.env.TAVILY_API_KEY;
 
-const post = () =>
+const post = (exportFormat?: "pdf") =>
   new Request("https://example.test/api/agent", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message: "write the launch plan" }),
+    body: JSON.stringify({ message: "write the launch plan", exportFormat }),
   });
 
 beforeEach(() => {
@@ -234,5 +239,60 @@ describe("agent route monthly agent-run quota", () => {
       })
     );
     errors.mockRestore();
+  });
+});
+
+describe("agent route document reservations", () => {
+  const documentReply = () =>
+    new Response(JSON.stringify({
+      reply: JSON.stringify({
+        title: "تقرير",
+        blocks: [{ type: "paragraph", text: "نتيجة الاختبار" }],
+      }),
+    }));
+
+  it("exports the final reserved run and rejects a replay without charging again", async () => {
+    mocks.ledger.push(
+      ...Array.from({ length: 499 }, (_, index) => ({ event: "agent_run", id: `old-${index}` }))
+    );
+    mocks.entitlements.mockImplementation(async () => ({
+      plan: "pro",
+      canUseAgentMode: mocks.ledger.length < 500,
+    }));
+    const execute = vi.fn().mockResolvedValue({ path: "/api/files/org-1/exports/report.pdf" });
+    mocks.exportDocument.mockReturnValue({ execute });
+    mocks.fetch.mockImplementation(async () => documentReply());
+    const { POST } = await import("@/app/api/agent/route");
+
+    const first = await POST(post("pdf"));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({
+      reply: "[تنزيل PDF](/api/files/org-1/exports/report.pdf)",
+      used: 500,
+    });
+    expect(mocks.exportDocument).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      userId: "user-1",
+      authorizedAgentRun: true,
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect((await POST(post("pdf"))).ok).toBe(false);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.ledger).toHaveLength(500);
+  });
+
+  it("voids a failed export reservation before a successful retry", async () => {
+    const execute = vi.fn()
+      .mockResolvedValueOnce({ error: "storage" })
+      .mockResolvedValueOnce({ path: "/api/files/org-1/exports/report.pdf" });
+    mocks.exportDocument.mockReturnValue({ execute });
+    mocks.fetch.mockImplementation(async () => documentReply());
+    const { POST } = await import("@/app/api/agent/route");
+
+    expect((await POST(post("pdf"))).status).toBe(502);
+    expect(mocks.ledger).toHaveLength(0);
+    expect((await POST(post("pdf"))).status).toBe(200);
+    expect(mocks.ledger).toHaveLength(1);
+    expect(mocks.settle).toHaveBeenCalledTimes(1);
   });
 });
