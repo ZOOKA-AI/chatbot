@@ -59,6 +59,6 @@ describe("integration registry", () => {
     const tools = registry.tools;
     expect(tools.size).toBeGreaterThan(0);
     const total = [...tools.values()].reduce((sum, count) => sum + count, 0);
-    expect(total).toBe(89);
+    expect(total).toBe(90);
   });
 });
