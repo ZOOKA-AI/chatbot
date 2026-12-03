@@ -33,6 +33,7 @@ import { rememberLastUserMessage, restorePendingTask, takePendingTask } from "@/
 import { modelSupportsTools } from "@/lib/ai/models";
 import { templateChatPrompt } from "@/lib/studio";
 import type { Vote } from "@/lib/db/schema";
+import { WRITE_RETRY_CODE, WRITE_RETRY_MESSAGE } from "@/lib/db/write-retry-message";
 import { ChatbotError } from "@/lib/errors";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { fetcher, fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
@@ -243,7 +244,9 @@ export function Chat({
       captureException(new Error("Chat stream failed"), {
         tags: { area: "chat-stream" },
       });
-      if (error instanceof ChatbotError && error.type === "payment_required") {
+      if (error.message === WRITE_RETRY_CODE || error.cause === WRITE_RETRY_CODE) {
+        toast({ type: "error", description: WRITE_RETRY_MESSAGE[lang] });
+      } else if (error instanceof ChatbotError && error.type === "payment_required") {
         guestQuota.markExhausted();
         setShowPaywall(true);
       } else if (

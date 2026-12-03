@@ -985,7 +985,8 @@ export async function saveChat({
       })
       .onConflictDoNothing({ target: chat.id })
       .returning({ id: chat.id });
-  } catch (_error) {
+  } catch (error) {
+    if (pgError(error).code === "25006") throw error;
     throw new ChatbotError("bad_request:database", "Failed to save chat");
   }
   if (inserted.length === 0) {
@@ -1275,6 +1276,7 @@ export async function saveMessages({
       chatIds,
       messageCount: uniqueMessages.length,
     });
+    if (details.code === "25006") throw error;
     if (details.code === "23503") {
       throw new ChatbotError("bad_request:database", "Chat not found");
     }

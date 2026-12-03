@@ -159,7 +159,7 @@ async function IntegrationsPage({
           className="rounded-md border px-4 py-3 text-sm"
           data-testid="google-drive-callback-feedback"
           role={
-            googleDrive === "error" || googleDrive === "unavailable"
+            googleDrive === "error" || googleDrive === "unavailable" || googleDrive === "retry"
               ? "alert"
               : "status"
           }

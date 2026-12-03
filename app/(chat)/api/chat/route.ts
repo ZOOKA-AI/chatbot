@@ -1,3 +1,6 @@
+import { pgError } from "@/lib/db/errors";
+import { reportReadOnlyWrite } from "@/lib/db/write-incident";
+import { WRITE_RETRY_CODE, WRITE_RETRY_MESSAGE } from "@/lib/db/write-retry-message";
 import { createRunCode } from "@/lib/ai/tools/run-code";
 import { computerEnabled } from "@/lib/computer/runtime";
 import { githubCommitExists } from "@/lib/ai/tools/github";
@@ -803,6 +806,7 @@ async function POSTImpl(request: Request) {
       return agentModeErrorResponse("quota", lang);
     }
 
+    let replySaveFailed = false;
     const stream = createUIMessageStream({
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
@@ -1248,12 +1252,21 @@ async function POSTImpl(request: Request) {
             await settleReservation(chatReservation, "void");
             await settleReservation(agentReservation, "void");
           },
-        ),
+        ).catch(async (error: unknown) => {
+          if (!(await reportReadOnlyWrite(error, "chat"))) throw error;
+          replySaveFailed = true;
+        }),
       onError: handleModelError,
     });
 
     return createUIMessageStreamResponse({
-      stream,
+      stream: stream.pipeThrough(new TransformStream({
+        flush(controller) {
+          if (replySaveFailed) {
+            controller.enqueue({ type: "error", errorText: WRITE_RETRY_CODE });
+          }
+        },
+      })),
       async consumeSseStream({ stream: sseStream }) {
         if (!process.env.REDIS_URL) {
           return;
@@ -1278,6 +1291,7 @@ async function POSTImpl(request: Request) {
       },
     });
   } catch (error) {
+    if (pgError(error).code === "25006") throw error;
     const vercelId = request.headers.get("x-vercel-id");
 
     if (error instanceof ChatbotError) {
@@ -1341,5 +1355,16 @@ async function DELETEImpl(request: Request) {
 }
 
 // Tenant-scoped wrappers: query work runs inside the caller's tenant transaction.
-export const POST = withRequestTenantHandler(POSTImpl);
+const postWithTenant = withRequestTenantHandler(POSTImpl);
+export async function POST(request: Request) {
+  try {
+    return await postWithTenant(request);
+  } catch (error) {
+    if (!(await reportReadOnlyWrite(error, "chat"))) throw error;
+    return Response.json(
+      { code: "offline:chat", message: WRITE_RETRY_MESSAGE[await getLang()], cause: WRITE_RETRY_CODE },
+      { status: 503, headers: { "Retry-After": "30" } }
+    );
+  }
+}
 export const DELETE = withRequestTenantHandler(DELETEImpl);
