@@ -83,7 +83,11 @@ async function POSTImpl(request: Request) {
 
   let payload: { message?: unknown; exportFormat?: unknown };
   try {
-    payload = (await request.json()) as { message?: unknown; exportFormat?: unknown };
+    const incoming: unknown = await request.json();
+    if (typeof incoming !== "object" || incoming === null || Array.isArray(incoming)) {
+      throw new Error("invalid_agent_request");
+    }
+    payload = incoming;
   } catch {
     return new ChatbotError("bad_request:api").toResponse();
   }
@@ -100,12 +104,6 @@ async function POSTImpl(request: Request) {
 
   // Same entitlement source as the usage and billing pages.
   const entitlements = await getWorkspaceEntitlements(context.organizationId);
-  if (exportFormat && !entitlements.canUseAgentMode) {
-    return Response.json(
-      { error: "export_upgrade_required" },
-      { status: 403, headers: { "cache-control": "no-store" } }
-    );
-  }
   const plan = entitlements.plan;
   const limit = (workspacePlans[plan] ?? workspacePlans.free).monthlyAgentRuns;
 
@@ -156,6 +154,14 @@ async function POSTImpl(request: Request) {
       });
     }
   };
+
+  if (exportFormat && !entitlements.canUseAgentMode) {
+    await releaseReservation();
+    return Response.json(
+      { error: "export_upgrade_required" },
+      { status: 403, headers: { "cache-control": "no-store" } }
+    );
+  }
 
   // The n8n agent has no search tool, so fresh information is fetched here
   // and passed in as untrusted context. Search failures never block the task.
@@ -223,7 +229,11 @@ async function POSTImpl(request: Request) {
 
   let data: AgentResponse;
   try {
-    data = (await upstream.json()) as AgentResponse;
+    const incoming: unknown = await upstream.json();
+    if (typeof incoming !== "object" || incoming === null || Array.isArray(incoming)) {
+      throw new Error("invalid_agent_response");
+    }
+    data = incoming;
   } catch {
     await releaseReservation();
     return Response.json(
