@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { getLang } from "@/lib/i18n";
+import { safeCallbackPath } from "@/lib/auth/safe-callback";
 import { phoneLoginEnabled } from "@/lib/auth/sms";
+import { getLang } from "@/lib/i18n";
 import {
   facebookLoginEnabled,
   googleLoginEnabled,
@@ -19,6 +20,7 @@ export default function Page({
   searchParams: Promise<{
     error?: string | string[];
     registered?: string | string[];
+    verify?: string | string[];
     callbackUrl?: string | string[];
   }>;
 }) {
@@ -35,28 +37,28 @@ async function LoginPage({
   searchParams: Promise<{
     error?: string | string[];
     registered?: string | string[];
+    verify?: string | string[];
     callbackUrl?: string | string[];
   }>;
 }) {
   const lang = await getLang();
-  const { error, registered, callbackUrl } = await searchParams;
+  const { error, registered, verify, callbackUrl } = await searchParams;
   const returnTo =
-    typeof callbackUrl === "string" &&
-    callbackUrl.startsWith("/") &&
-    !callbackUrl.startsWith("//") &&
-    !callbackUrl.startsWith("/\\")
-      ? callbackUrl
-      : "/workspace/home";
+    safeCallbackPath(typeof callbackUrl === "string" ? callbackUrl : null) ===
+    null
+      ? "/workspace/home"
+      : (callbackUrl as string);
   return (
     <LoginClient
+      callbackUrl={returnTo}
       facebookEnabled={facebookLoginEnabled}
       googleEnabled={googleLoginEnabled}
       hasAuthError={Boolean(error)}
       justRegistered={Boolean(registered)}
-      callbackUrl={returnTo}
       lang={lang}
       microsoftEnabled={microsoftLoginEnabled}
       phoneEnabled={phoneLoginEnabled}
+      verifyState={typeof verify === "string" ? verify : undefined}
     />
   );
 }

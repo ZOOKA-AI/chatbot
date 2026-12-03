@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { Lang } from "@/lib/i18n";
+import { CONTACT_EMAIL } from "@/lib/legal-entity";
 import { getLegalPageCopy, type LegalPageId } from "@/lib/legal-copy";
 /**
  * Official accounts. A network stays "coming soon" (no link) until its
@@ -11,7 +12,7 @@ import { FOOTER_ACCOUNTS as SOCIALS } from "@/lib/social-accounts";
 
 /** ZOOKA-AI has been in development since late 2024. */
 const FOUNDED_YEAR = 2024;
-const SUPPORT_EMAIL = "support@zooka-ai.com";
+const SUPPORT_EMAIL = CONTACT_EMAIL;
 
 interface FooterLink {
   href: string;
@@ -44,7 +45,7 @@ const COLUMNS: { id: string; ar: string; en: string; links: FooterLink[] }[] = [
     links: [
       { href: "/settings/mcp", ar: "MCP ومفاتيح الربط", en: "MCP and keys" },
       {
-        href: "https://github.com/ZOOKA-AI/chatbot",
+        href: "https://github.com/ZOOKA-AI/platform",
         ar: "GitHub",
         en: "GitHub",
         external: true,

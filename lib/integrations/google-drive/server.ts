@@ -1,4 +1,5 @@
 import "server-only";
+import { getIntegrationTokens } from "@/lib/integrations/catalog";
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -167,7 +168,11 @@ function saveRefreshedGoogleDriveTokens({
 export async function getGoogleDriveAccessToken(organizationId: string) {
   const connection = await getGoogleDriveConnection(organizationId);
   if (!connection) {
-    return null;
+    // A Google credential saved from the integrations card lives in integration_connection, which
+    // these tools never read: the card said "connected" while Gmail and Drive answered "not
+    // connected" (production 2026-11-29). Use it, so Google itself answers: data when the token is
+    // live, 401 (AUTH_EXPIRED, reconnect) when it is not. The OAuth connection stays preferred.
+    return integrationGoogleToken(organizationId);
   }
 
   let tokens: GoogleDriveTokens;
@@ -283,4 +288,12 @@ export async function disconnectGoogleDrive(organizationId: string) {
     connectionId: connection.connectionId,
   });
   return { revoked, disconnected };
+}
+
+async function integrationGoogleToken(organizationId: string): Promise<string | null> {
+  for (const provider of ["google_drive", "gmail", "google_calendar"]) {
+    const stored = await getIntegrationTokens(organizationId, provider).catch(() => null);
+    if (typeof stored?.accessToken === "string" && stored.accessToken) return stored.accessToken;
+  }
+  return null;
 }

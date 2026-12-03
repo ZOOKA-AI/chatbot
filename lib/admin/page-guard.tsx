@@ -2,6 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
+import { withDeadline } from "@/lib/async/deadline";
 import { requirePlatformRole } from "@/lib/auth/platform-role";
 import type { PlatformRoleName } from "@/lib/auth/platform-role-policy";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
@@ -24,7 +25,16 @@ export type AdminPageContext = {
  * the layout still cannot read admin data. Returns null instead of throwing, and the page renders the
  * refusal it gets.
  */
-export async function adminPageContext(): Promise<AdminPageContext | null> {
+/** The gate is two small reads; anything slower is a stuck connection, not a slow page. */
+const ADMIN_GATE_DEADLINE_MS = 10_000;
+
+export function adminPageContext(): Promise<AdminPageContext | null> {
+  // Bounded so a stuck read renders the admin error page (app/(chat)/admin/error.tsx) instead of
+  // holding every admin route blank until the 300-second function limit.
+  return withDeadline(resolveAdminPageContext(), ADMIN_GATE_DEADLINE_MS, "admin.page.context");
+}
+
+async function resolveAdminPageContext(): Promise<AdminPageContext | null> {
   const context = await getWorkspaceContext();
   if (!context) {
     redirect("/login");

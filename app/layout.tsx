@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/seo/json-ld";
 import type { Metadata, Viewport } from "next";
 import { Cairo, Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
@@ -12,6 +13,7 @@ import { SITE_YEAR } from "@/lib/site-year";
 import "./globals.css";
 import "@/styles/zooka-tokens-v2.css";
 import { SessionProvider } from "next-auth/react";
+import { OFFICIAL_SAME_AS } from "@/lib/social-accounts";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
       "p:domain_verify": "f6cbf0cf80175d361a3df212368f409d",
     },
   },
-  icons: { icon: [{ url: "/brand/favicon-32.png", sizes: "32x32", type: "image/png" }, { url: "/icon.svg", type: "image/svg+xml" }], apple: "/brand/apple-touch-icon-180.png" },
+  icons: { icon: [{ url: "/brand/favicon-32.png", sizes: "32x32", type: "image/png" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/brand/apple-touch-icon-180.png" },
   openGraph: {
     type: "website",
     url: "./",
@@ -133,7 +135,7 @@ export default function RootLayout({
         <script
           // Sitewide entity so every page references one Organization node.
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
+            __html: jsonLd({
               "@context": "https://schema.org",
               "@type": "Organization",
               "@id": `${SITE_URL}/#organization`,
@@ -143,16 +145,8 @@ export default function RootLayout({
               url: SITE_URL,
               logo: `${SITE_URL}/brand/app-icon-512.png`,
               description: SITE_DESCRIPTION,
-              sameAs: [
-                "https://github.com/ZOOKA-AI",
-                "https://g.dev/zooka-ai",
-                "https://developers.google.com/profile/u/zooka-ai",
-                "https://x.com/zooka_ai",
-                "https://www.linkedin.com/company/zooka-ai/",
-                "https://www.youtube.com/@zooka_ai_official",
-                "https://t.me/zooka_ai_official",
-                "https://discord.gg/7ynqJxMZfQ",
-              ],
+              // Every live official profile, from the same source as /social and the footer.
+              sameAs: OFFICIAL_SAME_AS,
             }),
           }}
           type="application/ld+json"

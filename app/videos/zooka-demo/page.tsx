@@ -1,3 +1,4 @@
+import { jsonLd as serializeJsonLd } from "@/lib/seo/json-ld";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -84,7 +85,7 @@ export default function DemoVideoPage() {
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-14">
       <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         type="application/ld+json"
       />
 

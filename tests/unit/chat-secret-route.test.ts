@@ -40,6 +40,8 @@ vi.mock("@/lib/db/queries", () => ({
   createStreamId: vi.fn(),
   deleteChatById: vi.fn(),
   trackWorkspaceUsage: vi.fn(),
+  reserveWorkspaceUsage: async () => ({ allowed: true, reservationId: "reservation-1", used: 0 }),
+  settleWorkspaceUsageReservation: vi.fn(),
 }));
 vi.mock("@/lib/saas/entitlements", () => ({ getWorkspaceEntitlements: async () => ({ canUseAgentMode: false, plan: "free" }) }));
 vi.mock("@/lib/saas/quota", () => ({ checkQuota: async () => ({ allowed: true }), recordUsage: vi.fn() }));
@@ -47,6 +49,7 @@ vi.mock("@/lib/ratelimit", () => ({ checkIpRateLimit: async () => {} }));
 vi.mock("@/lib/i18n", () => ({ getLang: async () => "en" }));
 vi.mock("@/lib/ai/models", () => ({
   allowedModelIds: new Set(["chat-model"]),
+  chatModels: [{ id: "chat-model" }],
   paidModelIds: new Set(),
   modelSupportsTools: () => false,
 }));
@@ -58,7 +61,12 @@ vi.mock("@/lib/ai/provider-diagnostics", () => ({
 }));
 vi.mock("@/lib/ai/generate-chat-title", () => ({ generateChatTitle: mocks.title }));
 vi.mock("@/lib/ai/private-image-messages", () => ({ resolvePrivateImageMessages: async (messages: unknown) => messages }));
-vi.mock("@/lib/ai/providers", () => ({ getLanguageModel: () => ({}) }));
+vi.mock("@/lib/ai/providers", () => ({
+  GATEWAY_FALLBACK_MODEL: "openai/gpt-4.1-mini",
+  getLanguageModel: () => ({}),
+  describeModelRoute: (id: string) => ({ provider: "test", expected: id }),
+  modelIdentityLine: (id: string) => `model ${id}`,
+}));
 vi.mock("@/lib/ai/tracing", () => ({
   createChatTracing: () => ({ flush: () => {}, streamText: mocks.model }),
 }));
@@ -95,7 +103,11 @@ beforeEach(() => {
   mocks.chat.mockResolvedValue(null);
   mocks.prior.mockResolvedValue([]);
   mocks.title.mockResolvedValue(null);
-  mocks.model.mockReturnValue({ toUIMessageStream: () => ({}) });
+  mocks.model.mockReturnValue({
+    toUIMessageStream: () => (async function* () {})(),
+    response: Promise.resolve({ modelId: "chat-model" }),
+    totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+  });
 });
 
 describe("chat POST secret handling", () => {

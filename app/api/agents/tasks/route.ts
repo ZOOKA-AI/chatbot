@@ -7,11 +7,13 @@ import {
   badRequest,
   callerOrganizationId,
   canManage,
+  forbidden,
   json,
   resolveCaller,
   unauthorized,
 } from "@/lib/agents/auth";
 import { withCommanderTenant } from "@/lib/agents/commander-scope";
+import { isEmergencyStopped } from "@/lib/agents/emergency";
 import { parseSkillSnapshot } from "@/lib/agents/skill-snapshot";
 import { namedGithubProbePayload } from "@/lib/agents/named-github-probe";
 
@@ -85,6 +87,9 @@ async function POSTHandler(request: Request) {
   }
   if (!canManage(caller)) {
     return badRequest("owner_or_admin_required");
+  }
+  if (await isEmergencyStopped(callerOrganizationId(caller))) {
+    return forbidden("emergency_stop_active");
   }
 
   const parsed = await validateJson(

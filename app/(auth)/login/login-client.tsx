@@ -30,6 +30,10 @@ const strings = {
       "تعذّر تسجيل الدخول. يرجى المحاولة مرة أخرى أو استخدام طريقة أخرى.",
     justRegistered:
       "تم استلام طلبك. إن كان هذا بريدك الجديد فالحساب جاهز: سجّل الدخول الآن. وإن كان لديك حساب فاستخدم كلمة مرورك أو استعدها.",
+    verifySuccess: "تم تأكيد بريدك الإلكتروني. سجّل الدخول للمتابعة.",
+    verifyInvalid:
+      "رابط التأكيد غير صالح أو منتهي. سجّل الدخول واطلب رابطًا جديدًا من داخل حسابك.",
+    verifyUnavailable: "تأكيد البريد غير مفعّل حاليًا. سجّل الدخول للمتابعة.",
   },
   en: {
     title: "Sign In",
@@ -47,6 +51,10 @@ const strings = {
       "Unable to sign in. Please try again or use another sign-in method.",
     justRegistered:
       "Your request was received. If this address is new, the account is ready: sign in now. If you already have an account, use your password or reset it.",
+    verifySuccess: "Your email address is confirmed. Sign in to continue.",
+    verifyInvalid:
+      "This confirmation link is invalid or expired. Sign in and request a new link from your account.",
+    verifyUnavailable: "Email confirmation is not enabled yet. Sign in to continue.",
   },
 } as const;
 
@@ -58,6 +66,7 @@ export function LoginClient({
   phoneEnabled = false,
   hasAuthError = false,
   justRegistered = false,
+  verifyState,
   callbackUrl = "/workspace/home",
 }: {
   lang: "ar" | "en";
@@ -67,6 +76,8 @@ export function LoginClient({
   phoneEnabled?: boolean;
   hasAuthError?: boolean;
   justRegistered?: boolean;
+  /** The outcome carried back by /api/auth/verify-email. */
+  verifyState?: string;
   callbackUrl?: string;
 }) {
   const t = strings[lang];
@@ -83,6 +94,23 @@ export function LoginClient({
   );
 
   const { update: updateSession } = useSession();
+
+  // The verification route can only answer with a redirect, so the outcome is
+  // announced here. Announced once: the effect must not stack toasts on rerender.
+  useEffect(() => {
+    if (!verifyState) return;
+    const message =
+      verifyState === "success"
+        ? t.verifySuccess
+        : verifyState === "unavailable"
+          ? t.verifyUnavailable
+          : t.verifyInvalid;
+    toast({
+      type: verifyState === "success" ? "success" : "error",
+      description: message,
+    });
+    // biome-ignore lint/correctness/useExhaustiveDependencies: announce once per outcome
+  }, [verifyState]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: router and updateSession are stable refs
   useEffect(() => {

@@ -217,6 +217,10 @@ async function ffmpeg(args: string[]): Promise<void> {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    // A missing binary is not a failed render: say which one is absent instead of surfacing ENOENT.
+    if (/ENOENT|not found/i.test(message)) {
+      throw new StudioError("engine_missing", "ffmpeg is not installed on this runtime");
+    }
     throw new StudioError("ffmpeg_failed", message.slice(0, 400));
   }
 }
