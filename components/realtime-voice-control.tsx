@@ -16,7 +16,7 @@ export function RealtimeVoiceControl({ lang }: { lang: "ar" | "en" }) {
 
   useEffect(() => {
     const probe = new AbortController();
-    if (window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia) {
+    if (typeof window.RTCPeerConnection === "function" && typeof navigator.mediaDevices?.getUserMedia === "function") {
       fetch(endpoint, { cache: "no-store", signal: probe.signal })
         .then(async (response) => response.ok && (await response.json()).available === true)
         .then((ready) => {
