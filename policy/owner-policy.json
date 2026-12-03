@@ -3,11 +3,11 @@
   "version": 1,
   "policies": [
     {
-      "id": "OP-2026-12-03-02",
+      "id": "OP-2026-12-03-03",
       "key": "paid_checkout",
-      "value": "closed",
-      "summary": "New paid subscriptions are paused until the service is ready and the owner accepts it. The three existing paying customers keep their subscriptions, entitlements, renewals and billing portal; only new checkout is closed. Supersedes OP-2026-12-03-01 (open).",
-      "source": "Owner order 7.7 (ZOOKA_CLAUDE_SOLAS_CONTINUOUS_EXECUTION, commercial_ethics.pause_new_paid_customer_admission), sent to Claude in chat 2026-12-03 08:35 UAE; recorded in #344",
+      "value": "open",
+      "summary": "Owner authorizes public paid subscriptions, superseding OP-2026-12-03-02. Merge and enable after matching the production Stripe account and verifying live prices, signed webhooks and entitlements. Preserve existing prices, subscriptions and the emergency stop.",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7375781193",
       "decided": "2026-12-03"
     },
     {

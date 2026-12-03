@@ -1,3 +1,5 @@
+import { createRunCode } from "@/lib/ai/tools/run-code";
+import { computerEnabled } from "@/lib/computer/runtime";
 import { githubCommitExists } from "@/lib/ai/tools/github";
 import { verifyProof, vercelBlobHead } from "@/lib/proof/verify";
 import { geolocation, ipAddress } from "@vercel/functions";
@@ -869,6 +871,12 @@ async function POSTImpl(request: Request) {
           getWeather,
           // Produces a real .docx/.pdf/.xlsx from finished work and stores it under the
           // workspace prefix; the URL it returns is the only proof a file exists.
+          // ZOOKA Computer: offered only while the owner has switched it on (usage-billed).
+          // Gated like the other billed agent tools: the workspace must be entitled to agent runs
+          // this turn (agent_run reservation), not only have the feature switched on.
+          ...(computerEnabled() && agentAccessAuthorized
+            ? { runCode: createRunCode({ organizationId: workspaceContext.organizationId }) }
+            : {}),
           exportDocument: createExportDocument({
             organizationId: workspaceContext.organizationId,
             userId: session.user.id,

@@ -8,7 +8,7 @@ Do not edit by hand: `pnpm integrations:registry --check` fails when this file d
 - Ad-network connector specs: **10**
 - Pasted-token connect paths: **10**
 - OAuth clients configured: **5**
-- Chat tools registered: **89** in **33** files
+- Chat tools registered: **90** in **34** files
 
 ## Providers
 
@@ -96,6 +96,7 @@ Do not edit by hand: `pnpm integrations:registry --check` fails when this file d
 | `platform` | 12 |
 | `read-url` | 1 |
 | `request-suggestions` | 1 |
+| `run-code` | 1 |
 | `save-memory` | 1 |
 | `snapchat` | 3 |
 | `task-plan` | 1 |
