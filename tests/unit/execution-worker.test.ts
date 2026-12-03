@@ -64,10 +64,11 @@ const REPO_OK = {
 };
 
 function fetchStub(
-  overrides: { repo?: unknown; repoStatus?: number; fileBody?: string; membership?: Array<{ full_name: string }> } = {}
+  overrides: { repo?: unknown; repoStatus?: number; fileBody?: string; membership?: Array<{ full_name: string }>; repository?: string } = {}
 ) {
+  const repository = overrides.repository ?? REPO_OK.full_name;
   return (async (url: string) => {
-    if (String(url).includes("/repos/zooka-ai/chatbot/contents/")) {
+    if (String(url).includes(`/repos/${repository}/contents/`)) {
       const body = overrides.fileBody ?? "export const answer = 42;\n";
       return new Response(
         JSON.stringify({
@@ -80,13 +81,13 @@ function fetchStub(
     }
     if (String(url).includes("/user/repos") || String(url).includes("/installation/repositories")) {
       const listed =
-        overrides.membership ?? [{ full_name: "zooka-ai/chatbot" }];
+        overrides.membership ?? [{ full_name: repository }];
       return new Response(JSON.stringify({ repositories: listed, total_count: listed.length }), {
         status: 200,
       });
     }
-    if (String(url).includes("/repos/zooka-ai/chatbot")) {
-      return new Response(JSON.stringify(overrides.repo ?? REPO_OK), {
+    if (String(url).includes(`/repos/${repository}`)) {
+      return new Response(JSON.stringify(overrides.repo ?? { ...REPO_OK, full_name: repository }), {
         status: overrides.repoStatus ?? 200,
       });
     }
@@ -110,7 +111,7 @@ describe.skipIf(!ready)("execution worker", () => {
   beforeAll(async () => {
     process.env.TENANT_RLS_ENABLED = "on";
     process.env.DATABASE_URL_TENANT = RUNTIME as string;
-    process.env.WORKER_GITHUB_ALLOWED_REPOS = "zooka-ai/chatbot";
+    process.env.WORKER_GITHUB_ALLOWED_REPOS = "zooka-ai/platform,zooka-ai/chatbot";
     // Local test key only: no production value is read, echoed or stored.
     process.env.TOKEN_ENCRYPTION_KEY =
       process.env.TOKEN_ENCRYPTION_KEY ?? Buffer.alloc(32, 7).toString("base64");
@@ -208,8 +209,8 @@ describe.skipIf(!ready)("execution worker", () => {
       runTask(agentA, {
         taskId: task.id,
         tool: "github_repo_inspect",
-        payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
-        fetchImpl: fetchStub(),
+        payload: { repo: "zooka-ai/platform", paths: ["package.json"] },
+        fetchImpl: fetchStub({ repository: "zooka-ai/platform" }),
       })
     );
 
@@ -218,7 +219,7 @@ describe.skipIf(!ready)("execution worker", () => {
 
     const [row] = await admin`select status, evidence, "reportedAt" from "AgentTask" where id = ${task.id}`;
     assert.equal(row.status, "completed");
-    assert.match(row.evidence, /zooka-ai\/chatbot: branch main/);
+    assert.match(row.evidence, /zooka-ai\/platform: branch main/);
     assert.ok(row.reportedAt);
 
     const report = await withCommanderScope(ORG_A, () => executionReport(ORG_A, task.id));
@@ -524,7 +525,7 @@ describe.skipIf(!ready)("execution worker", () => {
         runTask(agentA, {
           taskId: task.id,
           tool: "github_repo_inspect",
-          payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
+          payload: { repo: "zooka-ai/platform", paths: ["package.json"] },
           // real fetch, real api.github.com, read-only
         })
       );
