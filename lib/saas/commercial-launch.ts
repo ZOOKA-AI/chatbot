@@ -1,4 +1,4 @@
-import ownerPolicy from "../../policy/owner-policy.json";
+import { checkoutDecision } from "../policy/owner-registry";
 
 /**
  * Public paid subscriptions: two keys, both required.
@@ -17,5 +17,5 @@ export function publicCheckoutEnabled(value = process.env.PUBLIC_PAID_SUBSCRIPTI
 }
 
 export function ownerCheckoutDecision(): string {
-  return ownerPolicy.policies.find((p) => p.key === "paid_checkout")?.value ?? "closed";
+  return checkoutDecision();
 }

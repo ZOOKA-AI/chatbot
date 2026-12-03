@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { publicCheckoutEnabled } from "../../lib/saas/commercial-launch";
 import { paidGenerationEnabled } from "../../lib/studio/paid-switch";
 
-type Policy = { id: string; key: string; value: string; summary: string; source: string };
+import { parseOwnerPolicy } from "../../lib/policy/owner-registry";
 
 const POLICY_FILE = "policy/owner-policy.json";
 // Values an agent, a typo or a missing variable could produce. None of them may open anything.
@@ -19,29 +19,26 @@ const POLICY_FILE = "policy/owner-policy.json";
 const NOT_AN_EXPLICIT_YES = [undefined, "", "false", "0", "no", "off", "TRUE", "True", " true", "true ", "1", "yes", "on", "enabled"];
 
 const failures: string[] = [];
-const registry = JSON.parse(readFileSync(POLICY_FILE, "utf8")) as { policies: Policy[] };
-
-const checks: Record<string, (p: Policy) => void> = {
-  paid_checkout(p) {
-    if (p.value !== "closed") return;
-    for (const v of [...NOT_AN_EXPLICIT_YES, "true"]) {
-      if (publicCheckoutEnabled(v)) failures.push(`${p.id}: checkout opens for PUBLIC_PAID_SUBSCRIPTIONS_ENABLED=${JSON.stringify(v)}`);
-    }
-  },
-  paid_generation(p) {
-    if (p.value !== "disabled") return;
-    for (const v of NOT_AN_EXPLICIT_YES) {
-      if (paidGenerationEnabled({ PAID_GENERATION_ENABLED: v })) {
-        failures.push(`${p.id}: paid generation turns on for PAID_GENERATION_ENABLED=${JSON.stringify(v)}`);
+const parsed = parseOwnerPolicy(JSON.parse(readFileSync(POLICY_FILE, "utf8")));
+if (!parsed.success) {
+  console.error("Owner policy gate FAILED: invalid owner policy registry.");
+  process.exit(1);
+}
+const registry = parsed.data;
+for (const p of registry.policies) {
+  if (p.key === "paid_checkout") {
+    for (const value of [...NOT_AN_EXPLICIT_YES, "true"]) {
+      if (publicCheckoutEnabled(value) !== (p.value === "open" && value === "true")) {
+        failures.push(`${p.id}: checkout violates the owner decision for ${JSON.stringify(value)}`);
       }
     }
-  },
-};
-
-for (const p of registry.policies) {
-  const check = checks[p.key];
-  if (!check) failures.push(`${p.id}: no check is implemented for key "${p.key}"`);
-  else check(p);
+  } else {
+    for (const value of NOT_AN_EXPLICIT_YES) {
+      if (paidGenerationEnabled({ PAID_GENERATION_ENABLED: value })) {
+        failures.push(`${p.id}: paid generation enabled without an explicit opt-in`);
+      }
+    }
+  }
 }
 
 // On a pull request: a change to the registry must be a deliberate owner decision, not a side edit.

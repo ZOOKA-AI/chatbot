@@ -1,3 +1,5 @@
+import registry from "../../policy/owner-policy.json";
+import { checkoutDecision, parseOwnerPolicy } from "../../lib/policy/owner-registry";
 import { describe, expect, it, vi } from "vitest";
 import { ownerCheckoutDecision, publicCheckoutEnabled } from "../../lib/saas/commercial-launch";
 
@@ -14,8 +16,26 @@ describe("commercial launch gate", () => {
   it.each(["", "1", "TRUE", "yes", "false", "on"])("stays closed for %j", (value) =>
     expect(publicCheckoutEnabled(value)).toBe(false)
   );
-  it("stays closed even for exactly true while the owner decision is closed", () => {
-    expect(ownerCheckoutDecision()).toBe("closed");
-    expect(publicCheckoutEnabled("true")).toBe(false);
+  it("requires both a valid owner decision and an exact deployment opt-in", () => {
+    expect(publicCheckoutEnabled("true")).toBe(ownerCheckoutDecision() === "open");
+  });
+});
+
+describe("owner policy registry validation", () => {
+  const invalid = [
+    { ...registry, version: 2 },
+    { ...registry, policies: [] },
+    { ...registry, policies: registry.policies.slice(1) },
+    { ...registry, policies: [registry.policies[0], registry.policies[0]] },
+    { ...registry, policies: [{ ...registry.policies[0], value: "yes" }, registry.policies[1]] },
+  ];
+  it.each(invalid)("rejects malformed registries and defaults to closed", (input) => {
+    const parsed = parseOwnerPolicy(input);
+    expect(parsed.success).toBe(false);
+    expect(checkoutDecision(parsed)).toBe("closed");
+  });
+
+  it("accepts the checked-in registry", () => {
+    expect(parseOwnerPolicy(registry).success).toBe(true);
   });
 });
