@@ -1,0 +1,71 @@
+import "server-only";
+
+import { internalBudgetConnection } from "@/lib/db/internal-budget-client";
+import {
+  claimInternalExecutionDispatch,
+  reserveInternalExecution,
+  settleInternalExecution,
+} from "@/lib/saas/internal-execution-budget";
+import { createRealtimeCall } from "./realtime-provider";
+
+type BudgetInput = {
+  operationId: string;
+  reservedMicros: number;
+  maxDurationMs: number;
+};
+
+type CallSupervisor = {
+  /** Persist an obligation to reconcile provider creation, even if no call ID arrives. */
+  register: (operationId: string, deadlineMs: number) => Promise<void>;
+  /** Store the provider ID for the durable worker to hang up by the deadline. */
+  attach: (operationId: string, callId: string) => Promise<void>;
+};
+
+type Dependencies = {
+  connect?: typeof internalBudgetConnection;
+  fetcher?: typeof fetch;
+  now?: () => number;
+};
+
+export async function openInternalRealtimeCall(
+  input: BudgetInput & { offer: string; apiKey: string },
+  supervisor: CallSupervisor,
+  { connect = internalBudgetConnection, fetcher = fetch, now = Date.now }: Dependencies = {}
+) {
+  let deadlineMs: number;
+  return createRealtimeCall(input.offer, input.apiKey, {
+    async admit() {
+      const sql = await connect();
+      if (await reserveInternalExecution(sql, { ...input, service: "live" }) !== "reserved") {
+        return false;
+      }
+      const claim = await claimInternalExecutionDispatch(sql, {
+        operationId: input.operationId,
+        service: "live",
+      });
+      if (!claim) return false;
+      deadlineMs = claim.deadlineMs;
+      await supervisor.register(input.operationId, deadlineMs);
+      return now() < deadlineMs;
+    },
+    async recordCall(callId) {
+      await supervisor.attach(input.operationId, callId);
+      if (now() >= deadlineMs) throw new Error("Realtime call deadline passed.");
+    },
+  }, (url, options) => {
+    // Cleanup hangup needs its own request window, even after the admission deadline.
+    const isHangup = String(url).endsWith("/hangup");
+    const timeoutMs = isHangup ? 5_000 : Math.min(10_000, deadlineMs - now());
+    if (timeoutMs <= 0) throw new Error("Realtime call deadline passed.");
+    return fetcher(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  });
+}
+
+/** Consume authoritative provider cost only after reconciliation confirms the call ended. */
+export async function settleEndedInternalRealtimeCall(
+  input: { operationId: string; ended: boolean; actualMicros: number },
+  connect = internalBudgetConnection
+) {
+  if (!input.ended) return false;
+  return settleInternalExecution(await connect(), input);
+}
