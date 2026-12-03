@@ -110,7 +110,7 @@ describe.skipIf(!ready)("execution worker", () => {
   beforeAll(async () => {
     process.env.TENANT_RLS_ENABLED = "on";
     process.env.DATABASE_URL_TENANT = RUNTIME as string;
-    process.env.WORKER_GITHUB_ALLOWED_REPOS = "zooka-ai/chatbot";
+    process.env.WORKER_GITHUB_ALLOWED_REPOS = "zooka-ai/platform,zooka-ai/chatbot";
     // Local test key only: no production value is read, echoed or stored.
     process.env.TOKEN_ENCRYPTION_KEY =
       process.env.TOKEN_ENCRYPTION_KEY ?? Buffer.alloc(32, 7).toString("base64");
@@ -208,7 +208,7 @@ describe.skipIf(!ready)("execution worker", () => {
       runTask(agentA, {
         taskId: task.id,
         tool: "github_repo_inspect",
-        payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
+        payload: { repo: "zooka-ai/platform", paths: ["package.json"] },
         fetchImpl: fetchStub(),
       })
     );
@@ -524,7 +524,7 @@ describe.skipIf(!ready)("execution worker", () => {
         runTask(agentA, {
           taskId: task.id,
           tool: "github_repo_inspect",
-          payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
+          payload: { repo: "zooka-ai/platform", paths: ["package.json"] },
           // real fetch, real api.github.com, read-only
         })
       );
