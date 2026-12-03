@@ -73,21 +73,29 @@ export function StudioConsole() {
   // narration all run through ffmpeg, so they are disabled when it is missing
   // instead of failing with "spawn ffmpeg ENOENT" after a click.
   const [localEngine, setLocalEngine] = useState<{ ready: boolean; detail: string | null } | null>(null);
+  const [ttsReady, setTtsReady] = useState(false);
+  const [readinessAttempt, setReadinessAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/studio/providers")
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { providers?: { provider: string; ready: boolean; detail?: string | null }[] } | null) => {
-        if (cancelled || !data?.providers) return;
-        const row = data.providers.find((p) => p.provider === "local-ffmpeg");
-        if (row) setLocalEngine({ ready: row.ready, detail: row.detail ?? null });
+        if (cancelled) return;
+        const row = data?.providers?.find((p) => p.provider === "local-ffmpeg");
+        setLocalEngine(row ? { ready: row.ready === true, detail: row.detail ?? null } : { ready: false, detail: null });
+      })
+      .catch(() => { if (!cancelled) setLocalEngine({ ready: false, detail: null }); });
+    fetch("/api/studio/tts")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { tts?: { ready?: boolean } } | null) => {
+        if (!cancelled) setTtsReady(data?.tts?.ready === true);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, []);
-  const localBlocked = localEngine?.ready === false;
+  }, [readinessAttempt]);
+  const localBlocked = localEngine?.ready !== true;
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -209,6 +217,19 @@ export function StudioConsole() {
         </p>
       </header>
 
+      {localBlocked || !ttsReady ? (
+        <div className="flex items-center gap-2 text-xs opacity-70" role="status">
+          <span>بعض المحركات غير متاحة أو لم يكتمل فحصها.</span>
+          <button type="button" className="underline" onClick={() => {
+            setLocalEngine(null);
+            setTtsReady(false);
+            setReadinessAttempt((attempt) => attempt + 1);
+          }}>
+            إعادة فحص المحركات
+          </button>
+        </div>
+      ) : null}
+
       <nav className="flex flex-wrap gap-2">
         {TABS.map((entry) => (
           <button
@@ -279,7 +300,7 @@ export function StudioConsole() {
       {tab === "images" && (
         <section className="flex flex-col gap-2 rounded border border-white/10 p-3">
           <h2 className="text-xs font-semibold opacity-70">تعديل الصورة المختارة</h2>
-          {localBlocked ? <EngineMissingNotice detail={localEngine?.detail ?? null} /> : null}
+          {localEngine?.ready === false ? <EngineMissingNotice detail={localEngine.detail} /> : null}
           <div className="flex flex-wrap gap-2">
             {SIZE_PRESETS.map((preset) => (
               <button
@@ -362,7 +383,7 @@ export function StudioConsole() {
       {tab === "video" && (
         <section className="flex flex-col gap-2 rounded border border-white/10 p-3">
           <h2 className="text-xs font-semibold opacity-70">إنتاج فيديو MP4 من صورك (ffmpeg)</h2>
-          {localBlocked ? <EngineMissingNotice detail={localEngine?.detail ?? null} /> : null}
+          {localEngine?.ready === false ? <EngineMissingNotice detail={localEngine.detail} /> : null}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="flex items-center gap-1">
               المقاس
@@ -409,13 +430,14 @@ export function StudioConsole() {
             />
             <button
               type="button"
-              disabled={busy || narration.trim().length < 2 || localBlocked}
+              disabled={busy || narration.trim().length < 2 || localBlocked || !ttsReady}
               onClick={narrate}
               className="rounded border border-white/25 px-2 py-1 text-xs"
             >
               توليد التعليق الصوتي
             </button>
           </div>
+          {!ttsReady ? <p className="text-[11px] opacity-60">التعليق الصوتي غير متاح حتى ينجح فحص المحرك والصوت.</p> : null}
           <div className="flex flex-wrap gap-3">
             {videos.map((asset) => (
               <div key={asset.id} className="flex w-56 flex-col gap-1 rounded border border-white/10 p-1">
