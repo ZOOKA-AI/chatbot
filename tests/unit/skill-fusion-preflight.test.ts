@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { POST } from "@/app/api/workspace/skills/fusion/route";
+import { POST } from "@/app/api/workspace/skills/fusion/preflight/route";
 
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock("@/lib/auth/workspace", () => ({ getWorkspaceContext: mocks.context }));
 vi.mock("@/lib/db/request-tenant", () => ({ withRequestTenantHandler: (handler: unknown) => handler }));
 vi.mock("@/lib/db/skills", () => ({ listWorkspaceSkills: mocks.skills }));
 
-const request = (skills: string[]) => new Request("https://example.test/api/workspace/skills/fusion", {
+const request = (skills: string[]) => new Request("https://example.test/api/workspace/skills/fusion/preflight", {
   method: "POST",
   body: JSON.stringify({ skills }),
 });
