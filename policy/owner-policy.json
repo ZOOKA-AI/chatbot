@@ -5,9 +5,9 @@
     {
       "id": "OP-2026-12-03-01",
       "key": "paid_checkout",
-      "value": "closed",
-      "summary": "Owner commercially approved public subscriptions in order 5.0, conditional on verifying the production Stripe account, webhook handling and entitlement updates. The effective decision stays closed until those checks pass and the reviewed release is approved. Preserve existing subscriptions and prices.",
-      "source": "GitHub #344 \u2014 ZOOKA_AI_5_0_EXECUTION, 2026-12-03 UAE",
+      "value": "open",
+      "summary": "Owner orders 5.0 and 6.0 approve public paid subscriptions after financial acceptance. The production account, webhook and entitlements were recorded in #344. The explicit deployment switch remains an emergency kill switch. Preserve existing subscriptions and prices.",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366260666",
       "decided": "2026-12-03"
     },
     {
