@@ -14,6 +14,7 @@ import * as queriesModule from "@/lib/db/queries";
 import { commanderActiveDb } from "@/lib/db/tenant-context";
 import type { Cursor } from "./pagination";
 import { encodeCursor } from "./pagination";
+import { skillSnapshotSchema, type SkillSnapshot } from "./skill-snapshot";
 
 /**
  * The handle every function below uses.
@@ -869,16 +870,18 @@ export async function reportTask(agent: AgentIdentity, input: ReportInput) {
 /** Worker-only snapshot: structured, bounded, and not routed through user-supplied reports. */
 export async function reportLoadedSkill(
   agent: AgentIdentity,
-  input: { taskId: string; name: string; instructions: string }
+  input: { taskId: string } & SkillSnapshot
 ) {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.name) || input.name.length > 64 ||
-      input.instructions.length > 16000) {
+  const snapshot = skillSnapshotSchema.safeParse(input);
+  if (!snapshot.success) {
     throw new Error("invalid_skill_snapshot");
   }
   const evidence = JSON.stringify({
     tool: "load_skill",
-    summary: "Loaded workspace skill instructions.",
-    result: { name: input.name, instructions: input.instructions },
+    summary: "skills" in snapshot.data
+      ? "Loaded ordered workspace skill instructions."
+      : "Loaded workspace skill instructions.",
+    result: snapshot.data,
   });
   return reportTaskInternal(agent, { taskId: input.taskId, status: "completed", evidence }, evidence);
 }
