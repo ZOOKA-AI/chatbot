@@ -452,6 +452,9 @@ export function Chat({
           isWorkAssistant={isWorkAssistant}
           lang={lang}
           messages={messages}
+          onRetryDraft={(draft) =>
+            setInput((current) => current.trim() ? `${current}\n\n${draft}` : draft)
+          }
           onSelectWorkPrompt={setInput}
           responseStopped={responseStopped}
           regenerate={regenerate}

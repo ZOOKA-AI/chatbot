@@ -45,6 +45,7 @@ const PurePreviewMessage = ({
   setMessages,
   regenerate,
   isReadonly,
+  onRetryDraft,
   requiresScrollPadding: _requiresScrollPadding,
 }: {
   addToolApprovalResponse: UseChatHelpers<ChatMessage>["addToolApprovalResponse"];
@@ -55,6 +56,7 @@ const PurePreviewMessage = ({
   setMessages: UseChatHelpers<ChatMessage>["setMessages"];
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
   isReadonly: boolean;
+  onRetryDraft?: (draft: string) => void;
   requiresScrollPadding: boolean;
 }) => {
   const [mode, setMode] = useState<"view" | "edit">("view");
@@ -770,7 +772,7 @@ const PurePreviewMessage = ({
             return null;
           })}
 
-          {message.role === "assistant" && runReport && <RunReportPanel report={runReport.data} />}
+          {message.role === "assistant" && runReport && <RunReportPanel onRetryDraft={onRetryDraft} report={runReport.data} />}
 
           {!isReadonly && (
             <MessageActions

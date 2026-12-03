@@ -8,7 +8,15 @@ import { ExecutionStatusBadge } from "./tool-execution-card";
  * really active, and every tool call with its recorded outcome. Shown under the reply so a
  * claim in the text can be checked against what ran.
  */
-export function RunReportPanel({ report }: { report: RunReport }) {
+export function RunReportPanel({
+  report,
+  onRetryDraft,
+}: {
+  report: RunReport;
+  onRetryDraft?: (draft: string) => void;
+}) {
+  const failedTools = report.executions.filter((entry) => entry.status === "FAILED");
+  const lastFailure = failedTools.at(-1);
   const level = report.agentMode.level ?? (report.agentMode.active ? "full" : report.agentMode.requested ? "limited" : "off");
   return (
     <details className="w-full rounded-lg border bg-muted/30 p-3 text-xs" data-testid="run-report">
@@ -18,6 +26,9 @@ export function RunReportPanel({ report }: { report: RunReport }) {
           {report.model.served}
         </span>
         <span className="ms-2 text-muted-foreground">· أدوات نُفذت: {report.executions.length}</span>
+        {failedTools.length > 0 && (
+          <span className="ms-2 text-red-700 dark:text-red-300">فشل: {failedTools.length}</span>
+        )}
         {level === "limited" && (
           <span className="ms-2 rounded-full border border-orange-500/40 px-2 text-orange-700 dark:text-orange-300" data-testid="agent-mode-limited">
             وضع الوكيل محدود
@@ -55,6 +66,17 @@ export function RunReportPanel({ report }: { report: RunReport }) {
               </span>
             ))}
           </p>
+        )}
+        {onRetryDraft && lastFailure && (
+          <button
+            className="hover:bg-muted rounded-md border px-3 py-1.5"
+            onClick={() => onRetryDraft(
+              `راجع الخطوة التي فشلت (الأداة ${lastFailure.tool}، المعرّف ${lastFailure.toolCallId}). اقترح طريقة لإعادة المحاولة واعرضها للمراجعة قبل التنفيذ.`
+            )}
+            type="button"
+          >
+            تجهيز طلب إعادة المحاولة
+          </button>
         )}
         {report.modelError && <p className="text-red-700 dark:text-red-300">{report.modelError}</p>}
         {report.executions.length === 0 ? (
