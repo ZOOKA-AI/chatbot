@@ -21,3 +21,26 @@ BEGIN
     REVOKE ALL ON public."InternalExecutionBudget" FROM authenticated;
   END IF;
 END $$;
+
+-- Provision login credentials separately and only in trusted server environments.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zooka_finance') THEN
+    CREATE ROLE zooka_finance NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zooka_runtime') THEN
+    REVOKE ALL ON public."InternalExecutionBudget" FROM zooka_runtime;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zooka_app') THEN
+    REVOKE ALL ON public."InternalExecutionBudget" FROM zooka_app;
+  END IF;
+END $$;
+
+GRANT USAGE ON SCHEMA public TO zooka_finance;
+GRANT SELECT, INSERT ON public."InternalExecutionBudget" TO zooka_finance;
+GRANT UPDATE ("actualMicros", "dispatchStartedAt")
+  ON public."InternalExecutionBudget" TO zooka_finance;
+
+DROP POLICY IF EXISTS "internal_budget_finance" ON public."InternalExecutionBudget";
+CREATE POLICY "internal_budget_finance" ON public."InternalExecutionBudget"
+  TO zooka_finance USING (true) WITH CHECK (true);
