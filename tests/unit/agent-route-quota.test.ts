@@ -276,7 +276,7 @@ describe("agent route document reservations", () => {
       authorizedAgentRun: true,
     });
     expect(execute).toHaveBeenCalledTimes(1);
-    expect((await POST(post("pdf"))).ok).toBe(false);
+    expect((await POST(post("pdf"))).status).toBe(429);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     expect(mocks.ledger).toHaveLength(500);
   });
@@ -294,5 +294,28 @@ describe("agent route document reservations", () => {
     expect((await POST(post("pdf"))).status).toBe(200);
     expect(mocks.ledger).toHaveLength(1);
     expect(mocks.settle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("agent malformed payload handling", () => {
+  it("rejects a null request without reserving usage", async () => {
+    const { POST } = await import("@/app/api/agent/route");
+    const response = await POST(new Request("https://example.test/api/agent", {
+      method: "POST",
+      body: "null",
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("voids usage when the upstream returns JSON null", async () => {
+    mocks.fetch.mockResolvedValue(new Response("null"));
+    const { POST } = await import("@/app/api/agent/route");
+    const response = await POST(post("pdf"));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: "agent_bad_response" });
+    expect(mocks.settle).toHaveBeenCalledWith(expect.objectContaining({ outcome: "void" }));
+    expect(mocks.ledger).toHaveLength(0);
   });
 });
