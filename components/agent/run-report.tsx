@@ -1,6 +1,7 @@
 "use client";
 
 import { type RunReport, STATUS_LABELS } from "@/lib/ai/execution-status";
+import { unprovenCount } from "@/lib/proof/evidence";
 import { ExecutionStatusBadge } from "./tool-execution-card";
 
 /**
@@ -16,6 +17,7 @@ export function RunReportPanel({
   onRetryDraft?: (draft: string) => void;
 }) {
   const failedTools = report.executions.filter((entry) => entry.status === "FAILED");
+  const unproven = unprovenCount(report.executions);
   const lastFailure = failedTools.at(-1);
   const level = report.agentMode.level ?? (report.agentMode.active ? "full" : report.agentMode.requested ? "limited" : "off");
   return (
@@ -26,6 +28,11 @@ export function RunReportPanel({
           {report.model.served}
         </span>
         <span className="ms-2 text-muted-foreground">· أدوات نُفذت: {report.executions.length}</span>
+        {unproven > 0 && (
+          <span className="ms-2 text-amber-700 dark:text-amber-300" data-testid="proof-missing">
+            بلا دليل: {unproven}
+          </span>
+        )}
         {failedTools.length > 0 && (
           <span className="ms-2 text-red-700 dark:text-red-300">فشل: {failedTools.length}</span>
         )}
@@ -90,6 +97,7 @@ export function RunReportPanel({
                 <tr className="text-muted-foreground">
                   <th className="pe-2 text-start">Tool</th>
                   <th className="pe-2 text-start">Status</th>
+                  <th className="pe-2 text-start">Proof</th>
                   <th className="pe-2 text-start">HTTP</th>
                   <th className="pe-2 text-start">ms</th>
                   <th className="text-start">Tool Call ID</th>
@@ -100,6 +108,13 @@ export function RunReportPanel({
                   <tr key={entry.executionId ?? entry.toolCallId} title={entry.error ?? STATUS_LABELS[entry.status].en}>
                     <td className="pe-2 font-mono">{entry.tool}</td>
                     <td className="pe-2"><ExecutionStatusBadge status={entry.status} /></td>
+                    <td className="pe-2" data-testid="proof-cell" title={entry.proof?.ref}>
+                      {entry.proof?.status === "PROVEN"
+                        ? `✓ ${entry.proof.kind}`
+                        : entry.proof?.status === "UNPROVEN"
+                          ? "✗ none"
+                          : "—"}
+                    </td>
                     <td className="pe-2">{entry.httpStatus ?? "—"}</td>
                     <td className="pe-2">{entry.durationMs}</td>
                     <td className="font-mono">{entry.toolCallId.slice(0, 18)}</td>

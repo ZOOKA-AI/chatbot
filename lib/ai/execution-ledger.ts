@@ -2,6 +2,7 @@ import type { ToolSet } from "ai";
 
 import { providerForTool } from "@/lib/agent/connector-status";
 import { actionForTool } from "@/lib/agent/permissions";
+import { proofFor } from "@/lib/proof/evidence";
 
 import {
   classifyToolOutput,
@@ -96,7 +97,15 @@ export function createExecutionLedger(
 
   function record(entry: ExecutionLogEntry) {
     entries.push(entry);
-    log({ event: "agent_tool_execution", ...options.context, ...entry });
+    // The deployment log keeps whether there was proof, not the reference itself (a file path can
+    // carry a user's file name). The reference reaches only the user's own chat and record.
+    const { proof, ...loggable } = entry;
+    log({
+      event: "agent_tool_execution",
+      ...options.context,
+      ...loggable,
+      ...(proof ? { proof: { status: proof.status, kind: proof.kind } } : {}),
+    });
     if (options.onExecution) {
       try {
         options.onExecution(entry);
@@ -160,7 +169,15 @@ export function createExecutionLedger(
               output && typeof output === "object" && Symbol.asyncIterator in output
                 ? { status: "SUCCESS" as const }
                 : classifyToolOutput(output);
-            const entry = { ...base, attempts, durationMs: Date.now() - started, ...describeOutput(output), ...outcome };
+            const streamed = Boolean(output && typeof output === "object" && Symbol.asyncIterator in output);
+            const entry = {
+              ...base,
+              attempts,
+              durationMs: Date.now() - started,
+              ...describeOutput(output),
+              ...outcome,
+              proof: streamed ? { status: "NOT_REQUIRED" as const } : proofFor(base.action, outcome.status, output),
+            };
             record(entry);
             if (entry.status === "SUCCESS" && options.onSuccess) {
               try {
