@@ -30,6 +30,8 @@ export const COMPUTER_LIMITS = {
 
 const WORKDIR = "/vercel/sandbox";
 const OUT_DIR = `${WORKDIR}/out`;
+/** Outside out/, so logs and copies are never collected as artifacts. */
+const LOG_DIR = "/tmp/zooka-run";
 
 export function computerEnabled(value = process.env.COMPUTER_ENABLED): boolean {
   return value === "true";
@@ -179,11 +181,34 @@ export async function runInComputer(
         content: Buffer.from(file.content, "utf8"),
       })),
     ]);
-    await sandbox.run("mkdir", ["-p", OUT_DIR], 10_000);
-    const run =
-      input.language === "python"
-        ? await sandbox.run("python3", [program], timeoutMs)
-        : await sandbox.run("node", [program], timeoutMs);
+    await sandbox.run("mkdir", ["-p", OUT_DIR, LOG_DIR], 10_000);
+    // Output goes to files inside the VM and only a bounded head comes back, so a program that
+    // prints without end cannot fill this server's memory.
+    const interpreter = input.language === "python" ? "python3" : "node";
+    const run = await sandbox.run(
+      "sh",
+      [
+        "-c",
+        `${interpreter} ${program} > ${LOG_DIR}/stdout 2> ${LOG_DIR}/stderr`,
+      ],
+      timeoutMs
+    );
+    const head = (file: string) =>
+      sandbox!
+        .run(
+          "head",
+          ["-c", String(COMPUTER_LIMITS.maxOutputTextChars + 1), file],
+          10_000
+        )
+        .then((r) => r.stdout);
+    const stdout = await head(`${LOG_DIR}/stdout`);
+    const stderr = await head(`${LOG_DIR}/stderr`);
+    // Anything still running (a background writer) is stopped before files are collected.
+    await sandbox.run(
+      "sh",
+      ["-c", "pkill -KILL -u \"$(id -u)\" -f 'main\\.(py|mjs)' || true"],
+      10_000
+    );
 
     // List what the program wrote under out/ (regular files only, no symlinks out of the folder).
     const listing = await sandbox.run(
@@ -209,8 +234,22 @@ export async function runInComputer(
         skipped.push(relative);
         continue;
       }
-      const body = await sandbox.readFile(`${OUT_DIR}/${relative}`);
-      if (!body || body.byteLength === 0) {
+      // Copy at most the remaining budget + 1 byte, then read that copy: the bytes read are bounded
+      // even if the file changed after it was listed.
+      const remaining = COMPUTER_LIMITS.maxOutputBytes - total;
+      const snapshot = `${LOG_DIR}/artifact`;
+      await sandbox.run(
+        "sh",
+        [
+          "-c",
+          `head -c ${remaining + 1} "$1" > ${snapshot}`,
+          "sh",
+          `${OUT_DIR}/${relative}`,
+        ],
+        10_000
+      );
+      const body = await sandbox.readFile(snapshot);
+      if (!body || body.byteLength === 0 || body.byteLength > remaining) {
         skipped.push(relative);
         continue;
       }
@@ -236,8 +275,8 @@ export async function runInComputer(
       ok: true,
       runId,
       exitCode: run.exitCode,
-      stdout: clip(run.stdout),
-      stderr: clip(run.stderr),
+      stdout: clip(stdout),
+      stderr: clip(stderr),
       artifacts,
       skipped,
       durationMs: now() - started,

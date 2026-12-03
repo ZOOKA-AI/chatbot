@@ -78,14 +78,16 @@ export function createRunCode({ organizationId }: { organizationId: string }) {
       });
       return {
         runId: result.runId,
+        // Read by the execution classifier: a program that exited with an error is a failed call.
+        success: result.exitCode === 0,
         exitCode: result.exitCode,
         stdout: result.stdout,
         stderr: result.stderr,
         files: delivered,
         skippedFiles: result.skipped,
         durationMs: result.durationMs,
-        // ZOOKA Proof reads this: the first delivered file, checked in the store after the call.
-        ...(delivered[0] ? { path: delivered[0].path } : {}),
+        // ZOOKA Proof: a run that delivered a file must prove it; the first file is checked in the store.
+        ...(delivered[0] ? { evidencePath: delivered[0].path } : {}),
         note:
           result.exitCode === 0
             ? "Report the output and give each file's exact link. Do not claim anything the output does not show."

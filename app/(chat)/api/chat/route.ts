@@ -872,7 +872,9 @@ async function POSTImpl(request: Request) {
           // Produces a real .docx/.pdf/.xlsx from finished work and stores it under the
           // workspace prefix; the URL it returns is the only proof a file exists.
           // ZOOKA Computer: offered only while the owner has switched it on (usage-billed).
-          ...(computerEnabled()
+          // Gated like the other billed agent tools: the workspace must be entitled to agent runs
+          // this turn (agent_run reservation), not only have the feature switched on.
+          ...(computerEnabled() && agentAccessAuthorized
             ? { runCode: createRunCode({ organizationId: workspaceContext.organizationId }) }
             : {}),
           exportDocument: createExportDocument({

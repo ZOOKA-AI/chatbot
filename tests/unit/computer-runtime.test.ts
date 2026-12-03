@@ -10,13 +10,22 @@ import {
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 
-/** A fake VM: files written by "the program" are set per test; every call is recorded. */
+/**
+ * A fake VM that behaves like the real commands this module sends: the program's output lands in
+ * log files, `head -c N` returns at most N bytes, and an artifact is read from a bounded copy.
+ */
 function fakeSandbox(
   outFiles: Record<string, Buffer>,
-  opts: { exitCode?: number; stdout?: string; throwOnRun?: Error } = {}
+  opts: {
+    exitCode?: number;
+    stdout?: string;
+    throwOnRun?: Error;
+    grow?: Record<string, Buffer>;
+  } = {}
 ) {
   const calls: string[] = [];
   const created: Array<{ allowedDomains: string[]; timeoutMs: number }> = [];
+  const fs = new Map<string, Buffer>();
   let stopped = 0;
   const factory: SandboxFactory = async (o) => {
     created.push({ allowedDomains: o.allowedDomains, timeoutMs: o.timeoutMs });
@@ -26,6 +35,25 @@ function fakeSandbox(
       },
       run: async (cmd, args) => {
         calls.push(`run ${cmd} ${args.join(" ")}`);
+        if (
+          cmd === "sh" &&
+          /^(python3|node) main\.(py|mjs) >/.test(args[1] ?? "")
+        ) {
+          if (opts.throwOnRun) throw opts.throwOnRun;
+          fs.set("/tmp/zooka-run/stdout", Buffer.from(opts.stdout ?? "ok"));
+          fs.set("/tmp/zooka-run/stderr", Buffer.from(""));
+          return { exitCode: opts.exitCode ?? 0, stdout: "", stderr: "" };
+        }
+        if (cmd === "head") {
+          const limit = Number(args[1]);
+          return {
+            exitCode: 0,
+            stdout: (fs.get(args[2]) ?? Buffer.alloc(0))
+              .subarray(0, limit)
+              .toString(),
+            stderr: "",
+          };
+        }
         if (cmd === "find") {
           return {
             exitCode: 0,
@@ -35,18 +63,16 @@ function fakeSandbox(
             stderr: "",
           };
         }
-        if ((cmd === "python3" || cmd === "node") && opts.throwOnRun)
-          throw opts.throwOnRun;
-        if (cmd === "python3" || cmd === "node")
-          return {
-            exitCode: opts.exitCode ?? 0,
-            stdout: opts.stdout ?? "ok",
-            stderr: "",
-          };
+        if (cmd === "sh" && (args[1] ?? "").startsWith("head -c ")) {
+          const limit = Number((args[1] ?? "").split(" ")[2]);
+          const name = (args[3] ?? "").replace("/vercel/sandbox/out/", "");
+          const body = opts.grow?.[name] ?? outFiles[name] ?? Buffer.alloc(0);
+          fs.set("/tmp/zooka-run/artifact", body.subarray(0, limit));
+          return { exitCode: 0, stdout: "", stderr: "" };
+        }
         return { exitCode: 0, stdout: "", stderr: "" };
       },
-      readFile: async (p) =>
-        outFiles[p.replace("/vercel/sandbox/out/", "")] ?? null,
+      readFile: async (p) => fs.get(p) ?? null,
       stop: async () => {
         stopped++;
       },
@@ -100,7 +126,7 @@ describe("ZOOKA Computer runtime (C1)", () => {
       `${ORG}/computer/${result.runId}/result.csv`
     );
     expect(result.artifacts[0].sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(vm.calls.some((c) => c.startsWith("run python3 main.py"))).toBe(
+    expect(vm.calls.some((c) => c.includes("python3 main.py > /tmp/zooka-run/stdout"))).toBe(
       true
     );
     expect(vm.calls[0]).toContain("/vercel/sandbox/in/data.txt");
@@ -115,7 +141,9 @@ describe("ZOOKA Computer runtime (C1)", () => {
       { createSandbox: vm.factory, store, enabled: true }
     );
     expect(result.ok).toBe(true);
-    expect(vm.calls.some((c) => c.startsWith("run node main.mjs"))).toBe(true);
+    expect(
+      vm.calls.some((c) => c.includes("node main.mjs > /tmp/zooka-run/stdout"))
+    ).toBe(true);
   });
 
   it("caps the number of returned files and skips empty ones", async () => {
@@ -200,5 +228,98 @@ describe("ZOOKA Computer runtime (C1)", () => {
     expect(result.artifacts[0].pathname).toBe(
       `${ORG}/computer/${result.runId}/charts-a.png`
     );
+  });
+
+  it("returns only a bounded head of output, however much the program prints", async () => {
+    const vm = fakeSandbox({}, { stdout: "x".repeat(5_000_000) });
+    const result = await runInComputer(
+      { organizationId: ORG, language: "python", code: "x" },
+      { createSandbox: vm.factory, store, enabled: true }
+    );
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.stdout.length).toBeLessThan(
+      COMPUTER_LIMITS.maxOutputTextChars + 50
+    );
+    expect(result.stdout.endsWith("[truncated]")).toBe(true);
+  });
+
+  it("skips a file that grew past the budget after it was listed, and never reads more than the budget", async () => {
+    const vm = fakeSandbox(
+      { "small.txt": Buffer.from("1") },
+      {
+        grow: {
+          "small.txt": Buffer.alloc(COMPUTER_LIMITS.maxOutputBytes + 5, 1),
+        },
+      }
+    );
+    const result = await runInComputer(
+      { organizationId: ORG, language: "python", code: "x" },
+      { createSandbox: vm.factory, store, enabled: true }
+    );
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.artifacts).toHaveLength(0);
+    expect(result.skipped).toContain("small.txt");
+  });
+
+  it("stops leftover program processes before collecting files", async () => {
+    const vm = fakeSandbox({});
+    await runInComputer(
+      { organizationId: ORG, language: "python", code: "x" },
+      { createSandbox: vm.factory, store, enabled: true }
+    );
+    expect(vm.calls.some((c) => c.includes("pkill -KILL"))).toBe(true);
+  });
+
+  it("reports a non-zero exit code", async () => {
+    const vm = fakeSandbox({}, { exitCode: 1 });
+    const result = await runInComputer(
+      { organizationId: ORG, language: "python", code: "x" },
+      { createSandbox: vm.factory, store, enabled: true }
+    );
+    expect(result).toMatchObject({ ok: true, exitCode: 1 });
+  });
+});
+
+describe("review fixes around runCode", () => {
+  it("a run that names a delivered file is held to Proof even though it is an EXECUTE tool", async () => {
+    const { proofFor } = await import("../../lib/proof/evidence");
+    expect(
+      proofFor("EXECUTE", "SUCCESS", {
+        success: true,
+        evidencePath: `/api/files/${ORG}/computer/r/a.csv`,
+      })
+    ).toMatchObject({
+      status: "PROVEN",
+      kind: "file",
+    });
+    expect(
+      proofFor("EXECUTE", "SUCCESS", { success: true, stdout: "42" })
+    ).toEqual({ status: "NOT_REQUIRED" });
+  });
+
+  it("a program that exited with an error is a failed call", async () => {
+    const { classifyToolOutput } = await import(
+      "../../lib/ai/execution-status"
+    );
+    expect(
+      classifyToolOutput({ success: false, exitCode: 1, stderr: "Traceback" })
+        .status
+    ).toBe("FAILED");
+  });
+
+  it("focused multi-connector turns keep code execution", async () => {
+    const { focusToolNames } = await import("../../lib/ai/tools/focus");
+    const all = [
+      "runCode",
+      "searchGmail",
+      "listDriveFiles",
+      "commitGitHubFile",
+      "getWeather",
+    ];
+    const kept = focusToolNames(
+      "merge my Gmail and Google Drive data with Python",
+      all
+    );
+    if (kept) expect(kept).toContain("runCode");
   });
 });
