@@ -87,7 +87,9 @@ export function createRunCode({
           message:
             metered.error === "insufficient_credits"
               ? "The workspace does not have enough ZOOKA Credits for this run. Nothing ran and nothing was charged. Tell the user how many credits are needed and that they can top up from Billing."
-              : "The program did not run and nothing was charged. Tell the user honestly and do not invent results.",
+              : metered.error === "duplicate_run"
+                ? "This exact request was already submitted and is billed once under that earlier run. No additional run and no additional charge happened now. Do not claim a new result; tell the user to check the earlier output."
+                : "The program did not run and nothing was charged. Tell the user honestly and do not invent results.",
         };
       }
       const { result, billing } = metered;

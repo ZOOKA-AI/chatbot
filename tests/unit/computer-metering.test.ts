@@ -44,7 +44,9 @@ describe("Computer cost model", () => {
 
   it("reads internal workspaces from the configured list only", () => {
     expect(isInternalWorkspace(ORG, undefined)).toBe(false);
-    expect(isInternalWorkspace(ORG, ` other , ${ORG.toUpperCase()} `)).toBe(true);
+    expect(isInternalWorkspace(ORG, ` ${ORG.toUpperCase()} , other `)).toBe(true);
+    // One aggregate budget: only the first listed workspace draws on it.
+    expect(isInternalWorkspace(ORG, `other, ${ORG}`)).toBe(false);
     expect(isInternalWorkspace(ORG, "someone-else")).toBe(false);
   });
 });

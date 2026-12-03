@@ -26,7 +26,7 @@ export async function reserveComputerBudget(input: {
   budgetMicroUsd: number;
 }): Promise<BudgetReservation> {
   return await db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`computer-budget:${input.organizationId}`}))`);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('computer-budget:internal'))`);
     const [row] = await tx
       .select({ used: sum(usageEvent.quantity) })
       .from(usageEvent)

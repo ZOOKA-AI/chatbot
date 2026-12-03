@@ -76,16 +76,23 @@ export function testBudgetMicroUsd(raw = process.env.COMPUTER_TEST_BUDGET_USD): 
   return Number.isFinite(value) && value >= 0 ? toMicroUsd(value) : toMicroUsd(50);
 }
 
+/**
+ * The one internal workspace that draws on the owner's test budget. The budget is a single
+ * aggregate ceiling, and each workspace's usage rows are only visible inside its own tenant scope,
+ * so exactly one workspace may hold it: the first id in COMPUTER_INTERNAL_ORG_IDS. Any further ids
+ * are ignored (they run as customers), so two workspaces can never each spend the full budget.
+ */
+export function internalBudgetWorkspace(raw = process.env.COMPUTER_INTERNAL_ORG_IDS): string | null {
+  const first = (raw ?? "").split(",")[0]?.trim().toLowerCase();
+  return first ? first : null;
+}
+
 export function isInternalWorkspace(
   organizationId: string,
   raw = process.env.COMPUTER_INTERNAL_ORG_IDS
 ): boolean {
-  if (!raw) return false;
-  const id = organizationId.toLowerCase();
-  return raw
-    .split(",")
-    .map((value) => value.trim().toLowerCase())
-    .some((value) => value === id);
+  const internal = internalBudgetWorkspace(raw);
+  return internal !== null && internal === organizationId.toLowerCase();
 }
 
 /** Wall time the run actually held a VM for, as an upper bound. */
