@@ -517,6 +517,46 @@ describe.skipIf(!ready)("execution worker", () => {
     assert.equal(row.resultSummary, null);
   });
 
+  test("per-step scope: the claim and the lease are committed and visible while the tool is still working (#464)", async () => {
+    const task = await newTask();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stub = fetchStub();
+    // The tool blocks on its first GitHub call until the test has looked from another connection.
+    const blocking = (async (url: string, init?: RequestInit) => {
+      await gate;
+      return stub(url, init);
+    }) as unknown as typeof fetch;
+
+    // As the standalone worker loop calls it: no transaction around the run, one per database step.
+    const running = runTask(agentA, {
+      taskId: task.id,
+      tool: "github_repo_inspect",
+      payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
+      fetchImpl: blocking,
+      step: (work) => withCommanderScope(ORG_A, work),
+    });
+
+    // Another process (the admin connection) must see the claim and a live lease right now.
+    let seen: Array<{ status: string; lease: Date | null }> = [];
+    for (let i = 0; i < 50 && seen.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      seen = await admin`select status, "leaseExpiresAt" as lease from "AgentExecution" where "taskId" = ${task.id}`;
+    }
+    const [taskRow] = await admin`select status, "ownerAgentId" from "AgentTask" where id = ${task.id}`;
+    release();
+    const outcome = await running;
+
+    assert.equal(seen.length, 1, "the execution row must be committed before the tool finishes");
+    assert.equal(seen[0].status, "running");
+    assert.ok(seen[0].lease && new Date(seen[0].lease).getTime() > Date.now() - 1000, "a live lease is visible");
+    assert.notEqual(taskRow.status, "pending", "the claim is visible to another process");
+    assert.equal(outcome.ok, true, `run failed: ${outcome.error}`);
+    assert.equal(outcome.status, "completed");
+  });
+
   test.skipIf(process.env.WORKER_LIVE !== "1")(
     "LIVE: reads the real authorised repository through the real tool",
     async () => {

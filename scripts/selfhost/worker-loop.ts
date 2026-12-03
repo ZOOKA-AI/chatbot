@@ -108,9 +108,14 @@ async function execute(task: Task) {
 
   const started = Date.now();
   try {
-    const outcome = await withCommanderScope(task.organizationId, () =>
-      runTask(agent, { taskId: task.id, tool: config.worker.tool })
-    );
+    // One short tenant transaction per database step, not one around the whole run: the claim,
+    // the lease and each heartbeat must commit while the tool works, so a second process sees a
+    // live lease and recovery can take over a dead one.
+    const outcome = await runTask(agent, {
+      taskId: task.id,
+      tool: config.worker.tool,
+      step: (work) => withCommanderScope(task.organizationId, work),
+    });
 
     // A task that stays 'running' with no execution record is the failure this loop must
     // never produce: nothing is working on it, and the scheduler only repairs executions.
