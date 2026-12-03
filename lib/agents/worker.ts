@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   claimTask,
+  countCrashRecoveries,
   countExecutions,
   finishExecution,
   getTask,
@@ -124,6 +125,9 @@ export type WorkerOutcome = {
   evidence?: Record<string, unknown> | null;
 };
 
+/** Attempts lost to a dead worker that are not charged to the tool's attempt budget. */
+export const FREE_CRASH_RETRIES = 2;
+
 export async function runTask(
   agent: WorkerAgent,
   input: {
@@ -233,6 +237,12 @@ export async function runTask(
   }
 
   const attempts = await step(() => countExecutions(agent.organizationId, input.taskId));
+  // Up to FREE_CRASH_RETRIES attempts lost to a dead worker do not count against the tool's
+  // budget, so recovery after a crash actually re-runs the task; past that they count, so a task
+  // that keeps killing workers still ends blocked instead of looping. Numbering (attempt and
+  // idempotency key) keeps using every attempt, so keys never repeat.
+  const crashes = await step(() => countCrashRecoveries(agent.organizationId, input.taskId));
+  const chargeable = attempts - Math.min(crashes, FREE_CRASH_RETRIES);
   const claim = await step(() => claimTask(agent as never, input.taskId));
   if (!claim.ok) {
     return {
@@ -245,7 +255,7 @@ export async function runTask(
     };
   }
 
-  if (attempts >= tool.maxAttempts) {
+  if (chargeable >= tool.maxAttempts) {
     // Claimed so that ownership is unambiguous, then blocked rather than retried
     // for ever. Counted attempts include this refusal, so the limit is a ceiling.
     await step(() => reportTask(agent as never, {

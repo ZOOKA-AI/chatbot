@@ -25,6 +25,7 @@ import { withCommanderScope } from "@/lib/agents/commander-scope";
 import { cancelTask, createTask, finishExecution, getTask, requestApproval } from "@/lib/agents/command-center";
 import { encryptTokens } from "@/lib/integrations/catalog";
 import { WORKER_TOOLS, executionReport, runTask } from "@/lib/agents/worker";
+import { reclaimExpiredLeases } from "@/lib/agents/worker-lease";
 
 const ADMIN = process.env.ZOOKA_TEST_PG_ADMIN;
 const RUNTIME = process.env.ZOOKA_TEST_PG_RUNTIME;
@@ -555,6 +556,37 @@ describe.skipIf(!ready)("execution worker", () => {
     assert.notEqual(taskRow.status, "pending", "the claim is visible to another process");
     assert.equal(outcome.ok, true, `run failed: ${outcome.error}`);
     assert.equal(outcome.status, "completed");
+  });
+
+  test("recovery after a worker crash: a read-only task is requeued and re-run once, a writing task is not", async () => {
+    const readOnly = await newTask();
+    const writing = await newTask();
+    for (const [task, tool] of [
+      [readOnly, "github_repo_inspect"],
+      [writing, "project_document_create"],
+    ] as const) {
+      await admin`update "AgentTask" set status = 'in_progress', "ownerAgentId" = ${agentA.id} where id = ${task.id}`;
+      await admin`insert into "AgentExecution" ("organizationId", "taskId", "agentId", tool, attempt, status, "leaseExpiresAt", "idempotencyKey")
+                  values (${ORG_A}, ${task.id}, ${agentA.id}, ${tool}, 1, 'running', now() - interval '1 minute', ${`${task.id}:${tool}:1`})`;
+    }
+    const expired = await admin<{ executionId: string; taskId: string; organizationId: string; tool: string }[]>`
+      select id as "executionId", "taskId", "organizationId", tool from "AgentExecution"
+       where "taskId" in (${readOnly.id}, ${writing.id}) and status = 'running'`;
+    await reclaimExpiredLeases(withCommanderScope, expired, (tool) => WORKER_TOOLS[tool]?.readOnly === true);
+
+    const [ro] = await admin`select status, "ownerAgentId" from "AgentTask" where id = ${readOnly.id}`;
+    const [wr] = await admin`select status from "AgentTask" where id = ${writing.id}`;
+    assert.equal(ro.status, "pending", "a read-only task goes back to the queue");
+    assert.equal(ro.ownerAgentId, null);
+    assert.equal(wr.status, "failed", "a writing task is not repeated automatically");
+
+    // The crashed attempt is not charged to the tool's budget: the retry runs and completes.
+    const outcome = await withCommanderScope(ORG_A, () =>
+      runTask(agentA, { taskId: readOnly.id, tool: "github_repo_inspect", payload: { repo: "zooka-ai/chatbot" }, fetchImpl: fetchStub() })
+    );
+    assert.equal(outcome.ok, true, `retry failed: ${outcome.error}`);
+    const rows = await admin`select attempt, status from "AgentExecution" where "taskId" = ${readOnly.id} order by attempt`;
+    assert.deepEqual(rows.map((r) => `${r.attempt}:${r.status}`), ["1:timed_out", "2:succeeded"]);
   });
 
   test.skipIf(process.env.WORKER_LIVE !== "1")(
