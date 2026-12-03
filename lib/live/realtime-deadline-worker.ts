@@ -1,10 +1,11 @@
 import "server-only";
 
 import type postgres from "postgres";
-import { settleEndedInternalRealtimeCall } from "./realtime-internal-call";
+import { settleInternalExecution } from "@/lib/saas/internal-execution-budget";
 import { REALTIME_PREFERRED_MODEL, realtimeTokenCostMicros } from "./realtime-pricing";
 import { totalRealtimeProviderUsage } from "./realtime-provider-usage";
 import { hangUpRealtimeCall } from "./realtime-provider";
+import type { RealtimeSideband } from "./realtime-sideband";
 
 export function realtimeDeadlineSupervisor(sql: postgres.Sql) {
   return {
@@ -30,6 +31,12 @@ export function realtimeDeadlineSupervisor(sql: postgres.Sql) {
   };
 }
 
+async function confirmRealtimeHangup(callId: string, apiKey: string, fetcher: typeof fetch) {
+  await hangUpRealtimeCall(callId, apiKey, (url, options) =>
+    fetcher(url, { ...options, signal: AbortSignal.timeout(5_000) })
+  );
+}
+
 /** Run from the persistent worker. Failed confirmations remain due for another tick. */
 export async function closeDueRealtimeCall(sql: postgres.Sql, apiKey: string, fetcher = fetch) {
   return sql.begin(async (tx) => {
@@ -42,9 +49,7 @@ export async function closeDueRealtimeCall(sql: postgres.Sql, apiKey: string, fe
     `;
     if (!call) return false;
 
-    await hangUpRealtimeCall(call.liveCallId, apiKey, (url, options) =>
-      fetcher(url, { ...options, signal: AbortSignal.timeout(5000) })
-    );
+    await confirmRealtimeHangup(call.liveCallId, apiKey, fetcher);
     await tx`
       UPDATE public."InternalExecutionBudget" SET "liveEndedAt" = clock_timestamp()
       WHERE "operationId" = ${call.operationId}::uuid
@@ -56,7 +61,7 @@ export async function closeDueRealtimeCall(sql: postgres.Sql, apiKey: string, fe
 type ProviderCapture = Parameters<typeof totalRealtimeProviderUsage>[0];
 
 /** Accept only complete, trusted server-side provider usage events, never browser reports. */
-export async function reconcileClosedRealtimeCall(
+async function reconcileClosedRealtimeCall(
   sql: postgres.Sql,
   callId: string,
   capture: ProviderCapture
@@ -69,11 +74,63 @@ export async function reconcileClosedRealtimeCall(
     WHERE "service" = 'live' AND "liveCallId" = ${callId} AND "liveEndedAt" IS NOT NULL
   `;
   if (!call) return false;
-  return settleEndedInternalRealtimeCall({
+  return settleInternalExecution(sql, {
     operationId: call.operationId,
-    ended: true,
     actualMicros: realtimeTokenCostMicros(REALTIME_PREFERRED_MODEL, usage),
-  }, async () => sql);
+  });
+}
+
+/** The process that opened the sideband can settle only a hangup it confirmed itself. */
+export async function closeCapturedRealtimeCall(
+  sql: postgres.Sql,
+  call: { operationId: string; callId: string; sideband: RealtimeSideband },
+  apiKey: string,
+  fetcher = fetch
+) {
+  const coverage = await sql.begin(async (tx) => {
+    const [tracked] = await tx`
+      SELECT "operationId" FROM public."InternalExecutionBudget"
+      WHERE "operationId" = ${call.operationId}::uuid AND "service" = 'live'
+        AND "liveCallId" = ${call.callId} AND "liveEndedAt" IS NULL
+      FOR UPDATE
+    `;
+    if (!tracked) return "unconfirmed";
+
+    await confirmRealtimeHangup(call.callId, apiKey, fetcher);
+    // A clean close observed before the acknowledgement cannot prove that
+    // usage capture lasted through the end of the provider call.
+    const stillCapturing = call.sideband.isOpen();
+    await tx`
+      UPDATE public."InternalExecutionBudget" SET "liveEndedAt" = clock_timestamp()
+      WHERE "operationId" = ${call.operationId}::uuid
+    `;
+    return stillCapturing ? "covered" : "incomplete";
+  });
+
+  if (coverage !== "covered") {
+    call.sideband.close();
+    return { ended: coverage === "incomplete", settled: false };
+  }
+
+  // Drain the provider's final usage outside the database transaction.
+  const timer = setTimeout(() => call.sideband.close(), 5_000);
+  try {
+    const capture = await call.sideband.result;
+    if (!capture.cleanClose || capture.events.length === 0) {
+      return { ended: true, settled: false };
+    }
+
+    const settled = await reconcileClosedRealtimeCall(sql, call.callId, {
+      complete: true,
+      events: capture.events,
+    });
+    return { ended: true, settled };
+  } catch {
+    // Hangup is already committed. Unverified cost must not release a hold.
+    return { ended: true, settled: false };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Bound each pass so a backlog cannot starve periodic work. */

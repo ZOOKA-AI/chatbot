@@ -1,18 +1,18 @@
 import { expect, test, vi } from "vitest";
-import { openInternalRealtimeCall, settleEndedInternalRealtimeCall } from "@/lib/live/realtime-internal-call";
+import { openInternalRealtimeCall } from "@/lib/live/realtime-internal-call";
 
-const { connect, reserve, claim, settle } = vi.hoisted(() => ({
+const { connect, reserve, claim, closeCaptured } = vi.hoisted(() => ({
   connect: vi.fn(),
   reserve: vi.fn(),
   claim: vi.fn(),
-  settle: vi.fn(),
+  closeCaptured: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/live/realtime-deadline-worker", () => ({ closeCapturedRealtimeCall: closeCaptured }));
 vi.mock("@/lib/db/internal-budget-client", () => ({ internalBudgetConnection: connect }));
 vi.mock("@/lib/saas/internal-execution-budget", () => ({
   reserveInternalExecution: reserve,
   claimInternalExecutionDispatch: claim,
-  settleInternalExecution: settle,
 }));
 
 test("reserves and claims once and registers an end deadline before provider creation", async () => {
@@ -37,12 +37,20 @@ test("reserves and claims once and registers an end deadline before provider cre
   };
   const openSideband = vi.fn(async () => { events.push("sideband"); return sideband; });
   const dependencies = { fetcher, now: () => 1000, openSideband };
-  await expect(openInternalRealtimeCall(input, supervisor, dependencies))
-    .resolves.toEqual({ answer: "v=0", callId: "rtc_test", sideband });
+  const call = await openInternalRealtimeCall(input, supervisor, dependencies);
+  expect(call).toMatchObject({ answer: "v=0", callId: "rtc_test" });
   expect(events).toEqual(["reserve", "claim", "register", "provider", "attach", "sideband"]);
   expect(openSideband).toHaveBeenCalledWith("rtc_test", "fixture", 1000);
   expect(supervisor.register).toHaveBeenCalledWith("call-op", 2000);
   expect(supervisor.attach).toHaveBeenCalledWith("call-op", "rtc_test");
+
+  closeCaptured.mockResolvedValue({ ended: true, settled: true });
+  await expect(Promise.all([call.close(), call.close()])).resolves.toEqual([
+    { ended: true, settled: true }, { ended: true, settled: true },
+  ]);
+  expect(closeCaptured).toHaveBeenCalledExactlyOnceWith(
+    "finance", { operationId: "call-op", callId: "rtc_test", sideband }, "fixture", fetcher
+  );
 
   reserve.mockResolvedValueOnce("duplicate");
   await expect(openInternalRealtimeCall(input, supervisor, dependencies)).rejects.toThrow("admission denied");
@@ -63,13 +71,4 @@ test("never returns SDP without sideband coverage", async () => {
     maxDurationMs: 1000, reservedMicros: 50,
   }, supervisor, { fetcher, now: () => 1000, openSideband })).rejects.toThrow("sideband did not open");
   expect(fetcher.mock.calls[1][0]).toBe("https://api.openai.com/v1/realtime/calls/rtc_test/hangup");
-});
-
-test("keeps a reservation open until the end is confirmed", async () => {
-  connect.mockResolvedValue("finance");
-  settle.mockResolvedValue(true);
-  expect(await settleEndedInternalRealtimeCall({ operationId: "call-op", ended: false, actualMicros: 15 })).toBe(false);
-  expect(settle).not.toHaveBeenCalled();
-  expect(await settleEndedInternalRealtimeCall({ operationId: "call-op", ended: true, actualMicros: 15 })).toBe(true);
-  expect(settle).toHaveBeenCalledOnce();
 });

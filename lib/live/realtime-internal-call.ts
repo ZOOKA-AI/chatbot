@@ -4,8 +4,8 @@ import { internalBudgetConnection } from "@/lib/db/internal-budget-client";
 import {
   claimInternalExecutionDispatch,
   reserveInternalExecution,
-  settleInternalExecution,
 } from "@/lib/saas/internal-execution-budget";
+import { closeCapturedRealtimeCall } from "./realtime-deadline-worker";
 import { createRealtimeCall } from "./realtime-provider";
 import { openRealtimeSideband, type RealtimeSideband } from "./realtime-sideband";
 
@@ -79,18 +79,22 @@ export async function openInternalRealtimeCall(
       // The durable deadline remains responsible for closure if signaling is interrupted.
       throw new Error("Realtime sideband unavailable before signaling.");
     }
-    return { answer, callId: tracking.callId, sideband: tracking.sideband };
+    const call = { callId: tracking.callId, operationId: input.operationId, sideband: tracking.sideband };
+    const close = async () => closeCapturedRealtimeCall(await connect(), call, input.apiKey, fetcher);
+    let ending: ReturnType<typeof close> | undefined;
+    return {
+      answer,
+      callId: call.callId,
+      close() {
+        ending ??= close().catch((error: unknown) => {
+          ending = undefined;
+          throw error;
+        });
+        return ending;
+      },
+    };
   } catch (error) {
     tracking.sideband?.close();
     throw error;
   }
-}
-
-/** Consume authoritative provider cost only after reconciliation confirms the call ended. */
-export async function settleEndedInternalRealtimeCall(
-  input: { operationId: string; ended: boolean; actualMicros: number },
-  connect = internalBudgetConnection
-) {
-  if (!input.ended) return false;
-  return settleInternalExecution(await connect(), input);
 }

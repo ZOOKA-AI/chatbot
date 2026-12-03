@@ -1,10 +1,11 @@
 import type postgres from "postgres";
-import { expect, test, vi } from "vitest";
-import { closeDueRealtimeCall, drainDueRealtimeCalls, reconcileClosedRealtimeCall } from "@/lib/live/realtime-deadline-worker";
+import { beforeEach, expect, test, vi } from "vitest";
+import { closeCapturedRealtimeCall, closeDueRealtimeCall, drainDueRealtimeCalls } from "@/lib/live/realtime-deadline-worker";
 
 import { projectRealtimeProviderUsageEvent } from "@/lib/live/realtime-provider-usage";
 
 const { settle } = vi.hoisted(() => ({ settle: vi.fn() }));
+beforeEach(() => settle.mockReset());
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/internal-budget-client", () => ({ internalBudgetConnection: vi.fn() }));
 vi.mock("@/lib/saas/internal-execution-budget", () => ({
@@ -27,27 +28,97 @@ test("marks a due call ended only after provider confirmation", async () => {
   expect(fetcher.mock.calls[1][0]).toBe("https://api.openai.com/v1/realtime/calls/rtc_test/hangup");
 });
 
-test("prices trusted final usage only for a recorded, closed call", async () => {
-  const sql = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ operationId: "operation" }]);
-  const connection = sql as unknown as postgres.Sql;
-  const events = [
-    { type: "response.created", response: { id: "resp_1" } },
-    { type: "response.done", response: { id: "resp_1", usage: {
-      input_tokens: 1000, output_tokens: 500,
-      input_token_details: { audio_tokens: 1000 },
-      output_token_details: { audio_tokens: 500 },
-    } } },
-  ].flatMap((item) => projectRealtimeProviderUsageEvent(item) ?? []);
-  const complete = { complete: true, events };
-  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", { complete: false, events })).resolves.toBe(false);
-  expect(sql).not.toHaveBeenCalled();
+const usageEvents = [
+  { type: "response.created", response: { id: "resp_1" } },
+  { type: "response.done", response: { id: "resp_1", usage: {
+    input_tokens: 1000, output_tokens: 500,
+    input_token_details: { audio_tokens: 1000 },
+    output_token_details: { audio_tokens: 500 },
+  } } },
+].flatMap((event) => projectRealtimeProviderUsageEvent(event) ?? []);
+
+function trackedCall() {
+  const tx = vi.fn().mockResolvedValueOnce([{ operationId: "operation" }]);
+  const read = vi.fn().mockResolvedValue([{ operationId: "operation" }]);
+  const sql = Object.assign(read, {
+    begin: async (work: (client: typeof tx) => unknown) => {
+      const result = await work(tx);
+      // The final settlement read must run after the end record commits.
+      expect(read).not.toHaveBeenCalled();
+      return result;
+    },
+  }) as unknown as postgres.Sql;
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const call = { operationId: "operation", callId: "rtc_test", sideband: {
+    isOpen: vi.fn(() => true),
+    close: vi.fn(),
+    result: Promise.resolve({ cleanClose: true, events: usageEvents }),
+  } };
+  return { sql, call, tx, read, fetcher };
+}
+
+test("settles tracked usage only after the hangup is committed and the sideband drains", async () => {
+  const { sql, call, tx, fetcher } = trackedCall();
+  const drained = Promise.withResolvers<Awaited<typeof call.sideband.result>>();
+  const hangupWrite = Promise.withResolvers<void>();
+  call.sideband.result = drained.promise;
+  tx.mockReset()
+    .mockResolvedValueOnce([{ operationId: "operation" }])
+    .mockImplementationOnce(async () => {
+      hangupWrite.resolve();
+    });
   settle.mockResolvedValue(true);
-  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", complete)).resolves.toBe(false);
+
+  const close = closeCapturedRealtimeCall(sql, call, "fixture", fetcher);
+  await hangupWrite.promise;
   expect(settle).not.toHaveBeenCalled();
-  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", complete)).resolves.toBe(true);
-  expect(settle).toHaveBeenCalledWith(connection, {
-    operationId: "operation", ended: true, actualMicros: 20_000,
-  });
+  drained.resolve({ cleanClose: true, events: usageEvents });
+
+  await expect(close).resolves.toEqual({ ended: true, settled: true });
+  expect(tx).toHaveBeenCalledTimes(2);
+  expect(settle).toHaveBeenCalledExactlyOnceWith(sql, { operationId: "operation", actualMicros: 20_000 });
+});
+
+test("records a confirmed hangup but keeps the hold if the sideband closed too soon", async () => {
+  const { sql, call, tx, fetcher } = trackedCall();
+  call.sideband.isOpen.mockReturnValue(false);
+  await expect(closeCapturedRealtimeCall(sql, call, "fixture", fetcher))
+    .resolves.toEqual({ ended: true, settled: false });
+  expect(tx).toHaveBeenCalledTimes(2);
+  expect(settle).not.toHaveBeenCalled();
+});
+
+test("does not price incomplete, empty, or unmatched usage after a hangup", async () => {
+  for (const capture of [
+    { cleanClose: false, events: usageEvents },
+    { cleanClose: true, events: [] },
+    { cleanClose: true, events: usageEvents.slice(0, 1) },
+  ]) {
+    const { sql, call, tx, fetcher } = trackedCall();
+    call.sideband.result = Promise.resolve(capture);
+    await expect(closeCapturedRealtimeCall(sql, call, "fixture", fetcher))
+      .resolves.toEqual({ ended: true, settled: false });
+    expect(tx).toHaveBeenCalledTimes(2);
+  }
+  expect(settle).not.toHaveBeenCalled();
+});
+
+test("leaves the durable deadline to retry an unconfirmed provider hangup", async () => {
+  const { sql, call, tx, fetcher } = trackedCall();
+  fetcher.mockResolvedValue(new Response(null, { status: 503 }));
+  await expect(closeCapturedRealtimeCall(sql, call, "fixture", fetcher)).rejects.toThrow("hangup failed");
+  expect(tx).toHaveBeenCalledTimes(1);
+  expect(call.sideband.close).not.toHaveBeenCalled();
+  expect(settle).not.toHaveBeenCalled();
+});
+
+test("never hangs up or settles a call that was already closed by another worker", async () => {
+  const { sql, call, tx, fetcher } = trackedCall();
+  tx.mockReset().mockResolvedValueOnce([]);
+  await expect(closeCapturedRealtimeCall(sql, call, "fixture", fetcher))
+    .resolves.toEqual({ ended: false, settled: false });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(settle).not.toHaveBeenCalled();
 });
 
 test("bounds the closure backlog per pass and stops at an empty queue", async () => {
