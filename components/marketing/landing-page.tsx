@@ -934,7 +934,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-6xl px-5 py-20">
+        <section className="mx-auto w-full max-w-6xl px-5 py-12 md:py-16">
           <div className="zk-frame zk-brand-bg relative overflow-hidden px-6 py-14 text-center">
             <h2 className="text-3xl font-semibold">
               {t(
