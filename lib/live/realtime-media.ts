@@ -2,9 +2,21 @@ export type RealtimeMediaSession = {
   close: () => void;
 };
 
+// Provider-side VAD cancels the active response and truncates unplayed WebRTC
+// audio. This session policy does not cancel independently queued project jobs.
+export const REALTIME_TURN_DETECTION = {
+  type: "server_vad",
+  create_response: true,
+  interrupt_response: true,
+} as const;
+
 type RealtimeMediaOptions = {
   speaker: HTMLAudioElement;
-  exchangeOffer: (offer: string, signal: AbortSignal) => Promise<string>;
+  exchangeOffer: (
+    offer: string,
+    signal: AbortSignal,
+    turnDetection: typeof REALTIME_TURN_DETECTION
+  ) => Promise<string>;
   signal: AbortSignal;
   onSpeechStarted?: () => void;
 };
@@ -65,7 +77,7 @@ export async function connectRealtimeMedia({
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
     if (!offer.sdp) throw new Error("Realtime audio offer is missing SDP.");
-    const answer = await exchangeOffer(offer.sdp, signal);
+    const answer = await exchangeOffer(offer.sdp, signal, REALTIME_TURN_DETECTION);
     signal.throwIfAborted();
     await peer.setRemoteDescription({ type: "answer", sdp: answer });
     signal.throwIfAborted();

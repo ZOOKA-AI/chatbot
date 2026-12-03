@@ -30,7 +30,11 @@ test("keeps the microphone live during remote audio and receives speech onset", 
   const exchangeOffer = vi.fn(async () => "answer");
   await connectRealtimeMedia({ speaker, signal: controller.signal, exchangeOffer, onSpeechStarted });
   expect(peer.addTrack).toHaveBeenCalledWith(track, stream);
-  expect(exchangeOffer).toHaveBeenCalledWith("offer", controller.signal);
+  expect(exchangeOffer).toHaveBeenCalledWith("offer", controller.signal, {
+    type: "server_vad",
+    create_response: true,
+    interrupt_response: true,
+  });
   peer.ontrack?.({ track, streams: [stream] });
   expect(speaker.srcObject).toBe(stream);
   events.onmessage?.({ data: '{"type":"input_audio_buffer.speech_started"}' });
