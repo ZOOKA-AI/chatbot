@@ -17,9 +17,19 @@ export type BlobHead = (pathname: string) => Promise<{
   uploadedAt?: Date | string;
 } | null>;
 
+/** true / false / null (cannot tell). Must use the workspace's own connection. */
+export type CommitLookup = (
+  owner: string,
+  repo: string,
+  sha: string
+) => Promise<{ exists: true; date?: string } | { exists: false } | null>;
+
+const COMMIT_REF = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+):([0-9a-f]{7,40})$/i;
+
 export type VerifyOptions = {
   organizationId: string;
   head: BlobHead;
+  commit?: CommitLookup;
   timeoutMs?: number;
   now?: () => Date;
 };
@@ -49,6 +59,48 @@ export async function verifyProof(
 ): Promise<Proof> {
   if (proof.status !== "PROVEN" || !proof.ref) return proof;
   const checkedAt = (options.now ?? (() => new Date()))().toISOString();
+
+  if (proof.kind === "commit") {
+    const match = COMMIT_REF.exec(proof.ref);
+    if (!match || !options.commit) {
+      // A bare sha names no repository, so there is nothing to look it up in.
+      return {
+        ...proof,
+        verification: "CLAIMED",
+        reason: match ? "check_unavailable" : "no_repository",
+        checkedAt,
+      };
+    }
+    let found: Awaited<ReturnType<CommitLookup>>;
+    try {
+      found = await withTimeout(
+        options.commit(match[1], match[2], match[3]),
+        options.timeoutMs ?? 2500
+      );
+    } catch {
+      found = null;
+    }
+    if (found === null)
+      return {
+        ...proof,
+        verification: "CLAIMED",
+        reason: "check_unavailable",
+        checkedAt,
+      };
+    if (!found.exists)
+      return {
+        ...proof,
+        verification: "REJECTED",
+        reason: "commit_not_found",
+        checkedAt,
+      };
+    return {
+      ...proof,
+      verification: "VERIFIED",
+      checkedAt,
+      facts: { etag: match[3], storedAt: found.date },
+    };
+  }
 
   if (proof.kind !== "file") {
     return {
