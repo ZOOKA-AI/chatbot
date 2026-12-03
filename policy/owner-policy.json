@@ -7,7 +7,7 @@
       "key": "paid_checkout",
       "value": "open",
       "summary": "Owner authorizes public paid subscriptions, superseding OP-2026-12-03-02. Merge and enable after matching the production Stripe account and verifying live prices, signed webhooks and entitlements. Preserve existing prices, subscriptions and the emergency stop.",
-      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7374507597",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7375781193",
       "decided": "2026-12-03"
     },
     {
