@@ -100,6 +100,12 @@ async function POSTImpl(request: Request) {
 
   // Same entitlement source as the usage and billing pages.
   const entitlements = await getWorkspaceEntitlements(context.organizationId);
+  if (exportFormat && !entitlements.canUseAgentMode) {
+    return Response.json(
+      { error: "export_upgrade_required" },
+      { status: 403, headers: { "cache-control": "no-store" } }
+    );
+  }
   const plan = entitlements.plan;
   const limit = (workspacePlans[plan] ?? workspacePlans.free).monthlyAgentRuns;
 
@@ -246,6 +252,7 @@ async function POSTImpl(request: Request) {
       const result = await createExportDocument({
         organizationId: context.organizationId,
         userId: context.user.id,
+        authorizedAgentRun: true,
       }).execute?.(document, { toolCallId: "agent-export", messages: [] });
 
       if (!result || typeof result !== "object" || !("path" in result) || !result.path) {
