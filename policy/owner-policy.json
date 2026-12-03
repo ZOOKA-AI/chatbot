@@ -1,0 +1,22 @@
+{
+  "$comment": "Owner Policy Registry. Each entry is a decision the owner made; the gate fails any change whose code contradicts one. Change an entry only in a PR that touches this file alone and carries the owner-decision label, with the #344 comment that records the owner's order.",
+  "version": 1,
+  "policies": [
+    {
+      "id": "OP-2026-12-03-01",
+      "key": "paid_checkout",
+      "value": "closed",
+      "summary": "Real payment collection stays closed until legal and commercial approval. Only an explicit PUBLIC_PAID_SUBSCRIPTIONS_ENABLED=\"true\" may open it; a missing or malformed value must keep it closed.",
+      "source": "#344 owner orders 2026-12-03 00:30 and 01:44 UAE",
+      "decided": "2026-12-03"
+    },
+    {
+      "id": "OP-2026-11-30-01",
+      "key": "paid_generation",
+      "value": "disabled",
+      "summary": "Billable generation engines stay off unless an operator sets the switch explicitly; a missing or malformed value must keep them off.",
+      "source": "CLAUDE.md (PAID_GENERATION_ENABLED=false)",
+      "decided": "2026-11-30"
+    }
+  ]
+}
