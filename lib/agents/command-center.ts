@@ -655,6 +655,26 @@ export async function finishExecution(input: {
   return row ?? null;
 }
 
+/**
+ * Attempts that ended because their worker died (the lease ran out and recovery closed them).
+ * Those are infrastructure failures, not the tool failing, so a few of them do not use up the
+ * tool's own attempt budget.
+ */
+export async function countCrashRecoveries(organizationId: string, taskId: string) {
+  const rows = await db
+    .select({ id: agentExecution.id })
+    .from(agentExecution)
+    .where(
+      and(
+        eq(agentExecution.organizationId, organizationId),
+        eq(agentExecution.taskId, taskId),
+        eq(agentExecution.status, "timed_out"),
+        eq(agentExecution.error, "lease_expired")
+      )
+    );
+  return rows.length;
+}
+
 export async function countExecutions(organizationId: string, taskId: string) {
   const rows = await db
     .select({ id: agentExecution.id })
