@@ -185,15 +185,19 @@ export function AppSidebar({
     });
 
     toast.promise(deletePromise, {
-      loading: "Deleting all chats...",
+      loading: isArabic ? "جارٍ حذف كل المحادثات…" : "Deleting all chats…",
       success: () => {
         mutate(unstable_serialize(getChatHistoryPaginationKey));
         setShowDeleteAllDialog(false);
         router.replace("/");
         router.refresh();
-        return "All chats deleted successfully";
+        return isArabic
+          ? "حُذفت كل المحادثات بنجاح"
+          : "All chats deleted successfully";
       },
-      error: "Failed to delete all chats",
+      error: isArabic
+        ? "تعذّر حذف كل المحادثات"
+        : "Failed to delete all chats",
     });
   };
 
@@ -485,18 +489,26 @@ export function AppSidebar({
         onOpenChange={setShowDeleteAllDialog}
         open={showDeleteAllDialog}
       >
-        <AlertDialogContent>
+        <AlertDialogContent dir={isArabic ? "rtl" : "ltr"}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete all chats?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isArabic ? "حذف كل المحادثات؟" : "Delete all chats?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. This will permanently delete all
-              your chats and remove them from our servers.
+              {isArabic
+                ? "لا يمكن التراجع عن هذا الإجراء. ستُحذف كل محادثاتك نهائيًا من خوادمنا."
+                : "This action cannot be undone. This will permanently delete all your chats and remove them from our servers."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteAll}>
-              Delete All
+            <AlertDialogCancel>
+              {isArabic ? "إلغاء" : "Cancel"}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleDeleteAll}
+            >
+              {isArabic ? "حذف الكل" : "Delete All"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

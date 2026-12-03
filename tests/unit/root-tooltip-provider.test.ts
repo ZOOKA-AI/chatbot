@@ -40,6 +40,7 @@ describe("root tooltip context during prerendering", () => {
 
     expect(html).toContain('aria-label="Open tunnel console"');
     expect(html).toContain("Public page");
+    expect(html).toContain('dir="rtl" lang="ar"');
   });
 
   test("keeps the page and footer renderable while the pathname suspends", async () => {
