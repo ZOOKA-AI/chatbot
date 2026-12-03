@@ -6,8 +6,8 @@
       "id": "OP-2026-12-03-01",
       "key": "paid_checkout",
       "value": "closed",
-      "summary": "Real payment collection stays closed until legal and commercial approval. Only an explicit PUBLIC_PAID_SUBSCRIPTIONS_ENABLED=\"true\" may open it; a missing or malformed value must keep it closed.",
-      "source": "#344 owner orders 2026-12-03 00:30 and 01:44 UAE",
+      "summary": "Owner commercially approved public subscriptions in order 5.0, conditional on verifying the production Stripe account, webhook handling and entitlement updates. The effective decision stays closed until those checks pass and the reviewed release is approved. Preserve existing subscriptions and prices.",
+      "source": "GitHub #344 \u2014 ZOOKA_AI_5_0_EXECUTION, 2026-12-03 UAE",
       "decided": "2026-12-03"
     },
     {
