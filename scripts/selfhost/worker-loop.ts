@@ -86,7 +86,21 @@ async function execute(task: Task) {
        ))
      order by a."createdAt", a.id limit 1`;
   if (!agent) {
-    log("no_eligible_agent_identity", { taskId: task.id, organizationId: task.organizationId });
+    const parked = await sql`
+      update "AgentTask" t
+         set status = 'blocked', evidence = 'no_eligible_agent_identity'
+       where t.id = ${task.id} and t."organizationId" = ${task.organizationId}
+         and t.status = 'pending'
+         and not exists (
+           select 1 from "AgentExecution" e
+            where e."taskId" = t.id and e.status = 'running'
+         )
+       returning t.id`;
+    log("no_eligible_agent_identity", {
+      taskId: task.id,
+      organizationId: task.organizationId,
+      parked: parked.length === 1,
+    });
     return;
   }
 
