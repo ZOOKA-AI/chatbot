@@ -141,18 +141,6 @@ function PureMultimodalInput({
         : `${agentRunsRemaining.toLocaleString(lang)} agent runs remaining this month.`;
   }
 
-  const adjustHeight = useCallback(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "44px";
-    }
-  }, []);
-
-  useEffect(() => {
-    if (textareaRef.current) {
-      adjustHeight();
-    }
-  }, [adjustHeight]);
-
   const hasAutoFocused = useRef(false);
   useEffect(() => {
     if (!hasAutoFocused.current && width) {
@@ -194,11 +182,10 @@ function PureMultimodalInput({
         }
       }
       setInput(finalValue);
-      adjustHeight();
     }
     // Only run once after hydration
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adjustHeight, localStorageInput, setInput, isGuest, messages.length]);
+  }, [localStorageInput, setInput, isGuest, messages.length]);
 
   useEffect(() => {
     setLocalStorageInput(input);
@@ -485,7 +472,7 @@ function PureMultimodalInput({
               aria-label={
                 lang === "ar" ? "مهام الوكيل الجاهزة" : "Agent task templates"
               }
-              className="flex flex-wrap gap-2 px-2"
+              className="grid min-w-0 grid-cols-2 gap-2 px-2 sm:flex sm:flex-wrap"
             >
               {agentPresets.map((preset) => {
                 // A preset is only offered when this deployment can actually call one of its
@@ -494,12 +481,9 @@ function PureMultimodalInput({
                 if (!presetModelId) {
                   return null;
                 }
-                const modelName = chatModels.find(
-                  (model) => model.id === presetModelId,
-                )?.name;
-
                 return (
                   <Button
+                    className="h-auto min-h-9 min-w-0 whitespace-normal text-center"
                     data-testid={`agent-preset-${preset.id}`}
                     key={preset.id}
                     onClick={() => {
@@ -512,11 +496,6 @@ function PureMultimodalInput({
                     variant="outline"
                   >
                     {preset.label[lang]}
-                    {modelName ? (
-                      <span className="text-muted-foreground text-xs">
-                        · {modelName}
-                      </span>
-                    ) : null}
                   </Button>
                 );
               })}
@@ -579,9 +558,8 @@ function PureMultimodalInput({
         )}
         <div className="flex flex-row items-start gap-1 sm:gap-2">
           <PromptInputTextarea
-            className="grow resize-none border-0! border-none! bg-transparent p-2 text-base font-medium leading-relaxed text-foreground outline-none ring-0 [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 [&::-webkit-scrollbar]:hidden"
+            className="min-w-0 grow resize-none border-0! border-none! bg-transparent p-2 text-base font-medium leading-relaxed text-foreground outline-none ring-0 [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 [&::-webkit-scrollbar]:hidden"
             data-testid="multimodal-input"
-            disableAutoResize={true}
             maxHeight={200}
             minHeight={40}
             onChange={handleInput}
@@ -624,9 +602,10 @@ function PureMultimodalInput({
         <PromptInputToolbar className="min-w-0 items-end gap-2 border-top-0! border-t-0! p-0 shadow-none dark:border-0 dark:border-transparent!">
           <PromptInputTools className="min-w-0 flex-1 flex-wrap gap-0 sm:gap-0.5">
             <Button
+              aria-label={lang === "ar" ? "الوكيل" : "Agent"}
               aria-pressed={agentMode}
               className={cn(
-                "h-8 gap-1.5 rounded-full px-3 font-semibold text-sm transition-all duration-200",
+                "h-8 gap-1 rounded-full px-2 font-semibold text-xs transition-all duration-200",
                 agentMode
                   ? "shadow-md shadow-primary/30"
                   : "border border-primary/40 text-primary hover:bg-primary/10"
@@ -751,8 +730,8 @@ function PureMultimodalInput({
               data-testid="agent-mode-usage"
             >
               {lang === "ar"
-                ? `يستخدم هذا الطلب تشغيلاً من حصة مساحة العمل الشهرية. المتبقي: ${agentRunsRemaining.toLocaleString(lang)}.`
-                : `This request uses one workspace agent run. ${agentRunsRemaining.toLocaleString(lang)} remain this month.`}
+                ? `تشغيلات الوكيل المتبقية: ${agentRunsRemaining.toLocaleString(lang)}`
+                : `Agent runs left: ${agentRunsRemaining.toLocaleString(lang)}`}
             </p>
           ) : (
             <p

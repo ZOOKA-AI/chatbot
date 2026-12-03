@@ -176,7 +176,7 @@ describe.skipIf(!ready)("scheduler", () => {
     assert.equal(result.attempted, 1);
   });
 
-  test("a task whose worker vanished is repaired and failed, never completed", async () => {
+  test("a task whose worker vanished is repaired and requeued (read-only tool), never completed by recovery", async () => {
     await admin`delete from "AgentExecution"`;
     await admin`delete from "AgentTask"`;
     const [taskId] = await queue(ORG_A, 1);
@@ -191,9 +191,27 @@ describe.skipIf(!ready)("scheduler", () => {
     assert.equal(execution.status, "timed_out");
     assert.equal(execution.error, "lease_expired");
 
+    // github_repo_inspect is read-only, so the task goes back to the queue rather than ending
+    // failed for good (the scheduler only dispatches pending tasks). Recovery never marks it done.
+    const [task] = await admin`select status, evidence, "ownerAgentId" from "AgentTask" where id=${taskId}`;
+    assert.equal(task.status, "pending");
+    assert.equal(task.ownerAgentId, null);
+    assert.match(task.evidence, /Lease expired.*Requeued/);
+  });
+
+  test("a task whose worker vanished mid-write is closed failed, not repeated", async () => {
+    await admin`delete from "AgentExecution"`;
+    await admin`delete from "AgentTask"`;
+    const [taskId] = await queue(ORG_A, 1);
+    await admin`insert into "AgentExecution" ("taskId","organizationId","agentId",tool,attempt,status,"leaseExpiresAt","startedAt")
+                values (${taskId}, ${ORG_A}, ${AGENT_A}, 'project_document_create', 1, 'running', now() - interval '5 minutes', now() - interval '6 minutes')`;
+    await admin`update "AgentTask" set status='in_progress', "ownerAgentId"=${AGENT_A} where id=${taskId}`;
+
+    const result = await runScheduler({ batchSize: 0, globalLimit: 5, perOrganizationLimit: 5, fetchImpl: okFetch });
+    assert.equal(result.reclaimed, 1);
     const [task] = await admin`select status, evidence from "AgentTask" where id=${taskId}`;
     assert.equal(task.status, "failed");
-    assert.match(task.evidence, /Lease expired/);
+    assert.match(task.evidence, /Lease expired.*Closed by recovery/);
   });
 
   test("every pass is recorded, so an idle queue can be explained", async () => {
