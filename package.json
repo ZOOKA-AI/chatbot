@@ -62,6 +62,7 @@
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^2.0.0",
     "@vercel/otel": "^2.3.0",
+    "@vercel/sandbox": "^5.1.0",
     "@xyflow/react": "^12.10.0",
     "ai": "6.0.37",
     "arabic-persian-reshaper": "^1.0.1",
