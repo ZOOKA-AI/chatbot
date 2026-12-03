@@ -128,6 +128,14 @@ export type WorkerOutcome = {
 /** Attempts lost to a dead worker that are not charged to the tool's attempt budget. */
 export const FREE_CRASH_RETRIES = 2;
 
+class StartRejected extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
+}
+
 export async function runTask(
   agent: WorkerAgent,
   input: {
@@ -243,26 +251,55 @@ export async function runTask(
   // idempotency key) keeps using every attempt, so keys never repeat.
   const crashes = await step(() => countCrashRecoveries(agent.organizationId, input.taskId));
   const chargeable = attempts - Math.min(crashes, FREE_CRASH_RETRIES);
-  const claim = await step(() => claimTask(agent as never, input.taskId));
-  if (!claim.ok) {
+  // Claim, retry-limit decision and the initial execution with its lease commit together in one
+  // step. Committed separately, a crash between them would leave an in_progress task with no
+  // execution and no lease, which neither dispatch (pending only) nor lease recovery can find.
+  const begun = await step(async () => {
+    const claim = await claimTask(agent as never, input.taskId);
+    if (!claim.ok) return { kind: "rejected" as const, error: claim.error };
+
+    if (chargeable >= tool.maxAttempts) {
+      // Claimed so that ownership is unambiguous, then blocked rather than retried
+      // for ever. Counted attempts include this refusal, so the limit is a ceiling.
+      await reportTask(agent as never, {
+        taskId: input.taskId,
+        status: "blocked",
+        evidence: `Retry limit reached: ${attempts} attempt(s) for ${tool.name}. Escalated instead of retried.`,
+      });
+      return { kind: "blocked" as const };
+    }
+
+    const started = await startExecution({
+      organizationId: agent.organizationId,
+      taskId: input.taskId,
+      agentId: agent.id,
+      tool: tool.name,
+      attempt: attempts + 1,
+      leaseExpiresAt: leaseDeadline(),
+      idempotencyKey: idempotencyKey(input.taskId, tool.name, attempts + 1),
+    });
+    if (!started.ok) {
+      // Another worker holds this task. Throwing rolls the claim back where the step is a
+      // transaction, so this worker writes nothing.
+      throw new StartRejected(started.error);
+    }
+    return { kind: "started" as const, execution: started.execution };
+  }).catch((error: unknown) => {
+    if (error instanceof StartRejected) return { kind: "rejected" as const, error: error.code };
+    throw error;
+  });
+
+  if (begun.kind === "rejected") {
     return {
       ok: false,
       taskId: input.taskId,
       executionId: null,
       status: "rejected",
       tool: tool.name,
-      error: claim.error,
+      error: begun.error,
     };
   }
-
-  if (chargeable >= tool.maxAttempts) {
-    // Claimed so that ownership is unambiguous, then blocked rather than retried
-    // for ever. Counted attempts include this refusal, so the limit is a ceiling.
-    await step(() => reportTask(agent as never, {
-      taskId: input.taskId,
-      status: "blocked",
-      evidence: `Retry limit reached: ${attempts} attempt(s) for ${tool.name}. Escalated instead of retried.`,
-    }));
+  if (begun.kind === "blocked") {
     return {
       ok: false,
       taskId: input.taskId,
@@ -272,28 +309,7 @@ export async function runTask(
       error: "retry_limit_reached",
     };
   }
-
-  const started = await step(() => startExecution({
-    organizationId: agent.organizationId,
-    taskId: input.taskId,
-    agentId: agent.id,
-    tool: tool.name,
-    attempt: attempts + 1,
-    leaseExpiresAt: leaseDeadline(),
-    idempotencyKey: idempotencyKey(input.taskId, tool.name, attempts + 1),
-  }));
-  if (!started.ok) {
-    // Another worker holds this task. The task stays claimed by that worker and
-    // this one writes nothing.
-    return {
-      ok: false,
-      taskId: input.taskId,
-      executionId: null,
-      status: "rejected",
-      tool: tool.name,
-      error: started.error,
-    };
-  }
+  const started = { execution: begun.execution };
 
   const executionId = started.execution.id;
   const beganAt = Date.now();
@@ -347,7 +363,7 @@ export async function runTask(
     }
 
     if (!result.ok) {
-      await step(() => finishExecution({
+      const closed = await step(() => finishExecution({
         organizationId: agent.organizationId,
         executionId,
         status: "failed",
@@ -355,7 +371,9 @@ export async function runTask(
         resultSummary: result.summary,
         error: result.error,
       }));
-      await step(() => reportTask(agent as never, {
+      // Only the worker that still owned the attempt may settle the task. A stale worker whose
+      // lease expired would otherwise fail a task recovery has already requeued for someone else.
+      if (closed) await step(() => reportTask(agent as never, {
         taskId: input.taskId,
         status: "failed",
         evidence: `${tool.name} failed: ${result.error}. ${result.summary}`.slice(0, 4000),
@@ -396,10 +414,10 @@ export async function runTask(
     }
 
     const reported = tool.name === loadSkill.name
-      ? await reportLoadedSkill(agent as never, {
+      ? await step(() => reportLoadedSkill(agent as never, {
           taskId: input.taskId,
           ...(result.evidence as { name: string; instructions: string }),
-        })
+        }))
       : await step(() => reportTask(agent as never, {
           taskId: input.taskId,
           status: "completed",
@@ -453,14 +471,14 @@ export async function runTask(
     const durationMs = Date.now() - beganAt;
     aborted = controller.signal.aborted;
     const message = error instanceof Error ? error.message : String(error);
-    await step(() => finishExecution({
+    const closed = await step(() => finishExecution({
       organizationId: agent.organizationId,
       executionId,
       status: aborted ? "timed_out" : "failed",
       durationMs,
       error: aborted ? `timeout_after_${tool.timeoutMs}ms` : message.slice(0, 2000),
     }));
-    await step(() => reportTask(agent as never, {
+    if (closed) await step(() => reportTask(agent as never, {
       taskId: input.taskId,
       status: "failed",
       evidence: aborted
