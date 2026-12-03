@@ -56,6 +56,7 @@ export function isValidExternalId(provider: ChannelProvider, id: string): boolea
 export type ChannelCredentials = {
   token: string;
   phoneNumberId?: string;
+  replyLanguage?: "ar";
 };
 
 /** Reads the JSON stored in the vault and rejects anything incomplete. */
@@ -78,5 +79,5 @@ export function parseChannelCredentials(provider: ChannelProvider, raw: string):
   }
   const token = String(record.token).trim();
   const phoneNumberId = typeof record.phoneNumberId === "string" ? record.phoneNumberId.trim() : undefined;
-  return { token, phoneNumberId };
+  return { token, phoneNumberId, ...(provider === "telegram" && record.replyLanguage === "ar" ? { replyLanguage: "ar" as const } : {}) };
 }

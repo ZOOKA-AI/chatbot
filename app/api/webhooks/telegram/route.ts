@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     if (!credentials) {
       return;
     }
-    const answer = await askAgentForChannel({ userId: ownerId, provider: "telegram", senderId, text });
+    const answer = await askAgentForChannel({ userId: ownerId, provider: "telegram", senderId, text, replyLanguage: credentials.replyLanguage });
     if (!answer.ok) {
       return;
     }

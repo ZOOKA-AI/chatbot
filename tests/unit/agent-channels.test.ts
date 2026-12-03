@@ -179,3 +179,22 @@ describe("outbound send", () => {
     assert.equal(result.error, "channel_not_found");
   });
 });
+
+it("honors opt-in Arabic replies for a Telegram channel", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("AGENT_WEBHOOK_URL_PREVIEW", "https://qa.invalid/hook");
+  vi.stubEnv("AGENT_WEBHOOK_KEY_PREVIEW", "fixture");
+  try {
+    const credentials = parseChannelCredentials("telegram", '{"token":"fixture","replyLanguage":"ar"}');
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ reply: "أهلًا" }));
+    await askAgentForChannel({
+      userId: "qa", provider: "telegram", senderId: "1234", text: "Hello",
+      replyLanguage: credentials?.replyLanguage, fetchImpl,
+    });
+    const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+    assert.match(body.message, /^أجب بالعربية\./);
+    assert.match(body.message, /Hello$/);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
