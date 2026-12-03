@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test, vi } from "vitest";
+
+// Exercise approved-policy spend controls without changing the deployed owner decision.
+vi.mock("@/lib/policy/owner-registry", () => ({
+  paidGenerationDecision: () => "approved",
+}));
+
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/tenant-context", () => ({ commanderActiveDb: () => null }));
 
