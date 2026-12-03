@@ -103,13 +103,13 @@ async function Dashboard() {
 
   return (
     <main
-      className="relative mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-3 pb-6 md:gap-6 md:px-6 md:pt-6"
+      className="relative mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-3 pb-6 md:gap-5 md:px-6 md:pt-6"
       dir={dirOf(lang)}
       lang={lang}
       style={{ fontFamily: fontOf(lang) }}
     >
       {/* Welcome */}
-      <section className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-background to-indigo-600/10 p-5 md:p-8">
+      <section className="relative overflow-hidden rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-background to-indigo-600/10 p-5 md:p-8">
         <div
           aria-hidden="true"
           className="-top-24 pointer-events-none absolute end-[-6rem] size-72 rounded-full bg-violet-500/20 blur-3xl"

@@ -362,7 +362,7 @@ export function AppSidebar({
             />
           </div>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="gap-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
           {user && (
             <div className="mx-2 rounded-md border p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
@@ -409,9 +409,9 @@ export function AppSidebar({
                     defaultOpen={active || section.id === "chat"}
                     key={section.id}
                   >
-                    <SidebarGroup data-center={section.id}>
+                    <SidebarGroup className="py-1" data-center={section.id}>
                       <SidebarGroupLabel asChild>
-                        <CollapsibleTrigger className="flex w-full items-center gap-2">
+                        <CollapsibleTrigger className="flex h-7 w-full items-center gap-2">
                           {section.centerIcon}
                           <span className="flex-1 text-start">
                             {section.label}
@@ -446,16 +446,16 @@ export function AppSidebar({
                 );
               })}
           </nav>
-          <div className="mx-2 flex flex-col gap-2">
+          <div className="mx-2 flex shrink-0 flex-col gap-2">
             <UpgradeButton
-              className="w-full"
+              className="w-full min-w-0 shrink-0"
               onNavigate={() => setOpenMobile(false)}
             />
             <ManageAccountButton className="w-full" />
           </div>
           <SidebarHistory isArabic={lang === "ar"} user={user} />
         </SidebarContent>
-        <SidebarFooter>
+        <SidebarFooter className="shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {user && !isGuest && <SidebarUserNav user={user} />}
           {isGuest && (
             <div className="flex flex-col gap-2">
