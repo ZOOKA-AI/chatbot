@@ -17,7 +17,7 @@ async function POSTHandler(request: Request) {
   if (!hasScope(caller.agent, "task:claim")) {
     return forbidden("missing_scope:task:claim");
   }
-  if (await isEmergencyStopped()) {
+  if (await isEmergencyStopped(caller.agent.organizationId)) {
     return forbidden("emergency_stop_active");
   }
 

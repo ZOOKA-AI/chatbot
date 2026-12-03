@@ -88,7 +88,7 @@ async function POSTHandler(request: Request) {
   if (!canManage(caller)) {
     return badRequest("owner_or_admin_required");
   }
-  if (await isEmergencyStopped()) {
+  if (await isEmergencyStopped(callerOrganizationId(caller))) {
     return forbidden("emergency_stop_active");
   }
 
