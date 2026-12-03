@@ -103,6 +103,16 @@ export function proofFor(
   status: string,
   output: unknown
 ): Proof {
+  // A tool of any action that names evidence explicitly (a run that delivered a file) is held to it.
+  if (
+    status === "SUCCESS" &&
+    output &&
+    typeof output === "object" &&
+    !Array.isArray(output)
+  ) {
+    const declared = cleanRef((output as Record<string, unknown>).evidencePath);
+    if (declared) return { status: "PROVEN", kind: "file", ref: declared };
+  }
   if (status !== "SUCCESS" || !action || !REQUIRES_EVIDENCE.has(action))
     return { status: "NOT_REQUIRED" };
   if (!output || typeof output !== "object" || Array.isArray(output))
