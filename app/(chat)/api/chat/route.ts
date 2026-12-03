@@ -875,7 +875,12 @@ async function POSTImpl(request: Request) {
           // Gated like the other billed agent tools: the workspace must be entitled to agent runs
           // this turn (agent_run reservation), not only have the feature switched on.
           ...(computerEnabled() && agentAccessAuthorized
-            ? { runCode: createRunCode({ organizationId: workspaceContext.organizationId }) }
+            ? {
+                runCode: createRunCode({
+                  organizationId: workspaceContext.organizationId,
+                  userId: session.user.id,
+                }),
+              }
             : {}),
           exportDocument: createExportDocument({
             organizationId: workspaceContext.organizationId,
