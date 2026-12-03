@@ -33,9 +33,15 @@ for (const p of registry.policies) {
       }
     }
   } else {
-    for (const value of NOT_AN_EXPLICIT_YES) {
-      if (paidGenerationEnabled({ PAID_GENERATION_ENABLED: value })) {
-        failures.push(`${p.id}: paid generation enabled without an explicit opt-in`);
+    for (const primary of [...NOT_AN_EXPLICIT_YES, "true"]) {
+      for (const legacy of NOT_AN_EXPLICIT_YES) {
+        const expected = p.value === "approved" && (primary === "true" || legacy === "1");
+        if (paidGenerationEnabled({
+          PAID_GENERATION_ENABLED: primary,
+          STUDIO_ALLOW_PAID_PROVIDERS: legacy,
+        }) !== expected) {
+          failures.push(`${p.id}: paid generation violates the owner decision`);
+        }
       }
     }
   }

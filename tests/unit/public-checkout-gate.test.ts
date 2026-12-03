@@ -1,5 +1,6 @@
 import registry from "../../policy/owner-policy.json";
-import { checkoutDecision, parseOwnerPolicy } from "../../lib/policy/owner-registry";
+import { checkoutDecision, paidGenerationDecision, parseOwnerPolicy } from "../../lib/policy/owner-registry";
+import { paidGenerationEnabled } from "../../lib/studio/paid-switch";
 import { describe, expect, it, vi } from "vitest";
 import { ownerCheckoutDecision, publicCheckoutEnabled } from "../../lib/saas/commercial-launch";
 
@@ -33,6 +34,18 @@ describe("owner policy registry validation", () => {
     const parsed = parseOwnerPolicy(input);
     expect(parsed.success).toBe(false);
     expect(checkoutDecision(parsed)).toBe("closed");
+    expect(paidGenerationDecision(parsed)).toBe("disabled");
+  });
+
+  it("enforces the owner decision against both Studio opt-in flags", () => {
+    const approved = paidGenerationDecision() === "approved";
+    expect(paidGenerationEnabled({})).toBe(false);
+    expect(paidGenerationEnabled({ PAID_GENERATION_ENABLED: "true" })).toBe(approved);
+    expect(paidGenerationEnabled({ STUDIO_ALLOW_PAID_PROVIDERS: "1" })).toBe(approved);
+    expect(paidGenerationEnabled({
+      PAID_GENERATION_ENABLED: "true",
+      STUDIO_ALLOW_PAID_PROVIDERS: "1",
+    })).toBe(approved);
   });
 
   it("accepts the checked-in registry", () => {

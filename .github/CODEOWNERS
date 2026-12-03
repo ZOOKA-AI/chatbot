@@ -13,3 +13,4 @@
 /vitest.config.* @ZOOKA-AI
 /policy/ @ZOOKA-AI
 /scripts/policy/ @ZOOKA-AI
+/lib/studio/paid-switch.ts @ZOOKA-AI

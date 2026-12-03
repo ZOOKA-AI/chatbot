@@ -14,7 +14,7 @@
       "id": "OP-2026-11-30-01",
       "key": "paid_generation",
       "value": "disabled",
-      "summary": "Billable generation engines stay off unless an operator sets the switch explicitly; a missing or malformed value must keep them off.",
+      "summary": "Billable generation is disabled. A future approved owner decision and an explicit deployment opt-in are both required to enable it.",
       "source": "CLAUDE.md (PAID_GENERATION_ENABLED=false)",
       "decided": "2026-11-30"
     }
