@@ -1,3 +1,4 @@
+import { verifyProof, vercelBlobHead } from "@/lib/proof/verify";
 import { geolocation, ipAddress } from "@vercel/functions";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import {
@@ -808,6 +809,9 @@ async function POSTImpl(request: Request) {
         // is what the chat shows - not the model's account of what it did.
         const ledger = createExecutionLedger({
           context: { chatId: id, userId: session.user.id, workspaceId: workspaceContext.organizationId },
+          // ZOOKA Proof: a returned file is checked in the store, inside this workspace only.
+          verifyProof: (proof) =>
+            verifyProof(proof, { organizationId: workspaceContext.organizationId, head: vercelBlobHead() }),
           // A successful real tool run is what makes a connector EXECUTABLE in Smart Connect.
           onSuccess: (entry) =>
             recordToolSuccess({
