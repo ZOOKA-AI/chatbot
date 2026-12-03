@@ -1,11 +1,8 @@
 import { claimTask, hasScope } from "@/lib/agents/command-center";
-import { z } from "zod";
-
+import { isEmergencyStopped } from "@/lib/agents/emergency";
 import { badRequest, forbidden, json, resolveCaller, unauthorized } from "@/lib/agents/auth";
-import { fields, validateJson } from "@/lib/validation/api";
-import { withCommanderTenant } from "@/lib/agents/commander-scope";
 
-async function POSTHandler(request: Request) {
+export async function POST(request: Request) {
   const caller = await resolveCaller(request);
   if (!caller) {
     return unauthorized();
@@ -16,16 +13,22 @@ async function POSTHandler(request: Request) {
   if (!hasScope(caller.agent, "task:claim")) {
     return forbidden("missing_scope:task:claim");
   }
-
-  const parsed = await validateJson(request, z.object({ taskId: fields.uuid }).strict());
-  if (!parsed.ok) {
-    return badRequest(parsed.reason);
+  if (await isEmergencyStopped()) {
+    return forbidden("emergency_stop_active");
   }
-  const { taskId } = parsed.data;
+
+  let payload: { taskId?: unknown };
+  try {
+    payload = (await request.json()) as { taskId?: unknown };
+  } catch {
+    return badRequest("invalid_json");
+  }
+
+  const taskId = typeof payload.taskId === "string" ? payload.taskId.trim() : "";
+  if (!taskId) {
+    return badRequest("taskId_required");
+  }
 
   const result = await claimTask(caller.agent, taskId);
   return json(result, result.ok ? 200 : 409);
 }
-
-// Runs inside the caller's tenant transaction when TENANT_RLS_ENABLED is on.
-export const POST = withCommanderTenant(POSTHandler);
