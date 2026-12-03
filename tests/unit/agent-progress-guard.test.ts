@@ -77,7 +77,7 @@ describe("bounds", () => {
 describe("wiring", () => {
   it("only narrowed Agent runs use the guard, inside the existing 16-step cap", () => {
     const route = readFileSync(join(process.cwd(), "app/(chat)/api/chat/route.ts"), "utf8");
-    expect(route).toContain("agentAccessAuthorized && focusedToolNames");
+    expect(route).toContain("if (!agentAccessAuthorized || !focusedToolNames) return {};");
     expect(route).toContain("progressGuard(");
     expect(route).not.toContain("calledRealTool");
     expect(route).toContain("stopWhen: stepCountIs(agentAccessAuthorized ? 16 : 5)");
