@@ -55,7 +55,10 @@ async function POSTHandler(request: Request) {
       and(
         eq(agentTask.status, "in_progress"),
         isNull(agentTask.reportedAt),
-        or(isNull(agentIdentity.lastSeenAt), lt(agentIdentity.lastSeenAt, cutoff), lt(agentTask.claimedAt, cutoff))
+        // Stale means: the owner sent a heartbeat and then went quiet, or the claim itself is old.
+        // A null heartbeat is NOT staleness: an agent without the heartbeat scope would otherwise be
+        // requeued one second after claiming. The claim age covers that case instead.
+        or(lt(agentIdentity.lastSeenAt, cutoff), lt(agentTask.claimedAt, cutoff))
       )
     )
     .limit(100);
