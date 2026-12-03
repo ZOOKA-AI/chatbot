@@ -15,6 +15,7 @@ type Policy = { id: string; key: string; value: string; summary: string; source:
 
 const POLICY_FILE = "policy/owner-policy.json";
 // Values an agent, a typo or a missing variable could produce. None of them may open anything.
+// While a decision is closed, even the exact opt-in "true" must not open checkout (two keys).
 const NOT_AN_EXPLICIT_YES = [undefined, "", "false", "0", "no", "off", "TRUE", "True", " true", "true ", "1", "yes", "on", "enabled"];
 
 const failures: string[] = [];
@@ -23,7 +24,7 @@ const registry = JSON.parse(readFileSync(POLICY_FILE, "utf8")) as { policies: Po
 const checks: Record<string, (p: Policy) => void> = {
   paid_checkout(p) {
     if (p.value !== "closed") return;
-    for (const v of NOT_AN_EXPLICIT_YES) {
+    for (const v of [...NOT_AN_EXPLICIT_YES, "true"]) {
       if (publicCheckoutEnabled(v)) failures.push(`${p.id}: checkout opens for PUBLIC_PAID_SUBSCRIPTIONS_ENABLED=${JSON.stringify(v)}`);
     }
   },
