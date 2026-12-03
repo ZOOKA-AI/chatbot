@@ -2,7 +2,7 @@ import type { ToolSet } from "ai";
 
 import { providerForTool } from "@/lib/agent/connector-status";
 import { actionForTool } from "@/lib/agent/permissions";
-import { proofFor } from "@/lib/proof/evidence";
+import { type Proof, proofFor } from "@/lib/proof/evidence";
 
 import {
   classifyToolOutput,
@@ -90,6 +90,11 @@ export function createExecutionLedger(
      * deployment log rotates, and a failed call is exactly the one worth keeping.
      */
     onExecution?: (entry: ExecutionLogEntry) => void;
+    /**
+     * Checks returned evidence against the real thing (ZOOKA Proof step 2). Must not throw; a
+     * failure to check leaves the evidence marked as a claim, never as verified.
+     */
+    verifyProof?: (proof: Proof) => Promise<Proof>;
   } = {}
 ) {
   const entries: ExecutionLogEntry[] = [];
@@ -104,7 +109,9 @@ export function createExecutionLedger(
       event: "agent_tool_execution",
       ...options.context,
       ...loggable,
-      ...(proof ? { proof: { status: proof.status, kind: proof.kind } } : {}),
+      ...(proof
+        ? { proof: { status: proof.status, kind: proof.kind, verification: proof.verification, reason: proof.reason } }
+        : {}),
     });
     if (options.onExecution) {
       try {
@@ -176,8 +183,15 @@ export function createExecutionLedger(
               durationMs: Date.now() - started,
               ...describeOutput(output),
               ...outcome,
-              proof: streamed ? { status: "NOT_REQUIRED" as const } : proofFor(base.action, outcome.status, output),
+              proof: streamed ? ({ status: "NOT_REQUIRED" } as Proof) : proofFor(base.action, outcome.status, output),
             };
+            if (entry.proof.status === "PROVEN" && options.verifyProof) {
+              try {
+                entry.proof = await options.verifyProof(entry.proof);
+              } catch {
+                entry.proof = { ...entry.proof, verification: "CLAIMED", reason: "check_unavailable" };
+              }
+            }
             record(entry);
             if (entry.status === "SUCCESS" && options.onSuccess) {
               try {

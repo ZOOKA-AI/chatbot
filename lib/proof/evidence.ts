@@ -19,7 +19,31 @@ export type ProofKind =
   | "payment"
   | "record";
 
-export type Proof = { status: ProofStatus; kind?: ProofKind; ref?: string };
+/**
+ * What the server confirmed about the evidence, separately from what the tool claimed.
+ * VERIFIED: checked against the real thing (the file exists in this workspace, is not empty).
+ * REJECTED: checked and false (no such file, another workspace's path, empty file).
+ * CLAIMED: an identifier was returned but this kind cannot be checked yet, or the check was
+ * unavailable. It is shown as a claim, never as verified.
+ */
+export type ProofVerification = "VERIFIED" | "REJECTED" | "CLAIMED";
+
+export type Proof = {
+  status: ProofStatus;
+  kind?: ProofKind;
+  ref?: string;
+  verification?: ProofVerification;
+  /** Why a claim was rejected or could not be checked. Fixed wording, never tool output. */
+  reason?: string;
+  /** Facts read from the store, not from the tool: size in bytes, type, content fingerprint, time. */
+  facts?: {
+    size?: number;
+    contentType?: string;
+    etag?: string;
+    storedAt?: string;
+  };
+  checkedAt?: string;
+};
 
 /** Field name → what it proves, most specific first. */
 const EVIDENCE_FIELDS: Array<[string, ProofKind]> = [
@@ -96,6 +120,11 @@ export function proofFor(
   return { status: "UNPROVEN" };
 }
 
+/** Calls whose claim is not backed: nothing checkable returned, or the check found it false. */
 export function unprovenCount(entries: Array<{ proof?: Proof }>): number {
-  return entries.filter((entry) => entry.proof?.status === "UNPROVEN").length;
+  return entries.filter(
+    (entry) =>
+      entry.proof?.status === "UNPROVEN" ||
+      entry.proof?.verification === "REJECTED"
+  ).length;
 }

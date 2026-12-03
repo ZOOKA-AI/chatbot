@@ -108,12 +108,16 @@ export function RunReportPanel({
                   <tr key={entry.executionId ?? entry.toolCallId} title={entry.error ?? STATUS_LABELS[entry.status].en}>
                     <td className="pe-2 font-mono">{entry.tool}</td>
                     <td className="pe-2"><ExecutionStatusBadge status={entry.status} /></td>
-                    <td className="pe-2" data-testid="proof-cell" title={entry.proof?.ref}>
-                      {entry.proof?.status === "PROVEN"
-                        ? `✓ ${entry.proof.kind}`
-                        : entry.proof?.status === "UNPROVEN"
-                          ? "✗ none"
-                          : "—"}
+                    <td className="pe-2" data-testid="proof-cell" title={[entry.proof?.ref, entry.proof?.facts?.size ? `${entry.proof.facts.size} bytes` : null, entry.proof?.facts?.etag].filter(Boolean).join(" · ") || undefined}>
+                      {entry.proof?.status === "UNPROVEN"
+                        ? "✗ none"
+                        : entry.proof?.verification === "VERIFIED"
+                          ? `✓ ${entry.proof.kind} verified`
+                          : entry.proof?.verification === "REJECTED"
+                            ? `✗ ${entry.proof.reason ?? "rejected"}`
+                            : entry.proof?.status === "PROVEN"
+                              ? `◔ ${entry.proof.kind} claimed`
+                              : "—"}
                     </td>
                     <td className="pe-2">{entry.httpStatus ?? "—"}</td>
                     <td className="pe-2">{entry.durationMs}</td>
