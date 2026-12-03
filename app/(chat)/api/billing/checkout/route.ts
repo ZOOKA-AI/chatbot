@@ -8,6 +8,7 @@ import { requireWorkspaceRole } from "@/lib/auth/workspace";
 import { getWorkspaceBilling } from "@/lib/db/queries";
 import { getStripePriceId, paidWorkspacePlans } from "@/lib/saas/plans";
 import { getStripe } from "@/lib/saas/stripe";
+import { configuredStripeMode } from "@/lib/saas/stripe-mode";
 import { resolveWebhookSecret } from "@/lib/saas/stripe-setup";
 
 const checkoutSchema = z.object({
@@ -56,14 +57,7 @@ async function POSTImpl(request: Request) {
   }
 
   try {
-    const key = process.env.STRIPE_SECRET_KEY;
-    const environment = process.env.VERCEL_ENV;
-    const validMode =
-      environment === "production"
-        ? /^(?:sk|rk)_live_/.test(key)
-        : /^(?:sk|rk)_test_/.test(key);
-
-    if (!validMode || !(await resolveWebhookSecret())) {
+    if (!configuredStripeMode() || !(await resolveWebhookSecret())) {
       return NextResponse.json(
         { error: "billing_setup_required" },
         { status: 503 }
