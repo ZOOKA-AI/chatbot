@@ -3,6 +3,7 @@ import "server-only";
 import type postgres from "postgres";
 import { settleEndedInternalRealtimeCall } from "./realtime-internal-call";
 import { REALTIME_PREFERRED_MODEL, realtimeTokenCostMicros } from "./realtime-pricing";
+import { totalRealtimeProviderUsage } from "./realtime-provider-usage";
 import { hangUpRealtimeCall } from "./realtime-provider";
 
 export function realtimeDeadlineSupervisor(sql: postgres.Sql) {
@@ -52,14 +53,17 @@ export async function closeDueRealtimeCall(sql: postgres.Sql, apiKey: string, fe
   });
 }
 
-type TokenUsage = Parameters<typeof realtimeTokenCostMicros>[1];
+type ProviderCapture = Parameters<typeof totalRealtimeProviderUsage>[0];
 
 /** Accept only complete, trusted server-side provider usage events, never browser reports. */
 export async function reconcileClosedRealtimeCall(
   sql: postgres.Sql,
   callId: string,
-  usage: TokenUsage
+  capture: ProviderCapture
 ) {
+  const usage = totalRealtimeProviderUsage(capture);
+  if (!usage) return false;
+
   const [call] = await sql<{ operationId: string }[]>`
     SELECT "operationId" FROM public."InternalExecutionBudget"
     WHERE "service" = 'live' AND "liveCallId" = ${callId} AND "liveEndedAt" IS NOT NULL

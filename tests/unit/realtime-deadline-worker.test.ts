@@ -28,14 +28,21 @@ test("marks a due call ended only after provider confirmation", async () => {
 test("prices trusted final usage only for a recorded, closed call", async () => {
   const sql = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ operationId: "operation" }]);
   const connection = sql as unknown as postgres.Sql;
-  const usage = {
-    audioInput: 1000, audioOutput: 500, cachedAudioInput: 0,
-    textInput: 0, textOutput: 0, cachedTextInput: 0, imageInput: 0, cachedImageInput: 0,
-  };
+  const events = [
+    { type: "response.created", response: { id: "resp_1" } },
+    { type: "response.done", response: { id: "resp_1", usage: {
+      input_tokens: 1000, output_tokens: 500,
+      input_token_details: { audio_tokens: 1000 },
+      output_token_details: { audio_tokens: 500 },
+    } } },
+  ];
+  const complete = { complete: true, events };
+  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", { complete: false, events })).resolves.toBe(false);
+  expect(sql).not.toHaveBeenCalled();
   settle.mockResolvedValue(true);
-  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", usage)).resolves.toBe(false);
+  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", complete)).resolves.toBe(false);
   expect(settle).not.toHaveBeenCalled();
-  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", usage)).resolves.toBe(true);
+  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", complete)).resolves.toBe(true);
   expect(settle).toHaveBeenCalledWith(connection, {
     operationId: "operation", ended: true, actualMicros: 20_000,
   });

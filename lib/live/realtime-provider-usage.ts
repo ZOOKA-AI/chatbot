@@ -48,3 +48,48 @@ export function parseRealtimeProviderUsage(event: unknown): { responseId: string
     imageInput: image - cachedImage, cachedImageInput: cachedImage,
   } };
 }
+
+/**
+ * A complete capture spans the server-owned sideband connection from before
+ * the SDP answer is returned until the provider closes the call. A worker
+ * that restarted or disconnected during the call must flag its capture as
+ * incomplete, so an unknown charge keeps its reservation.
+ */
+export function totalRealtimeProviderUsage(
+  capture: { complete: boolean; events: readonly unknown[] }
+): Usage | null {
+  if (!capture.complete) return null;
+
+  const started = new Set<string>();
+  const completed = new Map<string, Usage>();
+  const totals: Usage = {
+    audioInput: 0, cachedAudioInput: 0, audioOutput: 0,
+    textInput: 0, cachedTextInput: 0, textOutput: 0,
+    imageInput: 0, cachedImageInput: 0,
+  };
+  const fields = Object.keys(totals) as (keyof Usage)[];
+
+  for (const event of capture.events) {
+    const envelope = record(event);
+    if (envelope?.type === "response.created") {
+      const responseId = record(envelope.response)?.id;
+      if (typeof responseId !== "string" || !responseId) return null;
+      started.add(responseId);
+    } else if (envelope?.type === "response.done") {
+      const { responseId, usage } = parseRealtimeProviderUsage(event);
+      const previous = completed.get(responseId);
+      if (previous) {
+        if (fields.some((field) => previous[field] !== usage[field])) return null;
+        continue;
+      }
+
+      completed.set(responseId, usage);
+      for (const field of fields) totals[field] = count(totals[field] + usage[field]);
+    }
+  }
+
+  if (started.size !== completed.size || [...started].some((id) => !completed.has(id))) {
+    return null;
+  }
+  return totals;
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseRealtimeProviderUsage } from "@/lib/live/realtime-provider-usage";
+import { parseRealtimeProviderUsage, totalRealtimeProviderUsage } from "@/lib/live/realtime-provider-usage";
 import { REALTIME_PREFERRED_MODEL, realtimeTokenCostMicros } from "@/lib/live/realtime-pricing";
 
 const event = {
@@ -26,4 +26,28 @@ test("rejects incomplete billing telemetry", () => {
   expect(() => parseRealtimeProviderUsage({
     ...event, response: { ...event.response, usage },
   })).toThrow("totals do not reconcile");
+});
+
+
+test("sums all provider responses once, including an interrupted response", () => {
+  const second = { ...event, response: { ...event.response, id: "resp_second" } };
+  const events = [
+    { type: "response.created", response: { id: event.response.id } },
+    event,
+    event,
+    { type: "response.created", response: { id: second.response.id } },
+    second,
+  ];
+  expect(totalRealtimeProviderUsage({ complete: true, events }))
+    .toMatchObject({ audioInput: 1800, cachedAudioInput: 200, audioOutput: 1000 });
+  expect(totalRealtimeProviderUsage({ complete: true, events: events.slice(0, -1) })).toBeNull();
+  expect(totalRealtimeProviderUsage({ complete: false, events })).toBeNull();
+});
+
+test("refuses conflicting duplicate usage for the same response", () => {
+  const conflict = { ...event, response: { ...event.response, usage: {
+    ...event.response.usage, output_tokens: 501, output_token_details: { audio_tokens: 501 },
+  } } };
+  const events = [{ type: "response.created", response: { id: event.response.id } }, event, conflict];
+  expect(totalRealtimeProviderUsage({ complete: true, events })).toBeNull();
 });
