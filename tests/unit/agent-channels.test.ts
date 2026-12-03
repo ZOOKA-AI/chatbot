@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 import { askAgentForChannel } from "@/lib/agent/channels/bridge";
 
 import {
+  allowsTelegramSender,
   isValidExternalId,
   normalizeExternalId,
   parseChannelCredentials,
@@ -197,4 +198,14 @@ it("honors opt-in Arabic replies for a Telegram channel", async () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("restricts owner Telegram credentials to the exact private sender", () => {
+  const credentials = parseChannelCredentials("telegram", '{"token":"fixture","ownerTelegramUserId":"1234"}');
+  assert.ok(credentials);
+  assert.equal(allowsTelegramSender(credentials, { type: "private", id: 1234 }, 1234), true);
+  assert.equal(allowsTelegramSender(credentials, { type: "supergroup", id: 1234 }, 1234), false);
+  assert.equal(allowsTelegramSender(credentials, { type: "private", id: 1234 }, 5678), false);
+  assert.equal(allowsTelegramSender(credentials, { type: "private", id: 5678 }, 1234), false);
+  assert.equal(parseChannelCredentials("telegram", '{"token":"fixture","ownerTelegramUserId":1234}'), null);
 });

@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { findAgentChannelBySender, recordAgentChannelMessage } from "@/lib/db/agent-channels";
 import { getWorkspaceSecretValue } from "@/lib/db/workspace-secrets";
-import { parseChannelCredentials } from "@/lib/agent/channels/providers";
+import { allowsTelegramSender, parseChannelCredentials } from "@/lib/agent/channels/providers";
 import { verifyTelegramSecret } from "@/lib/agent/channels/verify";
 import { askAgentForChannel } from "@/lib/agent/channels/bridge";
 import { sendChannelMessage } from "@/lib/agent/channels/send";
@@ -10,9 +10,9 @@ export const maxDuration = 60;
 
 type TelegramUpdate = {
   message?: {
-    chat?: { id?: number | string };
+    chat?: { id?: number | string; type?: string };
     text?: string;
-    from?: { first_name?: string };
+    from?: { id?: number | string; first_name?: string };
   };
 };
 
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   after(async () => {
     const raw = await getWorkspaceSecretValue(organizationId, secretName);
     const credentials = raw ? parseChannelCredentials("telegram", raw) : null;
-    if (!credentials) {
+    if (!credentials || !allowsTelegramSender(credentials, update.message?.chat, update.message?.from?.id)) {
       return;
     }
     const answer = await askAgentForChannel({ userId: ownerId, provider: "telegram", senderId, text, replyLanguage: credentials.replyLanguage });
