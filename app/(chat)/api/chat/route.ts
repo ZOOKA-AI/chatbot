@@ -1,3 +1,6 @@
+import { pgError } from "@/lib/db/errors";
+import { reportReadOnlyWrite } from "@/lib/db/write-incident";
+import { WRITE_RETRY_CODE, WRITE_RETRY_MESSAGE } from "@/lib/db/write-retry-message";
 import { createRunCode } from "@/lib/ai/tools/run-code";
 import { computerEnabled } from "@/lib/computer/runtime";
 import { githubCommitExists } from "@/lib/ai/tools/github";
@@ -88,6 +91,7 @@ import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { focusToolNames } from "@/lib/ai/tools/focus";
 import { progressGuard } from "@/lib/ai/agent/progress-guard";
+import { recoverUnknownTool } from "@/lib/ai/agent/unknown-tool-recovery";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
 import {
   createCancelVideoGeneration,
@@ -802,6 +806,7 @@ async function POSTImpl(request: Request) {
       return agentModeErrorResponse("quota", lang);
     }
 
+    let replySaveFailed = false;
     const stream = createUIMessageStream({
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
@@ -1009,22 +1014,17 @@ async function POSTImpl(request: Request) {
           // When a multi-connector task has been narrowed, the next step is forced to
           // call a real connector tool instead of the progress tool, so the work cannot
           // depend on the model remembering to continue.
-          prepareStep:
-            agentAccessAuthorized && focusedToolNames
-              ? (options) => {
-                  const forced = progressGuard(
-                    (options?.steps ?? []) as ReadonlyArray<{
-                      toolCalls?: ReadonlyArray<{ toolName?: string }>;
-                      toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
-                    }>,
-                    focusedToolNames
-                  );
-                  if (!forced) return {};
-                  return forced.activeTools
-                    ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
-                    : { toolChoice: forced.toolChoice };
-                }
-              : undefined,
+          prepareStep: ({ steps }) => {
+            const recovery = recoverUnknownTool(steps);
+            if (recovery) return recovery;
+            if (!agentAccessAuthorized || !focusedToolNames) return {};
+
+            const forced = progressGuard(steps, focusedToolNames);
+            if (!forced) return {};
+            return forced.activeTools
+              ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
+              : { toolChoice: forced.toolChoice };
+          },
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
           // dropped on the server; tool cards and the final answer still stream.
           experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
@@ -1252,12 +1252,21 @@ async function POSTImpl(request: Request) {
             await settleReservation(chatReservation, "void");
             await settleReservation(agentReservation, "void");
           },
-        ),
+        ).catch(async (error: unknown) => {
+          if (!(await reportReadOnlyWrite(error, "chat"))) throw error;
+          replySaveFailed = true;
+        }),
       onError: handleModelError,
     });
 
     return createUIMessageStreamResponse({
-      stream,
+      stream: stream.pipeThrough(new TransformStream({
+        flush(controller) {
+          if (replySaveFailed) {
+            controller.enqueue({ type: "error", errorText: WRITE_RETRY_CODE });
+          }
+        },
+      })),
       async consumeSseStream({ stream: sseStream }) {
         if (!process.env.REDIS_URL) {
           return;
@@ -1282,6 +1291,7 @@ async function POSTImpl(request: Request) {
       },
     });
   } catch (error) {
+    if (pgError(error).code === "25006") throw error;
     const vercelId = request.headers.get("x-vercel-id");
 
     if (error instanceof ChatbotError) {
@@ -1345,5 +1355,16 @@ async function DELETEImpl(request: Request) {
 }
 
 // Tenant-scoped wrappers: query work runs inside the caller's tenant transaction.
-export const POST = withRequestTenantHandler(POSTImpl);
+const postWithTenant = withRequestTenantHandler(POSTImpl);
+export async function POST(request: Request) {
+  try {
+    return await postWithTenant(request);
+  } catch (error) {
+    if (!(await reportReadOnlyWrite(error, "chat"))) throw error;
+    return Response.json(
+      { code: "offline:chat", message: WRITE_RETRY_MESSAGE[await getLang()], cause: WRITE_RETRY_CODE },
+      { status: 503, headers: { "Retry-After": "30" } }
+    );
+  }
+}
 export const DELETE = withRequestTenantHandler(DELETEImpl);

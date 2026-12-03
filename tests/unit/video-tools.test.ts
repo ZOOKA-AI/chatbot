@@ -182,6 +182,32 @@ describe("generateVideoForAgent gates", () => {
     );
   });
 
+  it.each([
+    ["provider_balance", "402 exhausted balance"],
+    ["provider_auth", "401 invalid key"],
+    ["provider_rejected", "400 refused ?token=abc Authorization: ******"],
+  ])("stores a safe %s diagnostic", async (code, message) => {
+    vi.stubEnv("FAL_KEY", "k");
+    fal.submitFal.mockRejectedValue(new Error(message));
+    const result = await generateVideoForAgent({ organizationId: "org-a", prompt: "private prompt" });
+    expect(result).toMatchObject({ jobId: "job-1" });
+    const saved = db.settleVideoJob.mock.calls[0][0];
+    expect(JSON.parse(saved.error)).toMatchObject({ code });
+    expect(saved.error).not.toMatch(/token|Bearer|private prompt/);
+    expect(JSON.parse(saved.error).detail.length).toBeLessThanOrEqual(300);
+  });
+
+  it.each([
+    ["timeout", { code: "timeout", status: null }],
+    ["provider_auth", { code: "unauthorized", status: 403 }],
+    ["provider_balance", { code: "invalid_request", status: 402 }],
+  ])("uses the structured provider error for %s", async (code, fields) => {
+    vi.stubEnv("FAL_KEY", "k");
+    fal.submitFal.mockRejectedValue(Object.assign(new Error("provider failure"), fields));
+    await generateVideoForAgent({ organizationId: "org-a", prompt: "private" });
+    expect(JSON.parse(db.settleVideoJob.mock.calls[0][0].error).code).toBe(code);
+  });
+
   it("blocks when the workspace monthly budget would be exceeded, before any provider call", async () => {
     vi.stubEnv("FAL_KEY", "k");
     db.reserveVideoJob.mockResolvedValue({ id: null, spentUsd: 0.45 });
@@ -207,6 +233,18 @@ describe("generateVideoForAgent gates", () => {
 });
 
 describe("status and cancellation", () => {
+  it("returns an allowlisted diagnostic for the owning workspace", async () => {
+    db.getVideoJobState.mockResolvedValue({
+      id: "job-1", status: "failed", assetUrl: null,
+      error: '{"code":"ffmpeg_failed","detail":"ignored"}',
+      provider: null, providerRef: null, model: null, costUsd: null,
+    });
+    const result = await readMediaJobForAgent({ organizationId: "org-a", jobId: "job-1" });
+    expect(result).toMatchObject({
+      state: "FAILED", diagnostic: { code: "ffmpeg_failed", detail: "The media encoder failed." },
+    });
+    expect(db.getVideoJobState).toHaveBeenCalledWith("job-1", "org-a");
+  });
   it("refuses a job that belongs to another workspace", async () => {
     db.getVideoJobState.mockResolvedValue(null);
     const result = await readMediaJobForAgent({ organizationId: "org-b", jobId: "job-9" });

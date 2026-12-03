@@ -14,6 +14,7 @@ import * as queriesModule from "@/lib/db/queries";
 import { commanderActiveDb } from "@/lib/db/tenant-context";
 import type { Cursor } from "./pagination";
 import { encodeCursor } from "./pagination";
+import { skillSnapshotSchema, type SkillSnapshot } from "./skill-snapshot";
 
 /**
  * The handle every function below uses.
@@ -340,11 +341,19 @@ export async function countOtherActiveAgents(input: { organizationId: string; ag
 }
 
 export async function heartbeat(agent: AgentIdentity) {
-  await db
+  const at = new Date();
+  const [updated] = await db
     .update(agentIdentity)
-    .set({ lastSeenAt: new Date() })
-    .where(eq(agentIdentity.id, agent.id));
-  return { ok: true, agent: agent.slug, at: new Date().toISOString() };
+    .set({ lastSeenAt: at })
+    .where(
+      and(
+        eq(agentIdentity.id, agent.id),
+        eq(agentIdentity.organizationId, agent.organizationId),
+        eq(agentIdentity.status, "active")
+      )
+    )
+    .returning({ id: agentIdentity.id });
+  return updated ? { ok: true, agent: agent.slug, at: at.toISOString() } : null;
 }
 
 export async function commandCenterStatus(organizationId: string) {
@@ -869,16 +878,18 @@ export async function reportTask(agent: AgentIdentity, input: ReportInput) {
 /** Worker-only snapshot: structured, bounded, and not routed through user-supplied reports. */
 export async function reportLoadedSkill(
   agent: AgentIdentity,
-  input: { taskId: string; name: string; instructions: string }
+  input: { taskId: string } & SkillSnapshot
 ) {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.name) || input.name.length > 64 ||
-      input.instructions.length > 16000) {
+  const snapshot = skillSnapshotSchema.safeParse(input);
+  if (!snapshot.success) {
     throw new Error("invalid_skill_snapshot");
   }
   const evidence = JSON.stringify({
     tool: "load_skill",
-    summary: "Loaded workspace skill instructions.",
-    result: { name: input.name, instructions: input.instructions },
+    summary: "skills" in snapshot.data
+      ? "Loaded ordered workspace skill instructions."
+      : "Loaded workspace skill instructions.",
+    result: snapshot.data,
   });
   return reportTaskInternal(agent, { taskId: input.taskId, status: "completed", evidence }, evidence);
 }
