@@ -241,6 +241,15 @@ export const workspaceNavigation: NavigationItem[] = [
     capability: true,
   },
   {
+    id: "quotes",
+    href: "/workspace/quotes",
+    icon: FileText,
+    labelAr: "عروض الأسعار",
+    labelEn: "Quotes",
+    workspaceOnly: true,
+    section: "projects",
+  },
+  {
     id: "automations",
     href: "/workspace/automations",
     icon: Sparkles,
