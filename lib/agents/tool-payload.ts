@@ -14,8 +14,8 @@ export type ToolPayload = Record<string, unknown>;
 
 const DEFAULTS: Record<string, ToolPayload> = {
   // The authorised installation scope; the tool refuses anything outside it.
-  github_repo_inspect: { repo: "zooka-ai/chatbot" },
-  github_repo_probe: { repo: "zooka-ai/chatbot" },
+  github_repo_inspect: { repo: "zooka-ai/platform" },
+  github_repo_probe: { repo: "zooka-ai/platform" },
   vercel_inspect: {},
 };
 

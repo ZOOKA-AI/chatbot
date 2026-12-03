@@ -52,6 +52,8 @@ export type ExecutionLogEntry = {
   connectorState?: string | null;
   /** True when this call ran only after the user approved it in the chat. */
   approved?: boolean;
+  /** ZOOKA Proof: whether a create/update returned something the user can check. */
+  proof?: import("@/lib/proof/evidence").Proof;
 };
 
 /** What the server knows about the model that answered, sent with every assistant reply. */

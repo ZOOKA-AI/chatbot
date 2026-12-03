@@ -73,6 +73,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/privacy-policy", destination: "/privacy", permanent: true },
       { source: "/terms-of-use", destination: "/terms", permanent: true },
+      // Google OAuth verification checks a terms-of-service URL; /terms-of-use was covered
+      // but /terms-of-service returned a hard 404 on every host.
+      { source: "/terms-of-service", destination: "/terms", permanent: true },
     ];
   },
   images: {
