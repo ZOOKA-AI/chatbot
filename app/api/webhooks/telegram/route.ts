@@ -31,13 +31,18 @@ export async function POST(request: Request) {
   const rawBody = await request.text();
   let update: TelegramUpdate;
   try {
-    update = JSON.parse(rawBody) as TelegramUpdate;
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    }
+    update = parsed as TelegramUpdate;
   } catch {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
   const chatId = update.message?.chat?.id;
-  const text = update.message?.text?.trim() ?? "";
+  const rawText = update.message?.text;
+  const text = typeof rawText === "string" ? rawText.trim() : "";
   if (chatId === undefined || !text) {
     return NextResponse.json({ ok: true, ignored: "no_text" });
   }
