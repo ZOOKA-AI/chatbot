@@ -25,6 +25,7 @@ import { withCommanderScope } from "@/lib/agents/commander-scope";
 import { cancelTask, createTask, finishExecution, getTask, requestApproval } from "@/lib/agents/command-center";
 import { encryptTokens } from "@/lib/integrations/catalog";
 import { WORKER_TOOLS, executionReport, runTask } from "@/lib/agents/worker";
+import { reclaimExpiredLeases } from "@/lib/agents/worker-lease";
 
 const ADMIN = process.env.ZOOKA_TEST_PG_ADMIN;
 const RUNTIME = process.env.ZOOKA_TEST_PG_RUNTIME;
@@ -515,6 +516,140 @@ describe.skipIf(!ready)("execution worker", () => {
     assert.equal(row.status, "running", "recovery still owns this attempt");
     assert.equal(row.finishedAt, null);
     assert.equal(row.resultSummary, null);
+  });
+
+  test("per-step scope: the claim and the lease are committed and visible while the tool is still working (#464)", async () => {
+    const task = await newTask();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stub = fetchStub();
+    // The tool blocks on its first GitHub call until the test has looked from another connection.
+    const blocking = (async (url: string, init?: RequestInit) => {
+      await gate;
+      return stub(url, init);
+    }) as unknown as typeof fetch;
+
+    // As the standalone worker loop calls it: no transaction around the run, one per database step.
+    const running = runTask(agentA, {
+      taskId: task.id,
+      tool: "github_repo_inspect",
+      payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
+      fetchImpl: blocking,
+      step: (work) => withCommanderScope(ORG_A, work),
+    });
+
+    // Another process (the admin connection) must see the claim and a live lease right now.
+    let seen: Array<{ status: string; lease: Date | null }> = [];
+    for (let i = 0; i < 50 && seen.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      seen = await admin`select status, "leaseExpiresAt" as lease from "AgentExecution" where "taskId" = ${task.id}`;
+    }
+    const [taskRow] = await admin`select status, "ownerAgentId" from "AgentTask" where id = ${task.id}`;
+    release();
+    const outcome = await running;
+
+    assert.equal(seen.length, 1, "the execution row must be committed before the tool finishes");
+    assert.equal(seen[0].status, "running");
+    assert.ok(seen[0].lease && new Date(seen[0].lease).getTime() > Date.now() - 1000, "a live lease is visible");
+    assert.notEqual(taskRow.status, "pending", "the claim is visible to another process");
+    assert.equal(outcome.ok, true, `run failed: ${outcome.error}`);
+    assert.equal(outcome.status, "completed");
+  });
+
+  test("recovery after a worker crash: a read-only task is requeued and re-run once, a writing task is not", async () => {
+    const readOnly = await newTask();
+    const writing = await newTask();
+    for (const [task, tool] of [
+      [readOnly, "github_repo_inspect"],
+      [writing, "project_document_create"],
+    ] as const) {
+      await admin`update "AgentTask" set status = 'in_progress', "ownerAgentId" = ${agentA.id} where id = ${task.id}`;
+      await admin`insert into "AgentExecution" ("organizationId", "taskId", "agentId", tool, attempt, status, "leaseExpiresAt", "idempotencyKey")
+                  values (${ORG_A}, ${task.id}, ${agentA.id}, ${tool}, 1, 'running', now() - interval '1 minute', ${`${task.id}:${tool}:1`})`;
+    }
+    const expired = await admin<{ executionId: string; taskId: string; organizationId: string; tool: string }[]>`
+      select id as "executionId", "taskId", "organizationId", tool from "AgentExecution"
+       where "taskId" in (${readOnly.id}, ${writing.id}) and status = 'running'`;
+    await reclaimExpiredLeases(withCommanderScope, expired, (tool) => WORKER_TOOLS[tool]?.readOnly === true);
+
+    const [ro] = await admin`select status, "ownerAgentId" from "AgentTask" where id = ${readOnly.id}`;
+    const [wr] = await admin`select status from "AgentTask" where id = ${writing.id}`;
+    assert.equal(ro.status, "pending", "a read-only task goes back to the queue");
+    assert.equal(ro.ownerAgentId, null);
+    assert.equal(wr.status, "failed", "a writing task is not repeated automatically");
+
+    // The crashed attempt is not charged to the tool's budget: the retry runs and completes.
+    const outcome = await withCommanderScope(ORG_A, () =>
+      runTask(agentA, { taskId: readOnly.id, tool: "github_repo_inspect", payload: { repo: "zooka-ai/chatbot" }, fetchImpl: fetchStub() })
+    );
+    assert.equal(outcome.ok, true, `retry failed: ${outcome.error}`);
+    const rows = await admin`select attempt, status from "AgentExecution" where "taskId" = ${readOnly.id} order by attempt`;
+    assert.deepEqual(rows.map((r) => `${r.attempt}:${r.status}`), ["1:timed_out", "2:succeeded"]);
+  });
+
+  test("a stale worker that resumes after recovery cannot fail the requeued task (#464 review)", async () => {
+    const task = await newTask();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The tool hangs, then fails: the stale worker's late failure must not settle the task.
+    const hanging = (async () => {
+      await gate;
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const stale = runTask(agentA, {
+      taskId: task.id,
+      tool: "github_repo_inspect",
+      payload: { repo: "zooka-ai/chatbot", paths: ["package.json"] },
+      fetchImpl: hanging,
+      step: (work) => withCommanderScope(ORG_A, work),
+    });
+    let rows: Array<{ id: string }> = [];
+    for (let i = 0; i < 50 && rows.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      rows = await admin`select id from "AgentExecution" where "taskId" = ${task.id} and status = 'running'`;
+    }
+    // The worker is declared dead: its lease runs out and recovery requeues the read-only task.
+    await admin`update "AgentExecution" set "leaseExpiresAt" = now() - interval '1 minute' where id = ${rows[0].id}`;
+    await reclaimExpiredLeases(
+      withCommanderScope,
+      [{ executionId: rows[0].id, taskId: task.id, organizationId: ORG_A, tool: "github_repo_inspect" }],
+      (tool) => WORKER_TOOLS[tool]?.readOnly === true
+    );
+
+    // A replacement worker with the same identity claims the task and starts its own attempt.
+    await admin`update "AgentTask" set status = 'in_progress', "ownerAgentId" = ${AGENT_A} where id = ${task.id}`;
+    await admin`insert into "AgentExecution" ("organizationId", "taskId", "agentId", tool, attempt, status, "leaseExpiresAt")
+                values (${ORG_A}, ${task.id}, ${AGENT_A}, 'github_repo_inspect', 2, 'running', now() + interval '1 minute')`;
+
+    release();
+    const outcome = await stale;
+    assert.equal(outcome.ok, false);
+    const [row] = await admin`select status from "AgentTask" where id = ${task.id}`;
+    assert.equal(row.status, "in_progress", "the replacement's task is not failed by the stale worker");
+  });
+
+  test("claim and lease commit together: a refused start leaves the task pending, not stranded (#464 review)", async () => {
+    const task = await newTask();
+    // Another attempt is already running for this task, so the start is refused.
+    await admin`insert into "AgentExecution" ("organizationId", "taskId", "agentId", tool, attempt, status, "leaseExpiresAt")
+                values (${ORG_A}, ${task.id}, ${AGENT_A}, 'github_repo_inspect', 1, 'running', now() + interval '1 minute')`;
+    const outcome = await runTask(agentA, {
+      taskId: task.id,
+      tool: "github_repo_inspect",
+      payload: { repo: "zooka-ai/chatbot" },
+      fetchImpl: fetchStub(),
+      step: (work) => withCommanderScope(ORG_A, work),
+    });
+    assert.equal(outcome.status, "rejected");
+    assert.equal(outcome.error, "duplicate_execution");
+    const [row] = await admin`select status, "ownerAgentId" from "AgentTask" where id = ${task.id}`;
+    assert.equal(row.status, "pending", "the claim rolled back with the refused start");
+    assert.equal(row.ownerAgentId, null);
   });
 
   test.skipIf(process.env.WORKER_LIVE !== "1")(
