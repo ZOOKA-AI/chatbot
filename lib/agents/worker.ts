@@ -22,6 +22,7 @@ import { studioPromoVideo } from "@/lib/agents/worker-tools/studio-promo";
 import { studioAiGenerate } from "@/lib/agents/worker-tools/studio-ai-generate";
 import { workspaceReadinessInspect } from "@/lib/agents/worker-tools/workspace-readiness";
 import { loadSkill } from "@/lib/agents/worker-tools/load-skill";
+import type { SkillSnapshot } from "@/lib/agents/skill-snapshot";
 import { HEARTBEAT_MS, heartbeat, idempotencyKey, leaseDeadline } from "@/lib/agents/worker-lease";
 import { INTERNAL_WRITE_TOOLS } from "@/lib/agents/worker-types";
 import type { WorkerTool } from "@/lib/agents/worker-types";
@@ -416,7 +417,7 @@ export async function runTask(
     const reported = tool.name === loadSkill.name
       ? await step(() => reportLoadedSkill(agent as never, {
           taskId: input.taskId,
-          ...(result.evidence as { name: string; instructions: string }),
+          ...(result.evidence as SkillSnapshot),
         }))
       : await step(() => reportTask(agent as never, {
           taskId: input.taskId,
