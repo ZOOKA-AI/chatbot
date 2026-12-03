@@ -172,3 +172,83 @@ describe("the ledger records the checked result", () => {
     });
   });
 });
+
+describe("ZOOKA Proof step 3: commits are checked on GitHub", () => {
+  const commit = (ref: string) => ({
+    status: "PROVEN" as const,
+    kind: "commit" as const,
+    ref,
+  });
+  const lookups: string[] = [];
+  const github = async (owner: string, repo: string, sha: string) => {
+    lookups.push(`${owner}/${repo}:${sha}`);
+    if (sha.startsWith("dead")) return { exists: false as const };
+    if (sha.startsWith("0000")) return null;
+    return { exists: true as const, date: "2026-12-03T05:00:00Z" };
+  };
+
+  it("verifies a commit that exists in the named repository", async () => {
+    const proof = await verifyProof(commit("ZOOKA-AI/platform:a1b2c3d4e5"), {
+      organizationId: ORG,
+      head,
+      commit: github,
+      now,
+    });
+    expect(proof).toMatchObject({
+      verification: "VERIFIED",
+      facts: { etag: "a1b2c3d4e5", storedAt: "2026-12-03T05:00:00Z" },
+    });
+    expect(lookups.at(-1)).toBe("ZOOKA-AI/platform:a1b2c3d4e5");
+  });
+
+  it("rejects a sha GitHub does not know", async () => {
+    expect(
+      await verifyProof(commit("ZOOKA-AI/platform:deadbeef"), {
+        organizationId: ORG,
+        head,
+        commit: github,
+        now,
+      })
+    ).toMatchObject({
+      verification: "REJECTED",
+      reason: "commit_not_found",
+    });
+  });
+
+  it("keeps a bare sha or an unreachable GitHub as a claim", async () => {
+    expect(
+      (
+        await verifyProof(commit("a1b2c3d"), {
+          organizationId: ORG,
+          head,
+          commit: github,
+          now,
+        })
+      ).reason
+    ).toBe("no_repository");
+    expect(
+      (
+        await verifyProof(commit("ZOOKA-AI/platform:0000abc"), {
+          organizationId: ORG,
+          head,
+          commit: github,
+          now,
+        })
+      ).reason
+    ).toBe("check_unavailable");
+  });
+
+  it("reads commitRef before a bare sha", async () => {
+    const { proofFor } = await import("../../lib/proof/evidence");
+    expect(
+      proofFor("CREATE", "SUCCESS", {
+        committed: true,
+        commitUrl: "https://github.com/x/y/commit/abc1234",
+        commitRef: "x/y:abc1234",
+      })
+    ).toMatchObject({
+      kind: "commit",
+      ref: "x/y:abc1234",
+    });
+  });
+});
