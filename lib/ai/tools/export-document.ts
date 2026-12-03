@@ -1,7 +1,8 @@
 import { put } from "@vercel/blob";
 import { tool } from "ai";
 import { z } from "zod";
-import { blobPathToUrl } from "@/lib/blob-path";
+import { absoluteFileUrl, blobPathToUrl } from "@/lib/blob-path";
+import { requestOrigin } from "@/lib/app-origin";
 import { countWorkspaceUsageSince, trackWorkspaceUsage } from "@/lib/db/queries";
 import { renderExport } from "@/lib/export";
 import { EXPORT_LIMITS } from "@/lib/export/types";
@@ -134,13 +135,17 @@ export const createExportDocument = ({
           quantity: 1,
         });
 
+        // The model quotes this link back to the person, so it must be absolute: a bare
+        // path let production invent `https://platform.zoka.ai/api/files/...`.
+        const path = blobPathToUrl(stored.pathname);
         return {
-          url: blobPathToUrl(stored.pathname),
+          url: absoluteFileUrl(path, await requestOrigin()),
+          path,
           filename: rendered.filename,
           format,
           bytes: rendered.buffer.byteLength,
           preview: previewOf({ title, format, direction, blocks }),
-          note: `The file is ready. Give the user this link and one short sentence; do not paste the file contents again.`,
+          note: `The file is ready. Give the user this exact link and one short sentence; do not paste the file contents again, and never rewrite or shorten the link.`,
         };
       } catch {
         return {

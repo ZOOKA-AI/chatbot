@@ -33,12 +33,14 @@ import { useBilling } from "@/components/billing-provider";
 import { LiveSessionConsole } from "@/components/live-session-console";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { speakText, useVoiceMode } from "@/hooks/use-voice-mode";
-import { agentPresets } from "@/lib/ai/agent-presets";
+import { agentPresets, resolvePresetModelId } from "@/lib/ai/agent-presets";
+import { useModelAvailability } from "./ai-elements/use-model-availability";
 import {
   chatModels,
   DEFAULT_CHAT_MODEL,
   modelSupportsTools,
   modelsByProvider,
+  paidModelIds,
 } from "@/lib/ai/models";
 import {
   MAX_CHAT_TEXT_LENGTH,
@@ -105,6 +107,7 @@ function PureMultimodalInput({
   onRetry: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const availability = useModelAvailability();
   const { width } = useWindowSize();
   const { canUseAgentMode, hasAgentPlan, agentRunsRemaining, lang, isGuest } =
     useBilling();
@@ -470,7 +473,7 @@ function PureMultimodalInput({
           }
         }}
       >
-        {agentMode && messages.length === 0 && (
+        {agentMode && availability.ready && messages.length === 0 && (
           <div className="grid gap-2" data-testid="agent-presets">
             <p className="px-2 text-sm font-medium">
               {lang === "ar"
@@ -484,8 +487,14 @@ function PureMultimodalInput({
               className="flex flex-wrap gap-2 px-2"
             >
               {agentPresets.map((preset) => {
+                // A preset is only offered when this deployment can actually call one of its
+                // models; a refused id used to leave the button failing or silently rerouting.
+                const presetModelId = resolvePresetModelId(preset, availability.unavailable);
+                if (!presetModelId) {
+                  return null;
+                }
                 const modelName = chatModels.find(
-                  (model) => model.id === preset.modelId,
+                  (model) => model.id === presetModelId,
                 )?.name;
 
                 return (
@@ -493,7 +502,7 @@ function PureMultimodalInput({
                     data-testid={`agent-preset-${preset.id}`}
                     key={preset.id}
                     onClick={() => {
-                      onModelChange?.(preset.modelId);
+                      onModelChange?.(presetModelId);
                       setInput(preset.prompt[lang]);
                       textareaRef.current?.focus();
                     }}
@@ -706,6 +715,8 @@ function PureMultimodalInput({
             />
             <LiveSessionConsole lang={lang} slug={chatId} />
             <ModelSelectorCompact
+              availability={availability}
+              canUseAgentMode={canUseAgentMode}
               onModelChange={onModelChange}
               selectedModelId={selectedModelId}
             />
@@ -852,34 +863,41 @@ function PureAttachmentsButton({
 
 const AttachmentsButton = memo(PureAttachmentsButton);
 
+/**
+ * Why a model cannot be picked right now, in one short phrase.
+ *
+ * The picker used to filter unavailable models out silently, so the owner saw a list that looked
+ * complete while seven ids were missing, and asked why there was no way to choose a model. Every
+ * model is listed now, and an unavailable one says why.
+ */
+function modelBlockedReason(
+  modelId: string,
+  unavailable: ReadonlySet<string>,
+  canUseAgentMode: boolean
+): string | null {
+  if (unavailable.has(modelId)) return "البوابة لا تسمح بهذا النموذج";
+  return !canUseAgentMode && paidModelIds.has(modelId)
+    ? "يحتاج خطة مدفوعة"
+    : null;
+}
+
 function PureModelSelectorCompact({
+  availability,
+  canUseAgentMode,
   selectedModelId,
   onModelChange,
 }: {
+  availability: ReturnType<typeof useModelAvailability>;
+  canUseAgentMode: boolean;
   selectedModelId: string;
   onModelChange?: (modelId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
-  const [fallbackId, setFallbackId] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/models/availability")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { unavailable?: unknown; fallback?: unknown } | null) => {
-        if (!cancelled && Array.isArray(body?.unavailable)) {
-          setUnavailable(new Set(body.unavailable.filter((id): id is string => typeof id === "string")));
-        }
-        if (!cancelled && typeof body?.fallback === "string") {
-          setFallbackId(body.fallback);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { unavailable, fallbackId } = availability;
 
+  const blockedCount = chatModels.filter((model) =>
+    modelBlockedReason(model.id, unavailable, canUseAgentMode)
+  ).length;
   const routingOption = ROUTING_OPTIONS.find((option) => option.id === selectedModelId);
   const selectedModel = routingOption
     ? { id: routingOption.id, name: routingOption.name, provider: "routing", description: routingOption.description }
@@ -941,14 +959,40 @@ function PureModelSelectorCompact({
               </ModelSelectorItem>
             ))}
           </ModelSelectorGroup>
+          <ModelSelectorGroup heading="النماذج">
+            <p
+              className="text-muted-foreground px-2 pb-1 text-xs"
+              data-testid="model-availability-summary"
+            >
+              {`${chatModels.length - blockedCount} متاح · ${blockedCount} محجوب، والسبب مكتوب على كل نموذج`}
+            </p>
+          </ModelSelectorGroup>
           {Object.entries(modelsByProvider).map(
             ([providerKey, providerModels]) => (
               <ModelSelectorGroup
                 heading={providerNames[providerKey] ?? providerKey}
                 key={providerKey}
               >
-                {providerModels.filter((model) => !unavailable.has(model.id)).map((model) => {
+                {providerModels.map((model) => {
                   const logoProvider = model.id.split("/")[0];
+                  const blocked = modelBlockedReason(model.id, unavailable, canUseAgentMode);
+                  if (blocked) {
+                    return (
+                      <ModelSelectorItem
+                        aria-disabled="true"
+                        data-testid={`model-blocked-${model.id}`}
+                        disabled
+                        key={model.id}
+                        value={`blocked ${model.id} ${model.name}`}
+                      >
+                        <ModelSelectorLogo provider={logoProvider} />
+                        <ModelSelectorName>{model.name}</ModelSelectorName>
+                        <span className="text-muted-foreground ml-auto text-[11px]">
+                          {blocked}
+                        </span>
+                      </ModelSelectorItem>
+                    );
+                  }
                   return (
                     <ModelSelectorItem
                       key={model.id}

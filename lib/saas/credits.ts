@@ -20,7 +20,7 @@ export type CreditKind = "topup" | "spend" | "hold" | "release" | "settle" | "re
 
 export type LedgerResult =
   | { ok: true; balance: number; duplicate: boolean; credits: number }
-  | { ok: false; balance: number; reason: "insufficient" | "invalid" | "unknown_hold" | "hold_closed" };
+  | { ok: false; balance: number; reason: "insufficient" | "invalid" | "unknown_hold" | "hold_closed" | "key_conflict" };
 
 let client: ReturnType<typeof postgres> | null = null;
 
@@ -39,7 +39,7 @@ function sql() {
 
 /** For tests: point the module at a disposable database. */
 export function useCreditsDatabase(url: string) {
-  client = postgres(url, { max: 1, prepare: false });
+  client = postgres(url, { max: 4, prepare: false });
 }
 
 type Tx = postgres.TransactionSql;
@@ -49,7 +49,7 @@ function wholeCredits(value: number): boolean {
 }
 
 async function lock(tx: Tx, organizationId: string) {
-  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`credits:${organizationId}`}, 0))`;
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended('credits:' || (${organizationId}::uuid)::text, 0))`;
 }
 
 async function balanceIn(tx: Tx, organizationId: string): Promise<number> {
@@ -60,6 +60,8 @@ async function balanceIn(tx: Tx, organizationId: string): Promise<number> {
 }
 
 async function existing(tx: Tx, key: string) {
+  // Provider keys are global. Serialize lookups and writes across workspaces as well.
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended('credit-key:' || ${key}, 0))`;
   const rows = await tx`
     SELECT "organizationId", "kind", "credits" FROM "CreditLedger" WHERE "idempotencyKey" = ${key} LIMIT 1`;
   return rows[0] as { organizationId: string; kind: CreditKind; credits: string } | undefined;
@@ -111,7 +113,12 @@ export async function grantCredits(input: {
     await lock(tx, input.organizationId);
     const seen = await existing(tx, input.key);
     if (seen) {
-      return { ok: true, balance: await balanceIn(tx, input.organizationId), duplicate: true, credits: 0 };
+      const balance = await balanceIn(tx, input.organizationId);
+      if (seen.organizationId !== input.organizationId.toLowerCase() || seen.kind !== "topup" ||
+          Number(seen.credits) !== input.credits) {
+        return { ok: false, balance, reason: "key_conflict" };
+      }
+      return { ok: true, balance, duplicate: true, credits: 0 };
     }
     await insert(tx, { ...input, kind: "topup" });
     return { ok: true, balance: await balanceIn(tx, input.organizationId), duplicate: false, credits: input.credits };
@@ -131,7 +138,12 @@ export async function spendCredits(input: {
   return sql().begin(async (tx) => {
     await lock(tx, input.organizationId);
     const balance = await balanceIn(tx, input.organizationId);
-    if (await existing(tx, input.key)) {
+    const seen = await existing(tx, input.key);
+    if (seen) {
+      if (seen.organizationId !== input.organizationId.toLowerCase() || seen.kind !== "spend" ||
+          Number(seen.credits) !== -input.credits) {
+        return { ok: false, balance, reason: "key_conflict" };
+      }
       return { ok: true, balance, duplicate: true, credits: 0 };
     }
     if (balance < input.credits) {
@@ -155,7 +167,12 @@ export async function holdCredits(input: {
   return sql().begin(async (tx) => {
     await lock(tx, input.organizationId);
     const balance = await balanceIn(tx, input.organizationId);
-    if (await existing(tx, `hold:${input.holdKey}`)) {
+    const seen = await existing(tx, `hold:${input.holdKey}`);
+    if (seen) {
+      if (seen.organizationId !== input.organizationId.toLowerCase() || seen.kind !== "hold" ||
+          Number(seen.credits) !== -input.credits) {
+        return { ok: false, balance, reason: "key_conflict" };
+      }
       return { ok: true, balance, duplicate: true, credits: 0 };
     }
     if (balance < input.credits) {
@@ -188,16 +205,23 @@ export async function settleHold(input: {
     await lock(tx, input.organizationId);
     const balance = await balanceIn(tx, input.organizationId);
     const hold = await existing(tx, `hold:${input.holdKey}`);
-    if (!hold || hold.organizationId !== input.organizationId || hold.kind !== "hold") {
+    if (!hold || hold.organizationId !== input.organizationId.toLowerCase() || hold.kind !== "hold") {
       return { ok: false, balance, reason: "unknown_hold" };
     }
-    if (await existing(tx, `settle:${input.holdKey}`)) {
+    const settled = await existing(tx, `settle:${input.holdKey}`);
+    if (settled) {
+      if (settled.organizationId !== input.organizationId.toLowerCase() || settled.kind !== "settle") {
+        return { ok: false, balance, reason: "key_conflict" };
+      }
       return { ok: true, balance, duplicate: true, credits: 0 };
     }
     const held = -Number(hold.credits);
     const used = Math.min(input.used, held);
     const released = held - used;
     if (released > 0) {
+      if (await existing(tx, `release:${input.holdKey}`)) {
+        return { ok: false, balance, reason: "key_conflict" };
+      }
       await insert(tx, {
         organizationId: input.organizationId,
         kind: "release",
@@ -234,7 +258,11 @@ export async function refundCredits(input: {
   return sql().begin(async (tx) => {
     await lock(tx, input.organizationId);
     const balance = await balanceIn(tx, input.organizationId);
-    if (await existing(tx, input.key)) {
+    const seen = await existing(tx, input.key);
+    if (seen) {
+      if (seen.organizationId !== input.organizationId.toLowerCase() || seen.kind !== "refund") {
+        return { ok: false, balance, reason: "key_conflict" };
+      }
       return { ok: true, balance, duplicate: true, credits: 0 };
     }
     const taken = Math.min(input.credits, Math.max(0, balance));

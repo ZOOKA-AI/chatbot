@@ -158,8 +158,24 @@ export function getTrailingMessageId({
   return trailingMessage.id;
 }
 
+/**
+ * Any file link the assistant writes must stay on this site.
+ *
+ * Production 2026-12-03: the model turned a relative `/api/files/...` into
+ * `https://platform.zoka.ai/api/files/...`, so a customer who clicked it left
+ * zooka-ai.com with the file path. The tool now returns an absolute link, but model text is
+ * still model text: whatever host it writes in front of `/api/files/` is dropped here, and the
+ * link resolves on the current origin.
+ */
+const FILE_LINK_WITH_HOST =
+  /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(\/api\/files\/[^\s)\]"'<>]*)/gi;
+
+export function sameOriginFileLinks(text: string) {
+  return text.replace(FILE_LINK_WITH_HOST, "$1");
+}
+
 export function sanitizeText(text: string) {
-  return text.replace('<has_function_call>', '');
+  return sameOriginFileLinks(text.replace('<has_function_call>', ''));
 }
 
 export function convertToUIMessages(messages: DBMessage[]): ChatMessage[] {
