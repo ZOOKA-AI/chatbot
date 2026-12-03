@@ -341,11 +341,19 @@ export async function countOtherActiveAgents(input: { organizationId: string; ag
 }
 
 export async function heartbeat(agent: AgentIdentity) {
-  await db
+  const at = new Date();
+  const [updated] = await db
     .update(agentIdentity)
-    .set({ lastSeenAt: new Date() })
-    .where(eq(agentIdentity.id, agent.id));
-  return { ok: true, agent: agent.slug, at: new Date().toISOString() };
+    .set({ lastSeenAt: at })
+    .where(
+      and(
+        eq(agentIdentity.id, agent.id),
+        eq(agentIdentity.organizationId, agent.organizationId),
+        eq(agentIdentity.status, "active")
+      )
+    )
+    .returning({ id: agentIdentity.id });
+  return updated ? { ok: true, agent: agent.slug, at: at.toISOString() } : null;
 }
 
 export async function commandCenterStatus(organizationId: string) {
