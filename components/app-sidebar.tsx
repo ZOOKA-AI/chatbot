@@ -185,15 +185,19 @@ export function AppSidebar({
     });
 
     toast.promise(deletePromise, {
-      loading: "Deleting all chats...",
+      loading: isArabic ? "جارٍ حذف كل المحادثات…" : "Deleting all chats…",
       success: () => {
         mutate(unstable_serialize(getChatHistoryPaginationKey));
         setShowDeleteAllDialog(false);
         router.replace("/");
         router.refresh();
-        return "All chats deleted successfully";
+        return isArabic
+          ? "حُذفت كل المحادثات بنجاح"
+          : "All chats deleted successfully";
       },
-      error: "Failed to delete all chats",
+      error: isArabic
+        ? "تعذّر حذف كل المحادثات"
+        : "Failed to delete all chats",
     });
   };
 
@@ -362,7 +366,7 @@ export function AppSidebar({
             />
           </div>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="gap-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
           {user && (
             <div className="mx-2 rounded-md border p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
@@ -409,9 +413,9 @@ export function AppSidebar({
                     defaultOpen={active || section.id === "chat"}
                     key={section.id}
                   >
-                    <SidebarGroup data-center={section.id}>
+                    <SidebarGroup className="py-1" data-center={section.id}>
                       <SidebarGroupLabel asChild>
-                        <CollapsibleTrigger className="flex w-full items-center gap-2">
+                        <CollapsibleTrigger className="flex h-7 w-full items-center gap-2">
                           {section.centerIcon}
                           <span className="flex-1 text-start">
                             {section.label}
@@ -446,16 +450,16 @@ export function AppSidebar({
                 );
               })}
           </nav>
-          <div className="mx-2 flex flex-col gap-2">
+          <div className="mx-2 flex shrink-0 flex-col gap-2">
             <UpgradeButton
-              className="w-full"
+              className="w-full min-w-0 shrink-0"
               onNavigate={() => setOpenMobile(false)}
             />
             <ManageAccountButton className="w-full" />
           </div>
           <SidebarHistory isArabic={lang === "ar"} user={user} />
         </SidebarContent>
-        <SidebarFooter>
+        <SidebarFooter className="shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {user && !isGuest && <SidebarUserNav user={user} />}
           {isGuest && (
             <div className="flex flex-col gap-2">
@@ -485,18 +489,26 @@ export function AppSidebar({
         onOpenChange={setShowDeleteAllDialog}
         open={showDeleteAllDialog}
       >
-        <AlertDialogContent>
+        <AlertDialogContent dir={isArabic ? "rtl" : "ltr"}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete all chats?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isArabic ? "حذف كل المحادثات؟" : "Delete all chats?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. This will permanently delete all
-              your chats and remove them from our servers.
+              {isArabic
+                ? "لا يمكن التراجع عن هذا الإجراء. ستُحذف كل محادثاتك نهائيًا من خوادمنا."
+                : "This action cannot be undone. This will permanently delete all your chats and remove them from our servers."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteAll}>
-              Delete All
+            <AlertDialogCancel>
+              {isArabic ? "إلغاء" : "Cancel"}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleDeleteAll}
+            >
+              {isArabic ? "حذف الكل" : "Delete All"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
