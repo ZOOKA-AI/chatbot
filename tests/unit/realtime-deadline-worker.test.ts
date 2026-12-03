@@ -2,6 +2,8 @@ import type postgres from "postgres";
 import { expect, test, vi } from "vitest";
 import { closeDueRealtimeCall, drainDueRealtimeCalls, reconcileClosedRealtimeCall } from "@/lib/live/realtime-deadline-worker";
 
+import { projectRealtimeProviderUsageEvent } from "@/lib/live/realtime-provider-usage";
+
 const { settle } = vi.hoisted(() => ({ settle: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/internal-budget-client", () => ({ internalBudgetConnection: vi.fn() }));
@@ -35,7 +37,7 @@ test("prices trusted final usage only for a recorded, closed call", async () => 
       input_token_details: { audio_tokens: 1000 },
       output_token_details: { audio_tokens: 500 },
     } } },
-  ];
+  ].flatMap((item) => projectRealtimeProviderUsageEvent(item) ?? []);
   const complete = { complete: true, events };
   await expect(reconcileClosedRealtimeCall(connection, "rtc_test", { complete: false, events })).resolves.toBe(false);
   expect(sql).not.toHaveBeenCalled();

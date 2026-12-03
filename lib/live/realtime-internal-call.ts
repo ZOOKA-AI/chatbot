@@ -7,6 +7,7 @@ import {
   settleInternalExecution,
 } from "@/lib/saas/internal-execution-budget";
 import { createRealtimeCall } from "./realtime-provider";
+import { openRealtimeSideband, type RealtimeSideband } from "./realtime-sideband";
 
 type BudgetInput = {
   operationId: string;
@@ -25,40 +26,64 @@ type Dependencies = {
   connect?: typeof internalBudgetConnection;
   fetcher?: typeof fetch;
   now?: () => number;
+  openSideband?: typeof openRealtimeSideband;
 };
 
 export async function openInternalRealtimeCall(
   input: BudgetInput & { offer: string; apiKey: string },
   supervisor: CallSupervisor,
-  { connect = internalBudgetConnection, fetcher = fetch, now = Date.now }: Dependencies = {}
+  {
+    connect = internalBudgetConnection,
+    fetcher = fetch,
+    now = Date.now,
+    openSideband = openRealtimeSideband,
+  }: Dependencies = {}
 ) {
-  let deadlineMs: number;
-  return createRealtimeCall(input.offer, input.apiKey, {
-    async admit() {
-      const sql = await connect();
-      if (await reserveInternalExecution(sql, { ...input, service: "live" }) !== "reserved") {
-        return false;
-      }
-      const claim = await claimInternalExecutionDispatch(sql, {
-        operationId: input.operationId,
-        service: "live",
-      });
-      if (!claim) return false;
-      deadlineMs = claim.deadlineMs;
-      await supervisor.register(input.operationId, deadlineMs);
-      return now() < deadlineMs;
-    },
-    async recordCall(callId) {
-      await supervisor.attach(input.operationId, callId);
-      if (now() >= deadlineMs) throw new Error("Realtime call deadline passed.");
-    },
-  }, (url, options) => {
-    // Cleanup hangup needs its own request window, even after the admission deadline.
-    const isHangup = String(url).endsWith("/hangup");
-    const timeoutMs = isHangup ? 5_000 : Math.min(10_000, deadlineMs - now());
-    if (timeoutMs <= 0) throw new Error("Realtime call deadline passed.");
-    return fetcher(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
-  });
+  let deadlineMs = 0;
+  const tracking: { callId?: string; sideband?: RealtimeSideband } = {};
+
+  try {
+    const answer = await createRealtimeCall(input.offer, input.apiKey, {
+      async admit() {
+        const sql = await connect();
+        if (await reserveInternalExecution(sql, { ...input, service: "live" }) !== "reserved") {
+          return false;
+        }
+        const claim = await claimInternalExecutionDispatch(sql, {
+          operationId: input.operationId,
+          service: "live",
+        });
+        if (!claim) return false;
+        deadlineMs = claim.deadlineMs;
+        await supervisor.register(input.operationId, deadlineMs);
+        return now() < deadlineMs;
+      },
+      async recordCall(callId) {
+        await supervisor.attach(input.operationId, callId);
+        const remainingMs = deadlineMs - now();
+        if (remainingMs <= 0) throw new Error("Realtime call deadline passed.");
+        tracking.sideband = await openSideband(callId, input.apiKey, remainingMs);
+        tracking.callId = callId;
+        if (!tracking.sideband.isOpen() || now() >= deadlineMs) {
+          throw new Error("Realtime sideband unavailable before signaling.");
+        }
+      },
+    }, (url, options) => {
+      // Cleanup hangup needs its own request window, even after the admission deadline.
+      const isHangup = String(url).endsWith("/hangup");
+      const timeoutMs = isHangup ? 5_000 : Math.min(10_000, deadlineMs - now());
+      if (timeoutMs <= 0) throw new Error("Realtime call deadline passed.");
+      return fetcher(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    });
+    if (!tracking.callId || !tracking.sideband?.isOpen() || now() >= deadlineMs) {
+      // The durable deadline remains responsible for closure if signaling is interrupted.
+      throw new Error("Realtime sideband unavailable before signaling.");
+    }
+    return { answer, callId: tracking.callId, sideband: tracking.sideband };
+  } catch (error) {
+    tracking.sideband?.close();
+    throw error;
+  }
 }
 
 /** Consume authoritative provider cost only after reconciliation confirms the call ended. */

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseRealtimeProviderUsage, totalRealtimeProviderUsage } from "@/lib/live/realtime-provider-usage";
+import { parseRealtimeProviderUsage, projectRealtimeProviderUsageEvent, totalRealtimeProviderUsage } from "@/lib/live/realtime-provider-usage";
 import { REALTIME_PREFERRED_MODEL, realtimeTokenCostMicros } from "@/lib/live/realtime-pricing";
 
 const event = {
@@ -37,7 +37,7 @@ test("sums all provider responses once, including an interrupted response", () =
     event,
     { type: "response.created", response: { id: second.response.id } },
     second,
-  ];
+  ].flatMap((item) => projectRealtimeProviderUsageEvent(item) ?? []);
   expect(totalRealtimeProviderUsage({ complete: true, events }))
     .toMatchObject({ audioInput: 1800, cachedAudioInput: 200, audioOutput: 1000 });
   expect(totalRealtimeProviderUsage({ complete: true, events: events.slice(0, -1) })).toBeNull();
@@ -48,6 +48,7 @@ test("refuses conflicting duplicate usage for the same response", () => {
   const conflict = { ...event, response: { ...event.response, usage: {
     ...event.response.usage, output_tokens: 501, output_token_details: { audio_tokens: 501 },
   } } };
-  const events = [{ type: "response.created", response: { id: event.response.id } }, event, conflict];
+  const events = [{ type: "response.created", response: { id: event.response.id } }, event, conflict]
+    .flatMap((item) => projectRealtimeProviderUsageEvent(item) ?? []);
   expect(totalRealtimeProviderUsage({ complete: true, events })).toBeNull();
 });

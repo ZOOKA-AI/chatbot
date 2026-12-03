@@ -49,6 +49,23 @@ export function parseRealtimeProviderUsage(event: unknown): { responseId: string
   } };
 }
 
+export type RealtimeProviderUsageEvent =
+  | { type: "response.created"; responseId: string }
+  | { type: "response.done"; responseId: string; usage: Usage };
+
+/** Project billing fields before retaining provider events. */
+export function projectRealtimeProviderUsageEvent(event: unknown): RealtimeProviderUsageEvent | null {
+  const envelope = record(event);
+  if (envelope?.type !== "response.created" && envelope?.type !== "response.done") return null;
+  const responseId = record(envelope.response)?.id;
+  if (typeof responseId !== "string" || !responseId || responseId.length > 128) {
+    throw new Error("Invalid Realtime provider response ID.");
+  }
+  return envelope.type === "response.created"
+    ? { type: envelope.type, responseId }
+    : { type: envelope.type, ...parseRealtimeProviderUsage(event) };
+}
+
 /**
  * A complete capture spans the server-owned sideband connection from before
  * the SDP answer is returned until the provider closes the call. A worker
@@ -56,7 +73,7 @@ export function parseRealtimeProviderUsage(event: unknown): { responseId: string
  * incomplete, so an unknown charge keeps its reservation.
  */
 export function totalRealtimeProviderUsage(
-  capture: { complete: boolean; events: readonly unknown[] }
+  capture: { complete: boolean; events: readonly RealtimeProviderUsageEvent[] }
 ): Usage | null {
   if (!capture.complete) return null;
 
@@ -70,22 +87,21 @@ export function totalRealtimeProviderUsage(
   const fields = Object.keys(totals) as (keyof Usage)[];
 
   for (const event of capture.events) {
-    const envelope = record(event);
-    if (envelope?.type === "response.created") {
-      const responseId = record(envelope.response)?.id;
-      if (typeof responseId !== "string" || !responseId) return null;
+    const { responseId } = event;
+    if (event.type === "response.created") {
       started.add(responseId);
-    } else if (envelope?.type === "response.done") {
-      const { responseId, usage } = parseRealtimeProviderUsage(event);
-      const previous = completed.get(responseId);
-      if (previous) {
-        if (fields.some((field) => previous[field] !== usage[field])) return null;
-        continue;
-      }
-
-      completed.set(responseId, usage);
-      for (const field of fields) totals[field] = count(totals[field] + usage[field]);
+      continue;
     }
+
+    const { usage } = event;
+    const previous = completed.get(responseId);
+    if (previous) {
+      if (fields.some((field) => previous[field] !== usage[field])) return null;
+      continue;
+    }
+
+    completed.set(responseId, usage);
+    for (const field of fields) totals[field] = count(totals[field] + usage[field]);
   }
 
   if (started.size !== completed.size || [...started].some((id) => !completed.has(id))) {

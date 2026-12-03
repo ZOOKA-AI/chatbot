@@ -30,14 +30,39 @@ test("reserves and claims once and registers an end deadline before provider cre
   });
   const input = { operationId: "call-op", offer: "v=0", apiKey: "fixture", maxDurationMs: 1000, reservedMicros: 50 };
 
-  await expect(openInternalRealtimeCall(input, supervisor, { fetcher, now: () => 1000 })).resolves.toBe("v=0");
-  expect(events).toEqual(["reserve", "claim", "register", "provider", "attach"]);
+  const sideband = {
+    close: vi.fn(),
+    isOpen: () => true,
+    result: Promise.resolve({ cleanClose: false, events: [] }),
+  };
+  const openSideband = vi.fn(async () => { events.push("sideband"); return sideband; });
+  const dependencies = { fetcher, now: () => 1000, openSideband };
+  await expect(openInternalRealtimeCall(input, supervisor, dependencies))
+    .resolves.toEqual({ answer: "v=0", callId: "rtc_test", sideband });
+  expect(events).toEqual(["reserve", "claim", "register", "provider", "attach", "sideband"]);
+  expect(openSideband).toHaveBeenCalledWith("rtc_test", "fixture", 1000);
   expect(supervisor.register).toHaveBeenCalledWith("call-op", 2000);
   expect(supervisor.attach).toHaveBeenCalledWith("call-op", "rtc_test");
 
   reserve.mockResolvedValueOnce("duplicate");
-  await expect(openInternalRealtimeCall(input, supervisor, { fetcher, now: () => 1000 })).rejects.toThrow("admission denied");
+  await expect(openInternalRealtimeCall(input, supervisor, dependencies)).rejects.toThrow("admission denied");
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+test("never returns SDP without sideband coverage", async () => {
+  connect.mockResolvedValue("finance");
+  reserve.mockResolvedValue("reserved");
+  claim.mockResolvedValue({ deadlineMs: 2000 });
+  const supervisor = { register: vi.fn(), attach: vi.fn() };
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response("v=0", { headers: { location: "/v1/realtime/calls/rtc_test" } }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const openSideband = vi.fn().mockRejectedValue(new Error("sideband did not open"));
+  await expect(openInternalRealtimeCall({
+    operationId: "call-op", offer: "v=0", apiKey: "fixture",
+    maxDurationMs: 1000, reservedMicros: 50,
+  }, supervisor, { fetcher, now: () => 1000, openSideband })).rejects.toThrow("sideband did not open");
+  expect(fetcher.mock.calls[1][0]).toBe("https://api.openai.com/v1/realtime/calls/rtc_test/hangup");
 });
 
 test("keeps a reservation open until the end is confirmed", async () => {
