@@ -28,7 +28,7 @@ describe("credential status snapshot", () => {
   test("rejects extra fields, raw locations and token-like strings", () => {
     expect(read({ ...entry, token: "example" })).toBeNull();
     expect(read({ ...entry, storage: "vault/raw-account-path" })).toBeNull();
-    expect(read({ ...entry, scopes: ["unexpected sk_live_exampletest"] })).toBeNull();
+    expect(read({ ...entry, scopes: ["unexpected sk_live_sample88"] })).toBeNull();
     expect(read({ ...entry, service: "ghp_exampletest" })).toBeNull();
   });
 });
