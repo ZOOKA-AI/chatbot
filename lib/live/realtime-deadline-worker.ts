@@ -71,3 +71,12 @@ export async function reconcileClosedRealtimeCall(
     actualMicros: realtimeTokenCostMicros(REALTIME_PREFERRED_MODEL, usage),
   }, async () => sql);
 }
+
+/** Bound each pass so a backlog cannot starve periodic work. */
+export async function drainDueRealtimeCalls(closeNext: () => Promise<boolean>): Promise<number> {
+  let closed = 0;
+  while (closed < 4 && await closeNext()) {
+    closed++;
+  }
+  return closed;
+}

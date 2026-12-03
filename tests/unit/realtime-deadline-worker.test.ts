@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { expect, test, vi } from "vitest";
-import { closeDueRealtimeCall, reconcileClosedRealtimeCall } from "@/lib/live/realtime-deadline-worker";
+import { closeDueRealtimeCall, drainDueRealtimeCalls, reconcileClosedRealtimeCall } from "@/lib/live/realtime-deadline-worker";
 
 const { settle } = vi.hoisted(() => ({ settle: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -39,4 +39,14 @@ test("prices trusted final usage only for a recorded, closed call", async () => 
   expect(settle).toHaveBeenCalledWith(connection, {
     operationId: "operation", ended: true, actualMicros: 20_000,
   });
+});
+
+test("bounds the closure backlog per pass and stops at an empty queue", async () => {
+  const backlog = vi.fn(async () => true);
+  await expect(drainDueRealtimeCalls(backlog)).resolves.toBe(4);
+  expect(backlog).toHaveBeenCalledTimes(4);
+  const shortQueue = vi.fn<() => Promise<boolean>>()
+    .mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await expect(drainDueRealtimeCalls(shortQueue)).resolves.toBe(1);
+  expect(shortQueue).toHaveBeenCalledTimes(2);
 });
