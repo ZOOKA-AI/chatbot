@@ -1,3 +1,4 @@
+import { agentExportKeyPattern, withAgentExportReplay } from "@/lib/db/agent-export-replay";
 import { createExportDocument, exportDocumentInput } from "@/lib/ai/tools/export-document";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
@@ -102,6 +103,27 @@ async function POSTImpl(request: Request) {
     return new ChatbotError("bad_request:api").toResponse();
   }
 
+  const key = request.headers.get("idempotency-key");
+  if (exportFormat && key !== null) {
+    if (!agentExportKeyPattern.test(key)) {
+      return new ChatbotError("bad_request:api").toResponse();
+    }
+    return withAgentExportReplay({
+      organizationId: context.organizationId,
+      userId: context.user.id,
+      key,
+      message,
+      format: exportFormat,
+    }, () => executeAgent(context, message, exportFormat));
+  }
+  return executeAgent(context, message, exportFormat);
+}
+
+async function executeAgent(
+  context: NonNullable<Awaited<ReturnType<typeof getWorkspaceContext>>>,
+  message: string,
+  exportFormat?: "pdf" | "docx" | "xlsx"
+) {
   // Same entitlement source as the usage and billing pages.
   const entitlements = await getWorkspaceEntitlements(context.organizationId);
   const plan = entitlements.plan;
