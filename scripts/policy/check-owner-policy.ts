@@ -50,8 +50,17 @@ for (const p of registry.policies) {
 // On a pull request: a change to the registry must be a deliberate owner decision, not a side edit.
 const base = process.env.POLICY_BASE_SHA;
 if (base) {
-  const changed = execFileSync("git", ["diff", "--name-only", base, "HEAD"], { encoding: "utf8" })
+  // The PR's own files, as GitHub lists them. A diff against the event's base.sha is wrong once
+  // main moves: that sha can be older than the main the PR was updated from, so main's own changes
+  // (a registry PR merged in between) were charged to every later PR (#455, #456 on 2026-12-03).
+  const listed = process.env.POLICY_CHANGED_FILES;
+  const changed = (
+    listed !== undefined && listed.trim() !== ""
+      ? listed
+      : execFileSync("git", ["diff", "--name-only", base, "HEAD"], { encoding: "utf8" })
+  )
     .split("\n")
+    .map((f) => f.trim())
     .filter(Boolean);
   let existedAtBase = true;
   try {
