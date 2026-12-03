@@ -16,6 +16,7 @@ vi.mock("@/lib/db/skills", () => ({
 vi.mock("@/lib/agents/command-center", () => ({
   getTask: async () => ({ status: "running", payload: {} }),
   countExecutions: async () => 0,
+  countCrashRecoveries: async () => 0,
   claimTask: async () => ({ ok: true }),
   startExecution: async () => ({ ok: true, execution: { id: "execution-a" } }),
   finishExecution: async () => {},

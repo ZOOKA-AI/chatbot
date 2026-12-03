@@ -76,9 +76,11 @@ export function previewOf(input: ExportDocumentInput) {
 export const createExportDocument = ({
   organizationId,
   userId,
+  authorizedAgentRun = false,
 }: {
   organizationId: string;
   userId: string;
+  authorizedAgentRun?: boolean;
 }) =>
   tool({
     description:
@@ -87,8 +89,9 @@ export const createExportDocument = ({
     execute: async ({ title, format, direction, blocks }) => {
       // Server-side gates, in the order a refusal should be reported: capability
       // first, then the safety cap, then the work itself.
-      const entitlements = await getWorkspaceEntitlements(organizationId);
-      if (!entitlements.canUseAgentMode) {
+      // The agent route already checked access and reserved this run. Its
+      // reservation can consume the final slot before the exporter runs.
+      if (!authorizedAgentRun && !(await getWorkspaceEntitlements(organizationId)).canUseAgentMode) {
         return {
           error: "upgrade_required",
           message:
