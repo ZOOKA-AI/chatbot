@@ -44,8 +44,48 @@ type GenericToolPart = {
   state?: string;
   output?: unknown;
   errorText?: string;
+  input?: unknown;
   approval?: { id: string; approved?: boolean };
 };
+
+/**
+ * What a code run will do, shown before the user approves it: the exact program, its input files,
+ * the network it may reach and its time limit. Approving a billed run blind is not consent.
+ */
+function RunCodeApprovalDetails({ input }: { input: unknown }) {
+  const value = (input ?? {}) as {
+    language?: string;
+    code?: string;
+    files?: Array<{ name?: string; content?: string }>;
+    allowedDomains?: string[];
+    timeoutSeconds?: number;
+  };
+  return (
+    <div
+      className="mt-3 space-y-2 text-xs"
+      data-testid="run-code-approval"
+      dir="ltr"
+    >
+      <p className="text-muted-foreground">
+        {value.language ?? "?"} · {value.timeoutSeconds ?? 60}s ·{" "}
+        {value.allowedDomains?.length
+          ? `network: ${value.allowedDomains.join(", ")}`
+          : "no network"}
+      </p>
+      {value.files?.length ? (
+        <p className="text-muted-foreground">
+          files:{" "}
+          {value.files
+            .map((f) => `${f.name ?? "?"} (${(f.content ?? "").length} chars)`)
+            .join(", ")}
+        </p>
+      ) : null}
+      <pre className="bg-muted max-h-64 overflow-auto rounded-md p-2 font-mono text-[11px] whitespace-pre-wrap">
+        {value.code ?? ""}
+      </pre>
+    </div>
+  );
+}
 
 /**
  * Before leaving for a consent screen from a tool card, keep the chat's current request so it is
@@ -95,7 +135,7 @@ function downloadOf(output: unknown): { url: string; filename: string } | null {
   const filename =
     typeof value.filename === "string" && value.filename.trim()
       ? value.filename.trim()
-      : url.split("/").pop() ?? "file";
+      : (url.split("/").pop() ?? "file");
   return { url, filename };
 }
 
@@ -162,6 +202,9 @@ export function ToolExecutionCard({
           {entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""}
           {entry.connectorState ? ` · ${entry.connectorState}` : ""}
         </p>
+      )}
+      {status === "NEEDS_APPROVAL" && name === "runCode" && (
+        <RunCodeApprovalDetails input={part.input} />
       )}
       {!isReadonly && status === "NEEDS_APPROVAL" && approvalId && (
         <div className="mt-3 flex justify-end gap-2">

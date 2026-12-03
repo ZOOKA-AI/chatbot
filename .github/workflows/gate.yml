@@ -134,6 +134,22 @@ jobs:
           console.log("Migration safety: forward-only, no destructive statements.");
           '
 
+      - name: Owner policy gate
+        # Decisions live in policy/owner-policy.json, apart from the code they govern (#439).
+        env:
+          POLICY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          POLICY_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          POLICY_PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$POLICY_BASE_SHA" ]; then git fetch --no-tags --depth=1 origin "$POLICY_BASE_SHA"; fi
+          if [ -n "$POLICY_PR_NUMBER" ]; then
+            # The PR's own changed files; a diff against a stale base.sha also counts main's changes.
+            POLICY_CHANGED_FILES="$(gh api --paginate "repos/${{ github.repository }}/pulls/$POLICY_PR_NUMBER/files" --jq '.[].filename')"
+            export POLICY_CHANGED_FILES
+          fi
+          pnpm exec tsx scripts/policy/check-owner-policy.ts
+
       - name: TypeScript
         run: pnpm exec tsc --noEmit
 
