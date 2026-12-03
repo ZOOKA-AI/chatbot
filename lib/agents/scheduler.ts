@@ -213,8 +213,8 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
     try {
       // 1. Repair first: a task whose worker died must not block its workspace.
       const expired = await sql<
-        { id: string; taskId: string; organizationId: string }[]
-      >`select id, "taskId", "organizationId" from "AgentExecution"
+        { id: string; taskId: string; organizationId: string; tool: string }[]
+      >`select id, "taskId", "organizationId", tool from "AgentExecution"
         where status = 'running' and "leaseExpiresAt" is not null and "leaseExpiresAt" < now()
         limit 50`;
       // Recurring schedules become tasks before anything is dispatched, inside this pass and
@@ -234,7 +234,8 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
 
     const repaired = await reclaimExpiredLeases(
         withCommanderScope,
-        expired.map((row) => ({ executionId: row.id, taskId: row.taskId, organizationId: row.organizationId }))
+        expired.map((row) => ({ executionId: row.id, taskId: row.taskId, organizationId: row.organizationId, tool: row.tool })),
+        (tool) => WORKER_TOOLS[tool]?.readOnly === true
       );
 
       // 2. Capacity, from what is actually running.
