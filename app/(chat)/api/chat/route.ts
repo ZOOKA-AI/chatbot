@@ -88,6 +88,7 @@ import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { focusToolNames } from "@/lib/ai/tools/focus";
 import { progressGuard } from "@/lib/ai/agent/progress-guard";
+import { recoverUnknownTool } from "@/lib/ai/agent/unknown-tool-recovery";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
 import {
   createCancelVideoGeneration,
@@ -1009,22 +1010,17 @@ async function POSTImpl(request: Request) {
           // When a multi-connector task has been narrowed, the next step is forced to
           // call a real connector tool instead of the progress tool, so the work cannot
           // depend on the model remembering to continue.
-          prepareStep:
-            agentAccessAuthorized && focusedToolNames
-              ? (options) => {
-                  const forced = progressGuard(
-                    (options?.steps ?? []) as ReadonlyArray<{
-                      toolCalls?: ReadonlyArray<{ toolName?: string }>;
-                      toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
-                    }>,
-                    focusedToolNames
-                  );
-                  if (!forced) return {};
-                  return forced.activeTools
-                    ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
-                    : { toolChoice: forced.toolChoice };
-                }
-              : undefined,
+          prepareStep: ({ steps }) => {
+            const recovery = recoverUnknownTool(steps);
+            if (recovery) return recovery;
+            if (!agentAccessAuthorized || !focusedToolNames) return {};
+
+            const forced = progressGuard(steps, focusedToolNames);
+            if (!forced) return {};
+            return forced.activeTools
+              ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
+              : { toolChoice: forced.toolChoice };
+          },
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
           // dropped on the server; tool cards and the final answer still stream.
           experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
