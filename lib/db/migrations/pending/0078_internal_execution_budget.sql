@@ -44,3 +44,15 @@ GRANT UPDATE ("actualMicros", "dispatchStartedAt")
 DROP POLICY IF EXISTS "internal_budget_finance" ON public."InternalExecutionBudget";
 CREATE POLICY "internal_budget_finance" ON public."InternalExecutionBudget"
   TO zooka_finance USING (true) WITH CHECK (true);
+
+ALTER TABLE public."InternalExecutionBudget"
+  ADD COLUMN IF NOT EXISTS "liveDeadlineAt" timestamptz,
+  ADD COLUMN IF NOT EXISTS "liveCallId" text,
+  ADD COLUMN IF NOT EXISTS "liveEndedAt" timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS "InternalExecutionBudget_live_call_idx"
+  ON public."InternalExecutionBudget" ("liveCallId") WHERE "liveCallId" IS NOT NULL;
+CREATE INDEX IF NOT EXISTS "InternalExecutionBudget_live_deadline_idx"
+  ON public."InternalExecutionBudget" ("liveDeadlineAt")
+  WHERE "liveCallId" IS NOT NULL AND "liveEndedAt" IS NULL;
+GRANT UPDATE ("liveDeadlineAt", "liveCallId", "liveEndedAt")
+  ON public."InternalExecutionBudget" TO zooka_finance;

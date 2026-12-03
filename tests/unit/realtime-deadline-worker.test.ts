@@ -1,0 +1,42 @@
+import type postgres from "postgres";
+import { expect, test, vi } from "vitest";
+import { closeDueRealtimeCall, reconcileClosedRealtimeCall } from "@/lib/live/realtime-deadline-worker";
+
+const { settle } = vi.hoisted(() => ({ settle: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db/internal-budget-client", () => ({ internalBudgetConnection: vi.fn() }));
+vi.mock("@/lib/saas/internal-execution-budget", () => ({
+  reserveInternalExecution: vi.fn(),
+  claimInternalExecutionDispatch: vi.fn(),
+  settleInternalExecution: settle,
+}));
+
+test("marks a due call ended only after provider confirmation", async () => {
+  const tx = vi.fn().mockResolvedValueOnce([{ operationId: "operation", liveCallId: "rtc_test" }]);
+  const sql = { begin: (work: (client: typeof tx) => unknown) => work(tx) } as unknown as postgres.Sql;
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(closeDueRealtimeCall(sql, "fixture", fetcher)).rejects.toThrow("hangup failed");
+  expect(tx).toHaveBeenCalledTimes(1);
+
+  tx.mockResolvedValueOnce([{ operationId: "operation", liveCallId: "rtc_test" }]);
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(closeDueRealtimeCall(sql, "fixture", fetcher)).resolves.toBe(true);
+  expect(tx).toHaveBeenCalledTimes(3);
+  expect(fetcher.mock.calls[1][0]).toBe("https://api.openai.com/v1/realtime/calls/rtc_test/hangup");
+});
+
+test("prices trusted final usage only for a recorded, closed call", async () => {
+  const sql = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ operationId: "operation" }]);
+  const connection = sql as unknown as postgres.Sql;
+  const usage = {
+    audioInput: 1000, audioOutput: 500, cachedAudioInput: 0,
+    textInput: 0, textOutput: 0, cachedTextInput: 0, imageInput: 0, cachedImageInput: 0,
+  };
+  settle.mockResolvedValue(true);
+  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", usage)).resolves.toBe(false);
+  expect(settle).not.toHaveBeenCalled();
+  await expect(reconcileClosedRealtimeCall(connection, "rtc_test", usage)).resolves.toBe(true);
+  expect(settle).toHaveBeenCalledWith(connection, {
+    operationId: "operation", ended: true, actualMicros: 20_000,
+  });
+});
