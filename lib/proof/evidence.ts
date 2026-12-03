@@ -50,6 +50,7 @@ const EVIDENCE_FIELDS: Array<[string, ProofKind]> = [
   ["transactionId", "payment"],
   ["paymentIntentId", "payment"],
   ["deploymentId", "deployment"],
+  ["commitRef", "commit"],
   ["commitSha", "commit"],
   ["sha", "commit"],
   ["executionId", "execution"],

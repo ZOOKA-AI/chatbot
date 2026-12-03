@@ -208,6 +208,24 @@ async function defaultBranch(
       };
 }
 
+/**
+ * ZOOKA Proof: does this commit exist in this repository, seen with the workspace's own GitHub
+ * connection? true / false / null (cannot tell: not connected, rate limited, network).
+ */
+export async function githubCommitExists(
+  organizationId: string,
+  owner: string,
+  repo: string,
+  sha: string
+): Promise<{ exists: true; date?: string } | { exists: false } | null> {
+  const result = await gh(organizationId, `/repos/${owner}/${repo}/commits/${encodeURIComponent(sha)}`);
+  if (result.ok) {
+    const date = str(asRecord(asRecord(asRecord(result.data).commit).committer).date);
+    return { exists: true, ...(date ? { date } : {}) };
+  }
+  return result.status === 404 || result.status === 422 ? { exists: false } : null;
+}
+
 export function createGitHubTools(organizationId: string, options: { chatId?: string } = {}) {
   const returnTo = options.chatId ? `/chat/${options.chatId}` : null;
   return {
@@ -422,7 +440,14 @@ export function createGitHubTools(organizationId: string, options: { chatId?: st
           return failed(put, returnTo);
         }
         const commit = asRecord(asRecord(put.data).commit);
-        return { committed: true, branch, commitUrl: str(commit.html_url) };
+        const sha = str(commit.sha);
+        return {
+          committed: true,
+          branch,
+          commitUrl: str(commit.html_url),
+          // ZOOKA Proof: "owner/repo:sha", checked against GitHub after the call.
+          ...(sha ? { commitRef: `${owner}/${repo}:${sha}` } : {}),
+        };
       },
     }),
 

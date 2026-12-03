@@ -1,3 +1,4 @@
+import { githubCommitExists } from "@/lib/ai/tools/github";
 import { verifyProof, vercelBlobHead } from "@/lib/proof/verify";
 import { geolocation, ipAddress } from "@vercel/functions";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
@@ -811,7 +812,12 @@ async function POSTImpl(request: Request) {
           context: { chatId: id, userId: session.user.id, workspaceId: workspaceContext.organizationId },
           // ZOOKA Proof: a returned file is checked in the store, inside this workspace only.
           verifyProof: (proof) =>
-            verifyProof(proof, { organizationId: workspaceContext.organizationId, head: vercelBlobHead() }),
+            verifyProof(proof, {
+              organizationId: workspaceContext.organizationId,
+              head: vercelBlobHead(),
+              commit: (owner, repo, sha) =>
+                githubCommitExists(workspaceContext.organizationId, owner, repo, sha),
+            }),
           // A successful real tool run is what makes a connector EXECUTABLE in Smart Connect.
           onSuccess: (entry) =>
             recordToolSuccess({
