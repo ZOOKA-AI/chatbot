@@ -22,6 +22,8 @@ import { studioPromoVideo } from "@/lib/agents/worker-tools/studio-promo";
 import { studioAiGenerate } from "@/lib/agents/worker-tools/studio-ai-generate";
 import { workspaceReadinessInspect } from "@/lib/agents/worker-tools/workspace-readiness";
 import { loadSkill } from "@/lib/agents/worker-tools/load-skill";
+import { dailyEvolutionCycle } from "@/lib/agents/worker-tools/daily-evolution";
+import { isEmergencyStopped } from "@/lib/agents/emergency";
 import type { SkillSnapshot } from "@/lib/agents/skill-snapshot";
 import { HEARTBEAT_MS, heartbeat, idempotencyKey, leaseDeadline } from "@/lib/agents/worker-lease";
 import { INTERNAL_WRITE_TOOLS } from "@/lib/agents/worker-types";
@@ -86,6 +88,7 @@ export const WORKER_TOOLS: Record<string, WorkerTool> = {
   [workspaceReadinessInspect.name]: workspaceReadinessInspect,
   [loadSkill.name]: loadSkill,
   [projectDocumentCreate.name]: projectDocumentCreate,
+  [dailyEvolutionCycle.name]: dailyEvolutionCycle,
   browser_task_run: browserTaskRun,
   studio_asset_list: studioAssetList,
   studio_image_edit: studioImageEdit,
@@ -256,6 +259,11 @@ export async function runTask(
   // step. Committed separately, a crash between them would leave an in_progress task with no
   // execution and no lease, which neither dispatch (pending only) nor lease recovery can find.
   const begun = await step(async () => {
+    // The workspace emergency stop also binds the persistent worker, not only the HTTP claim route:
+    // a stopped workspace's queued tasks stay queued and untouched.
+    if (await isEmergencyStopped(agent.organizationId)) {
+      return { kind: "rejected" as const, error: "emergency_stop" };
+    }
     const claim = await claimTask(agent as never, input.taskId);
     if (!claim.ok) return { kind: "rejected" as const, error: claim.error };
 
