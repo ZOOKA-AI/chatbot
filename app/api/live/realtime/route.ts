@@ -7,7 +7,6 @@ import { isInternalWorkspace } from "@/lib/computer/metering";
 import { internalBudgetConnection } from "@/lib/db/internal-budget-client";
 import { openInternalRealtimeCall } from "@/lib/live/realtime-internal-call";
 
-export const runtime = "nodejs";
 export const maxDuration = 240;
 
 const callDurationMs = 150_000;
