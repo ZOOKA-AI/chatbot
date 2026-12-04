@@ -225,11 +225,8 @@ export function SmartConnectCenter({
   const connect = useCallback(
     (plan: Plan, reconnect = false) => {
       if (plan.action === "consent") {
-        if (plan.providerId === "google_calendar" || (plan.readOnlyConnectUrl && (reconnect || chatId))) {
-          setConsent(plan);
-          return;
-        }
-        go(plan, plan.readOnlyConnectUrl ?? plan.connectUrl);
+        const readOnly = !reconnect && !chatId ? plan.readOnlyConnectUrl : null;
+        go(plan, readOnly ?? plan.connectUrl);
         return;
       }
       if (plan.action === "shop") {
