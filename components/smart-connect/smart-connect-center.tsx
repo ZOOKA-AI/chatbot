@@ -223,10 +223,9 @@ export function SmartConnectCenter({
   );
 
   const connect = useCallback(
-    (plan: Plan, reconnect = false) => {
+    (plan: Plan) => {
       if (plan.action === "consent") {
-        const readOnly = !reconnect && !chatId ? plan.readOnlyConnectUrl : null;
-        go(plan, readOnly ?? plan.connectUrl);
+        go(plan, plan.connectUrl);
         return;
       }
       if (plan.action === "shop") {
@@ -247,7 +246,7 @@ export function SmartConnectCenter({
       }
       go(plan, plan.connectUrl);
     },
-    [chatId, go],
+    [go],
   );
 
   const copy = useCallback(
@@ -423,7 +422,7 @@ export function SmartConnectCenter({
                       </Link>
                     </Button>
                   ) : (
-                    <Button className="min-h-11 w-full" onClick={() => connect(plan, reconnect)} size="sm">
+                    <Button className="min-h-11 w-full" onClick={() => connect(plan)} size="sm">
                       <Link2 aria-hidden="true" />
                       {setupLabel}
                     </Button>
@@ -446,7 +445,7 @@ export function SmartConnectCenter({
                 </summary>
                 <div className="mb-2 flex flex-wrap gap-2">
                   {linked && (!setupRestriction || plan.action === "advanced") && (
-                    <Button className="min-h-11" onClick={() => connect(plan, true)} size="sm" variant="outline">
+                    <Button className="min-h-11" onClick={() => connect(plan)} size="sm" variant="outline">
                       {ar ? "إعادة الربط" : "Reconnect"}
                     </Button>
                   )}

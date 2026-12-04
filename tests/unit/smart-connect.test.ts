@@ -148,4 +148,12 @@ describe("Smart Connect never shows a stored credential as working", () => {
     expect(center).toMatch(/if \(plan\.method === "oauth"\) \{\s*setConsent\(plan\);/);
     expect(center).toMatch(/consent\.readOnlyConnectUrl &&/);
   });
+
+  it("starts configured consent with the full capability URL and keeps read-only optional", () => {
+    const center = read("components/smart-connect/smart-connect-center.tsx");
+    expect(center).toMatch(/if \(plan\.action === "consent"\) \{\s*go\(plan, plan\.connectUrl\);/);
+    const gmail = connectPlanFor("gmail");
+    expect(gmail.connectUrl).not.toContain("access=read");
+    expect(gmail.readOnlyConnectUrl).toContain("access=read");
+  });
 });
