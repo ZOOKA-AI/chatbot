@@ -88,13 +88,15 @@ export async function closeCapturedRealtimeCall(
   fetcher = fetch
 ) {
   const coverage = await sql.begin(async (tx) => {
-    const [tracked] = await tx`
-      SELECT "operationId" FROM public."InternalExecutionBudget"
+    const [tracked] = await tx<{ ended: boolean }[]>`
+      SELECT "liveEndedAt" IS NOT NULL AS ended
+      FROM public."InternalExecutionBudget"
       WHERE "operationId" = ${call.operationId}::uuid AND "service" = 'live'
-        AND "liveCallId" = ${call.callId} AND "liveEndedAt" IS NULL
+        AND "liveCallId" = ${call.callId}
       FOR UPDATE
     `;
-    if (!tracked) return "unconfirmed";
+    if (!tracked) return "missing";
+    if (tracked.ended) return "already_ended";
 
     await confirmRealtimeHangup(call.callId, apiKey, fetcher);
     // A clean close observed before the acknowledgement cannot prove that
@@ -108,8 +110,16 @@ export async function closeCapturedRealtimeCall(
   });
 
   if (coverage !== "covered") {
-    call.sideband.close();
-    return { ended: coverage === "incomplete", settled: false };
+    try {
+      if (coverage === "missing") {
+        // The trusted server still holds the provider call ID. Stop the call,
+        // but leave settlement to reconciliation when its ledger row is missing.
+        await confirmRealtimeHangup(call.callId, apiKey, fetcher);
+      }
+      return { ended: true, settled: false };
+    } finally {
+      call.sideband.close();
+    }
   }
 
   // Drain the provider's final usage outside the database transaction.

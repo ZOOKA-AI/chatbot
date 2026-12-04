@@ -91,3 +91,10 @@ test("closes an opened call if registering its background supervision fails", as
   expect(mocks.close).toHaveBeenCalledOnce();
   expect(await response.json()).toEqual({ error: "realtime_unavailable" });
 });
+
+test("attempts provider cleanup when the supervisor loses the ledger row", async () => {
+  mocks.connect.mockResolvedValue(vi.fn().mockResolvedValue([]));
+  expect((await POST(request("POST", { operationId, offer }))).status).toBe(200);
+  await mocks.after.mock.calls[0][0]();
+  expect(mocks.close).toHaveBeenCalledOnce();
+});

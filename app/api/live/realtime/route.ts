@@ -96,8 +96,8 @@ export async function POST(request: Request) {
             FROM public."InternalExecutionBudget"
             WHERE "operationId" = ${operationId}::uuid AND "service" = 'live'
           `;
-          if (!state || state.ended) return;
-          if (state.closing) break;
+          if (state?.ended) return;
+          if (!state || state.closing) break;
           await delay(1_000);
         }
       } catch {

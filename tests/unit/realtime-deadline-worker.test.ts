@@ -114,10 +114,20 @@ test("leaves the durable deadline to retry an unconfirmed provider hangup", asyn
 
 test("never hangs up or settles a call that was already closed by another worker", async () => {
   const { sql, call, tx, fetcher } = trackedCall();
+  tx.mockReset().mockResolvedValueOnce([{ ended: true }]);
+  await expect(closeCapturedRealtimeCall(sql, call, "fixture", fetcher))
+    .resolves.toEqual({ ended: true, settled: false });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(settle).not.toHaveBeenCalled();
+});
+
+test("hangs up the server-held provider call when its ledger row disappears, without settling", async () => {
+  const { sql, call, tx, fetcher } = trackedCall();
   tx.mockReset().mockResolvedValueOnce([]);
   await expect(closeCapturedRealtimeCall(sql, call, "fixture", fetcher))
-    .resolves.toEqual({ ended: false, settled: false });
-  expect(fetcher).not.toHaveBeenCalled();
+    .resolves.toEqual({ ended: true, settled: false });
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(tx).toHaveBeenCalledOnce();
   expect(settle).not.toHaveBeenCalled();
 });
 
