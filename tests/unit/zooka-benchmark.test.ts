@@ -124,4 +124,21 @@ describe("ZOOKA benchmark harness", () => {
     })).rejects.toThrow("invalid_benchmark_budget");
     expect(over).toHaveBeenCalledTimes(1);
   });
+
+  it("validates reported metrics and decision criteria against the underlying results", async () => {
+    const options = { maxCostUsd: 1, maxTaskCostUsd: 0.02 };
+    const current = await runBenchmark("older", answer(["gulf-dialect"], 0), options);
+    const better = await runBenchmark("newer", answer([], 0), options);
+    const paid = await runBenchmark("paid", answer([], 0.001), options);
+    expect(decideVersion(current, better).allowed).toBe(true);
+    expect(decideVersion(current, paid).reason).toBe("cost_growth");
+    expect(decideVersion(current, {
+      ...current, quality: 1, totalCostUsd: NaN,
+    }).reason).toBe("invalid_benchmark_report");
+    expect(decideVersion(current, {
+      ...better, results: better.results.map((row) => ({ ...row, costUsd: -1 })),
+    }).reason).toBe("invalid_benchmark_report");
+    expect(decideVersion(current, better, { minGain: NaN }).reason).toBe("invalid_version_criteria");
+    expect(decideVersion(current, better, { maxCostGrowth: -1 }).reason).toBe("invalid_version_criteria");
+  });
 });

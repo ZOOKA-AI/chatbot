@@ -248,6 +248,28 @@ export type VersionDecision =
   | { allowed: true; reason: string }
   | { allowed: false; reason: string };
 
+function summarizeVerifiedResults(report: BenchmarkReport) {
+  let passed = 0;
+  let cost = 0;
+  for (const row of report.results) {
+    if (
+      typeof row.passed !== "boolean" ||
+      !Number.isFinite(row.costUsd) ||
+      row.costUsd < 0 ||
+      row.error !== undefined
+    ) {
+      return null;
+    }
+    passed += Number(row.passed);
+    cost += row.costUsd;
+  }
+  const quality = passed / BENCHMARK_TASKS.length;
+  if (!Number.isFinite(cost) || report.quality !== quality || report.totalCostUsd !== cost) {
+    return null;
+  }
+  return { quality, cost };
+}
+
 /**
  * The versioning rule. A candidate replaces the current profile only if both ran the same full set,
  * quality strictly improves by at least `minGain`, no category that passed before now fails, and cost
@@ -261,6 +283,9 @@ export function decideVersion(
 ): VersionDecision {
   const minGain = options.minGain ?? 0.05;
   const maxCostGrowth = options.maxCostGrowth ?? 0.25;
+  if (!(minGain > 0 && minGain <= 1) || !Number.isFinite(maxCostGrowth) || maxCostGrowth < 0) {
+    return { allowed: false, reason: "invalid_version_criteria" };
+  }
   if (
     current.setVersion !== BENCHMARK_SET_VERSION ||
     candidate.setVersion !== BENCHMARK_SET_VERSION ||
@@ -270,8 +295,8 @@ export function decideVersion(
     return { allowed: false, reason: "different_benchmark_set" };
   }
   if (
-    !current.costVerified ||
-    !candidate.costVerified ||
+    current.costVerified !== true ||
+    candidate.costVerified !== true ||
     [current, candidate].some(({ results, stoppedForBudget }) =>
       stoppedForBudget ||
       results.length !== BENCHMARK_TASKS.length ||
@@ -283,8 +308,14 @@ export function decideVersion(
   ) {
     return { allowed: false, reason: "incomplete_run" };
   }
-  if (candidate.quality < current.quality + minGain)
+  const baseline = summarizeVerifiedResults(current);
+  const proposed = summarizeVerifiedResults(candidate);
+  if (!baseline || !proposed) {
+    return { allowed: false, reason: "invalid_benchmark_report" };
+  }
+  if (proposed.quality - baseline.quality < minGain) {
     return { allowed: false, reason: "no_measurable_gain" };
+  }
   const passedBefore = new Set(
     current.results.filter((result) => result.passed).map((result) => result.id)
   );
@@ -293,13 +324,11 @@ export function decideVersion(
     .map((result) => result.id);
   if (regressed.length > 0)
     return { allowed: false, reason: `regressed:${regressed.join(",")}` };
-  if (
-    candidate.totalCostUsd > current.totalCostUsd * (1 + maxCostGrowth)
-  ) {
+  if (proposed.cost > baseline.cost * (1 + maxCostGrowth)) {
     return { allowed: false, reason: "cost_growth" };
   }
   return {
     allowed: true,
-    reason: `quality ${current.quality.toFixed(2)} → ${candidate.quality.toFixed(2)}`,
+    reason: `quality ${baseline.quality.toFixed(2)} → ${proposed.quality.toFixed(2)}`,
   };
 }
