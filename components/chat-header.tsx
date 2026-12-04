@@ -1,5 +1,7 @@
 "use client";
 
+import { LayoutGrid } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo } from "react";
 import { useWindowSize } from "usehooks-ts";
@@ -24,13 +26,30 @@ function PureChatHeader({
 }) {
   const router = useRouter();
   const { open } = useSidebar();
-  const { isGuest } = useBilling();
+  const { isGuest, lang } = useBilling();
+  const toolsLabel = lang === "ar" ? "أدوات مساحة العمل" : "Workspace tools";
 
   const { width: windowWidth } = useWindowSize();
 
   return (
     <header className="sticky top-0 flex items-center gap-2 bg-background px-2 py-1.5 md:px-2">
       <SidebarToggle />
+      {!isGuest && (
+        <Button
+          asChild
+          className="size-11 shrink-0 md:hidden"
+          size="icon"
+          variant="ghost"
+        >
+          <Link
+            aria-label={toolsLabel}
+            href="/workspace/home"
+            title={toolsLabel}
+          >
+            <LayoutGrid aria-hidden="true" className="size-5" />
+          </Link>
+        </Button>
+      )}
 
       {(!open || windowWidth < 768) && (
         <Button
