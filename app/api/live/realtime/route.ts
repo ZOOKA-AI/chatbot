@@ -55,7 +55,18 @@ async function payload(request: Request) {
 }
 
 export async function GET() {
-  return Response.json({ available: Boolean(settings() && await actor()) }, { headers });
+  if (!settings() || !await actor()) {
+    return Response.json({ available: false }, { headers });
+  }
+
+  try {
+    const sql = await internalBudgetConnection();
+    // Exercise the finance role and the ledger that admission will use.
+    await sql`SELECT "operationId" FROM public."InternalExecutionBudget" LIMIT 0`;
+    return Response.json({ available: true }, { headers });
+  } catch {
+    return Response.json({ available: false, reason: "finance_unavailable" }, { headers });
+  }
 }
 
 export async function POST(request: Request) {

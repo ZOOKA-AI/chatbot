@@ -59,9 +59,9 @@ test("exchanges SDP for the internal owner and processes stop on the original ca
   });
   expect(opened.operationId).not.toBe(operationId);
   expect((await DELETE(request("DELETE", { operationId }))).status).toBe(202);
-  expect(sql.mock.calls[0][1]).toBe(opened.operationId);
-  await mocks.after.mock.calls[0][0]();
   expect(sql.mock.calls[1][1]).toBe(opened.operationId);
+  await mocks.after.mock.calls[0][0]();
+  expect(sql.mock.calls[2][1]).toBe(opened.operationId);
   expect(mocks.close).toHaveBeenCalledOnce();
 });
 
@@ -72,4 +72,12 @@ test("binds a stop request to the authenticated user and workspace", async () =>
   mocks.workspace.mockResolvedValue({ organizationId: "internal", user: { id: "other-owner" } });
   await DELETE(request("DELETE", { operationId }));
   expect(sql.mock.calls[0][1]).not.toBe(mocks.open.mock.calls[0][0].operationId);
+});
+
+test("does not advertise voice when the configured finance role cannot read its ledger", async () => {
+  const sql = vi.fn().mockRejectedValue(new Error("private database details"));
+  mocks.connect.mockResolvedValue(sql);
+  const response = await GET();
+  expect(await response.json()).toEqual({ available: false, reason: "finance_unavailable" });
+  expect(mocks.open).not.toHaveBeenCalled();
 });
