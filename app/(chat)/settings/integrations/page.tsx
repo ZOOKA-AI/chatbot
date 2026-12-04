@@ -39,6 +39,9 @@ async function IntegrationsPage({
     github?: string;
     vercel?: string;
     x?: string;
+    shopify?: string;
+    slack?: string;
+    notion?: string;
   }>;
 }) {
   const context = await getWorkspaceContext();
@@ -53,12 +56,16 @@ async function IntegrationsPage({
   const connectorDetails = await getConnectorDetails(context.organizationId).catch(
     () => new Map<string, never>()
   );
-  const { googleDrive, github, vercel, x } = await searchParams;
+  const { googleDrive, github, vercel, x, shopify, slack, notion } =
+    await searchParams;
   const oauthFeedback = (() => {
     const entries: [string, string | undefined][] = [
       ["GitHub", github],
       ["Vercel", vercel],
       ["X", x],
+      ["Shopify", shopify],
+      ["Slack", slack],
+      ["Notion", notion],
     ];
     const active = entries.find(([, value]) => value);
     if (!active) {
@@ -85,6 +92,10 @@ async function IntegrationsPage({
       storage_failed: {
         ar: `تعذّر حفظ رموز ${label} بأمان.`,
         en: `Could not store the ${label} tokens securely.`,
+      },
+      shop_required: {
+        ar: `اكتب اسم متجرك (مثل mystore.myshopify.com) ثم اضغط ربط.`,
+        en: `Type your store name (like mystore.myshopify.com), then press Connect.`,
       },
       error: {
         ar: `لم يكتمل ربط ${label}.`,
