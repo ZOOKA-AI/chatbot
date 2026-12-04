@@ -709,25 +709,72 @@ describe.skipIf(!ready)("execution worker", () => {
     }
   });
 
-  test("the platform clock queues one evolution task per enrolled workspace per Dubai date, and skips a stopped one", async () => {
-    const { enqueueDailyEvolution, evolutionTaskTitle } = await import("@/lib/evolution/daily-trigger");
-    const when = new Date(Date.UTC(1999, 0, 1) + (Math.floor(Date.now() / 1000) % 3_000) * 86_400_000);
-    const first = await enqueueDailyEvolution([ORG_A], when);
-    const second = await enqueueDailyEvolution([ORG_A], when);
-    assert.equal(first[0].status, "queued");
-    assert.equal(second[0].status, "already_queued");
-    assert.equal(second[0].taskId, first[0].taskId);
-    const [task] = await admin`select payload from "AgentTask" where id = ${first[0].taskId as string}`;
-    assert.equal(task.payload.tool, "daily_evolution_cycle");
+  test("the scheduler recovers its pending evolution task on the next tick", async () => {
+    const { enqueueDailyEvolution } = await import("@/lib/evolution/daily-trigger");
+    const { dubaiDate, EVOLUTION_TOOL, evolutionTaskTitle } = await import("@/lib/evolution/daily-cycle");
+    const when = new Date();
+    const date = dubaiDate(when);
+    const title = evolutionTaskTitle(date);
+    const [project] = await admin`insert into "AgentProject" ("organizationId", name) values (${ORG_A}, ${`Different project ${Date.now()}`}) returning id`;
+    const projectId = project.id;
+    await newTask(ORG_A, { title, projectId, payload: { tool: EVOLUTION_TOOL, date, projectId } });
+    for (const payload of [
+      { tool: "workspace_readiness_inspect", date, projectId },
+      { tool: EVOLUTION_TOOL, date: "2020-01-01", projectId },
+    ]) {
+      await newTask(ORG_A, { title, projectId, createdBy: "zooka-scheduler", payload });
+    }
 
+    // Two enqueues race, and neither dispatches. A later authenticated tick recovers the same row.
+    const outcomes = (await Promise.all([
+      enqueueDailyEvolution([ORG_A], when),
+      enqueueDailyEvolution([ORG_A], when),
+    ])).flat();
+    assert.deepEqual(outcomes.map(({ status }) => status).sort(), ["pending_recovery", "queued"]);
+    const taskId = outcomes[0].taskId as string;
+    assert.ok(taskId);
+    assert.equal(outcomes[1].taskId, taskId);
+    const [task] = await admin`select payload, status from "AgentTask" where id = ${taskId}`;
+    assert.equal(task.status, "pending");
+    assert.equal(task.payload.tool, EVOLUTION_TOOL);
+    assert.notEqual(task.payload.projectId, projectId);
+
+    vi.stubEnv("EVOLUTION_ORG_IDS", ORG_A);
+    vi.stubEnv("SCHEDULER_TOKEN", "disposable-local-test-token");
+    vi.stubEnv("DATABASE_URL_PLATFORM", undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(when);
+    try {
+      const { GET } = await import("@/app/api/agents/scheduler/route");
+      const response = await GET(new Request("http://localhost/api/agents/scheduler", {
+        headers: { "x-scheduler-token": "disposable-local-test-token" },
+      }));
+      const outcome = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(outcome));
+      assert.equal(outcome.evolution[0].status, "pending_recovery");
+      assert.equal(outcome.evolutionRuns.length, 1);
+      assert.equal(outcome.evolutionRuns[0].taskId, taskId);
+      assert.equal(outcome.evolutionRuns[0].ok, true, JSON.stringify(outcome));
+      const [completed] = await admin`select status from "AgentTask" where id = ${taskId}`;
+      assert.equal(completed.status, "completed");
+      assert.deepEqual(await enqueueDailyEvolution([ORG_A], when), [
+        { organizationId: ORG_A, status: "already_queued", taskId },
+      ]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test("the platform clock skips a stopped workspace", async () => {
+    const { enqueueDailyEvolution } = await import("@/lib/evolution/daily-trigger");
     await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_STOP', ${ORG_B})`;
     try {
-      const stopped = await enqueueDailyEvolution([ORG_B], when);
+      const stopped = await enqueueDailyEvolution([ORG_B]);
       assert.equal(stopped[0].status, "stopped");
     } finally {
       await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_RESUME', ${ORG_B})`;
     }
-    assert.ok(evolutionTaskTitle("2026-12-04").includes("2026-12-04"));
   });
 
   test("runOwnedTask runs a known task inside its own workspace only, without the cross-tenant scheduler", async () => {

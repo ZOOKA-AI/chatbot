@@ -1,34 +1,35 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { createTask } from "@/lib/agents/command-center";
 import { withCommanderScope } from "@/lib/agents/commander-scope";
 import { isEmergencyStopped } from "@/lib/agents/emergency";
 import * as queriesModule from "@/lib/db/queries";
 import { agentTask } from "@/lib/db/schema";
-import { commanderActiveDb } from "@/lib/db/tenant-context";
+import { commanderActiveDb, runWithCommanderDb } from "@/lib/db/tenant-context";
 import {
   dubaiDate,
   EVOLUTION_TOOL,
   evolutionTaskTitle,
   evolutionWorkspaces,
 } from "@/lib/evolution/daily-cycle";
+import { ensureEvolutionProject } from "@/lib/evolution/project";
 
 export { evolutionTaskTitle, evolutionWorkspaces };
 
-import { ensureEvolutionProject } from "@/lib/evolution/project";
-
 export type EnqueueOutcome = {
   organizationId: string;
-  status: "queued" | "already_queued" | "stopped" | "error";
+  status: "queued" | "pending_recovery" | "already_queued" | "stopped" | "error";
   taskId?: string;
   error?: string;
 };
 
+const SCHEDULER_CREATOR = "zooka-scheduler";
+
 /**
- * Queues today's evolution task for each enrolled workspace, at most once per Dubai date. Called by
- * the scheduler cron before its dispatch pass, so the cycle runs on the platform's own clock with no
- * chat session involved. A stopped workspace is skipped, not queued.
+ * Queues today's evolution task for each enrolled workspace, at most once per Dubai date.
+ * A later scheduler tick can dispatch the same pending task after an interrupted invocation.
+ * A stopped workspace is skipped.
  */
 export async function enqueueDailyEvolution(
   organizations = evolutionWorkspaces(),
@@ -40,42 +41,59 @@ export async function enqueueDailyEvolution(
 
   for (const organizationId of organizations) {
     try {
-      const outcome = await withCommanderScope(
-        organizationId,
-        async (): Promise<EnqueueOutcome> => {
-          if (await isEmergencyStopped(organizationId))
-            return { organizationId, status: "stopped" };
-          const db =
-            (commanderActiveDb() as typeof queriesModule.db | null) ??
-            queriesModule.db;
-          const [existing] = await db
-            .select({ id: agentTask.id })
-            .from(agentTask)
-            .where(
-              and(
-                eq(agentTask.organizationId, organizationId),
-                eq(agentTask.title, title)
-              )
-            )
-            .limit(1);
-          if (existing)
-            return {
-              organizationId,
-              status: "already_queued",
-              taskId: existing.id,
-            };
-          const projectId = await ensureEvolutionProject(organizationId);
-          const task = await createTask({
-            organizationId,
-            title,
-            instruction:
-              "Run the native daily evolution cycle (collect, score, specify) for this workspace.",
-            createdBy: "zooka-scheduler",
-            projectId,
-            payload: { tool: EVOLUTION_TOOL, projectId, date },
-          });
-          return { organizationId, status: "queued", taskId: task.id };
+      const enqueue = async (): Promise<EnqueueOutcome> => {
+        const db = commanderActiveDb() as typeof queriesModule.db;
+        await db.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`evolution:${organizationId}:${date}`}, 0))`
+        );
+        if (await isEmergencyStopped(organizationId)) {
+          return { organizationId, status: "stopped" };
         }
+        const [existing] = await db
+          .select({ id: agentTask.id, status: agentTask.status })
+          .from(agentTask)
+          .where(
+            and(
+              eq(agentTask.organizationId, organizationId),
+              eq(agentTask.title, title),
+              eq(agentTask.createdBy, SCHEDULER_CREATOR),
+              sql`${agentTask.payload}->>'tool' = ${EVOLUTION_TOOL}`,
+              sql`${agentTask.payload}->>'date' = ${date}`,
+              sql`${agentTask.payload}->>'projectId' = ${agentTask.projectId}::text`
+            )
+          )
+          // If old invocations created duplicates, keep a task that already left the queue.
+          .orderBy(
+            sql`${agentTask.status} = 'pending'`,
+            agentTask.createdAt,
+            agentTask.id
+          )
+          .limit(1);
+        if (existing) {
+          return {
+            organizationId,
+            status:
+              existing.status === "pending" ? "pending_recovery" : "already_queued",
+            taskId: existing.id,
+          };
+        }
+        const projectId = await ensureEvolutionProject(organizationId);
+        const task = await createTask({
+          organizationId,
+          title,
+          instruction:
+            "Run the native daily evolution cycle (collect, score, specify) for this workspace.",
+          createdBy: SCHEDULER_CREATOR,
+          projectId,
+          payload: { tool: EVOLUTION_TOOL, projectId, date },
+        });
+        return { organizationId, status: "queued", taskId: task.id };
+      };
+
+      const outcome = await withCommanderScope(organizationId, () =>
+        commanderActiveDb()
+          ? enqueue()
+          : queriesModule.db.transaction((tx) => runWithCommanderDb(tx, enqueue))
       );
       outcomes.push(outcome);
     } catch (error) {

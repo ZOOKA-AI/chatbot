@@ -46,7 +46,12 @@ async function POSTHandler(request: Request) {
     // production database, where the cross-tenant pass below is closed by design.
     const evolutionRuns: unknown[] = [];
     for (const item of evolution) {
-      if (item.status !== "queued" || !item.taskId) continue;
+      if (
+        !item.taskId ||
+        (item.status !== "queued" && item.status !== "pending_recovery")
+      ) {
+        continue;
+      }
       evolutionRuns.push(
         await runOwnedTask(item.organizationId, item.taskId).catch((error: unknown) => ({
           ok: false,
