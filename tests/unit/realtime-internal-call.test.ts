@@ -31,10 +31,11 @@ test("reserves and claims once and registers an end deadline before provider cre
   });
   const input = { operationId: "call-op", offer: "v=0", apiKey: "fixture", maxDurationMs: 1000, reservedMicros: 50 };
 
+  const capture = Promise.withResolvers<{ cleanClose: boolean; events: [] }>();
   const sideband = {
     close: vi.fn(),
     isOpen: () => true,
-    result: Promise.resolve({ cleanClose: false, events: [] }),
+    result: capture.promise,
   };
   const openSideband = vi.fn(async () => { events.push("sideband"); return sideband; });
   const dependencies = { fetcher, now: () => 1000, openSideband };
@@ -48,6 +49,8 @@ test("reserves and claims once and registers an end deadline before provider cre
   expect(supervisor.attach).toHaveBeenCalledWith("call-op", "rtc_test");
 
   closeCaptured.mockResolvedValue({ ended: true, settled: true });
+  capture.resolve({ cleanClose: false, events: [] });
+  await vi.waitFor(() => expect(closeCaptured).toHaveBeenCalledTimes(1));
   await expect(Promise.all([call.close(), call.close()])).resolves.toEqual([
     { ended: true, settled: true }, { ended: true, settled: true },
   ]);

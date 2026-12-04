@@ -84,7 +84,7 @@ export async function openInternalRealtimeCall(
     const call = { callId: tracking.callId, operationId: input.operationId, sideband: tracking.sideband };
     const close = async () => closeCapturedRealtimeCall(await connect(), call, input.apiKey, fetcher);
     let ending: ReturnType<typeof close> | undefined;
-    return {
+    const handle = {
       answer,
       callId: call.callId,
       close() {
@@ -95,6 +95,14 @@ export async function openInternalRealtimeCall(
         return ending;
       },
     };
+    // A call cannot continue unmetered after its provider connection is lost.
+    // The durable deadline worker remains the fallback if the hangup fails.
+    void call.sideband.result.then(() => {
+      if (!ending) return handle.close();
+    }).catch(() => {
+      console.error("Realtime hangup after metering disconnect failed.");
+    });
+    return handle;
   } catch (error) {
     tracking.sideband?.close();
     throw error;
