@@ -18,7 +18,6 @@ type RealtimeMediaOptions = {
     turnDetection: typeof REALTIME_TURN_DETECTION
   ) => Promise<string>;
   signal: AbortSignal;
-  onSpeechStarted?: () => void;
   onConnectionEnded?: () => void;
 };
 
@@ -27,7 +26,6 @@ export async function connectRealtimeMedia({
   speaker,
   exchangeOffer,
   signal,
-  onSpeechStarted,
   onConnectionEnded,
 }: RealtimeMediaOptions): Promise<RealtimeMediaSession> {
   signal.throwIfAborted();
@@ -67,21 +65,6 @@ export async function connectRealtimeMedia({
         speaker.srcObject = streams[0] ?? new MediaStream([track]);
       }
     };
-    const events = peer.createDataChannel("oai-events");
-    events.onmessage = ({ data }) => {
-      if (closed || typeof data !== "string") return;
-      let event: unknown;
-      try {
-        event = JSON.parse(data);
-      } catch {
-        return;
-      }
-      if (event && typeof event === "object" && "type" in event &&
-          event.type === "input_audio_buffer.speech_started") {
-        onSpeechStarted?.();
-      }
-    };
-
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
     if (!offer.sdp) throw new Error("Realtime audio offer is missing SDP.");

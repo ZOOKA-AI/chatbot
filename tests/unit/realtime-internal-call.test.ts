@@ -29,7 +29,7 @@ test("reserves and claims once and registers an end deadline before provider cre
     events.push("provider");
     return new Response("v=0", { headers: { location: "/v1/realtime/calls/rtc_test" } });
   });
-  const input = { operationId: "call-op", offer: "v=0", apiKey: "fixture", maxDurationMs: 1000, reservedMicros: 50 };
+  const input = { operationId: "call-op", offer: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", apiKey: "fixture", maxDurationMs: 1000, reservedMicros: 50 };
 
   const capture = Promise.withResolvers<{ cleanClose: boolean; events: [] }>();
   const sideband = {
@@ -73,7 +73,7 @@ test("never returns SDP without sideband coverage", async () => {
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   const openSideband = vi.fn().mockRejectedValue(new Error("sideband did not open"));
   await expect(openInternalRealtimeCall({
-    operationId: "call-op", offer: "v=0", apiKey: "fixture",
+    operationId: "call-op", offer: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", apiKey: "fixture",
     maxDurationMs: 1000, reservedMicros: 50,
   }, supervisor, { fetcher, now: () => 1000, openSideband })).rejects.toThrow("sideband did not open");
   expect(fetcher.mock.calls[1][0]).toBe("https://api.openai.com/v1/realtime/calls/rtc_test/hangup");

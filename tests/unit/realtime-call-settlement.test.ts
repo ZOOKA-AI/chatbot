@@ -9,7 +9,7 @@ vi.mock("@/lib/db/internal-budget-client", () => ({ internalBudgetConnection: vi
 const operationId = "c679c9b1-a851-41f0-b033-91967ffc8ee6";
 const input = {
   apiKey: "test-key",
-  offer: "v=0",
+  offer: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
   operationId,
   reservedMicros: 50_000,
   maxDurationMs: 1_000,

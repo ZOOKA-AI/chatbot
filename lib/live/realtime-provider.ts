@@ -27,13 +27,21 @@ export async function hangUpRealtimeCall(
   if (!response.ok) throw new Error("Realtime hangup failed.");
 }
 
+function isAudioOnlyOffer(offer: string): boolean {
+  if (offer.length > 65_536 || /\r(?!\n)|\0/.test(offer)) return false;
+  const lines = offer.split(/\r?\n/);
+  const media = lines.filter((line) => /^\s*m=/i.test(line));
+  return lines[0] === "v=0" && media.length === 1 &&
+    /^m=audio [1-9]\d* UDP\/TLS\/RTP\/SAVPF \d+(?: \d+)*$/.test(media[0]);
+}
+
 export async function createRealtimeCall(
   offer: string,
   apiKey: string,
   admission: CallAdmission,
   fetcher = fetch
 ) {
-  if (!apiKey || !offer.startsWith("v=0") || offer.length > 65_536) {
+  if (!apiKey || !isAudioOnlyOffer(offer)) {
     throw new Error("Invalid Realtime call request.");
   }
   if (!(await admission.admit())) throw new Error("Realtime admission denied.");

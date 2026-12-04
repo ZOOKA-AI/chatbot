@@ -6,14 +6,13 @@ afterEach(() => vi.unstubAllGlobals());
 function setup() {
   const track = { kind: "audio", stop: vi.fn() };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
-  const events = { onmessage: undefined as ((event: { data: string }) => void) | undefined };
   const peer = {
     addTrack: vi.fn(),
     connectionState: "new",
     onconnectionstatechange: null as (() => void) | null,
     ontrack: undefined as ((event: { track: typeof track; streams: typeof stream[] }) => void) | undefined,
     close: vi.fn(),
-    createDataChannel: vi.fn(() => events),
+    createDataChannel: vi.fn(),
     createOffer: vi.fn(async () => ({ type: "offer", sdp: "offer" })),
     setLocalDescription: vi.fn(),
     setRemoteDescription: vi.fn(),
@@ -21,16 +20,15 @@ function setup() {
   const getUserMedia = vi.fn(async () => stream);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
   vi.stubGlobal("RTCPeerConnection", class { constructor() { return peer; } });
-  return { track, stream, events, peer, getUserMedia };
+  return { track, stream, peer, getUserMedia };
 }
 
-test("keeps the microphone live during remote audio and receives speech onset", async () => {
-  const { track, stream, events, peer } = setup();
+test("keeps the microphone live during remote audio without opening a browser control channel", async () => {
+  const { track, stream, peer } = setup();
   const speaker = { srcObject: null } as HTMLAudioElement;
   const controller = new AbortController();
-  const onSpeechStarted = vi.fn();
   const exchangeOffer = vi.fn(async () => "answer");
-  await connectRealtimeMedia({ speaker, signal: controller.signal, exchangeOffer, onSpeechStarted });
+  await connectRealtimeMedia({ speaker, signal: controller.signal, exchangeOffer });
   expect(peer.addTrack).toHaveBeenCalledWith(track, stream);
   expect(exchangeOffer).toHaveBeenCalledWith("offer", controller.signal, {
     type: "server_vad",
@@ -39,8 +37,7 @@ test("keeps the microphone live during remote audio and receives speech onset", 
   });
   peer.ontrack?.({ track, streams: [stream] });
   expect(speaker.srcObject).toBe(stream);
-  events.onmessage?.({ data: '{"type":"input_audio_buffer.speech_started"}' });
-  expect(onSpeechStarted).toHaveBeenCalledOnce();
+  expect(peer.createDataChannel).not.toHaveBeenCalled();
   expect(track.stop).not.toHaveBeenCalled();
   controller.abort();
   expect(track.stop).toHaveBeenCalledOnce();
