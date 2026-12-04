@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
+  scheduler: vi.fn(),
   requireRole: vi.fn(),
   audit: vi.fn(),
   createTask: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("@/lib/agents/emergency", () => ({
   isEmergencyStopped: m.stopped,
   recordEmergency: m.record,
 }));
+vi.mock("@/lib/agents/scheduler", () => ({ runScheduler: m.scheduler }));
 vi.mock("@/lib/evolution/project", () => ({
   ensureEvolutionProject: m.project,
 }));
@@ -49,6 +51,7 @@ beforeEach(() => {
   m.stopped.mockResolvedValue(false);
   m.project.mockResolvedValue("project-evo");
   m.createTask.mockResolvedValue({ id: "task-1" });
+  m.scheduler.mockResolvedValue({ ran: true, succeeded: 1 });
 });
 
 test("owner phrases map to the native commands, and cancelling the stop is not read as a stop", () => {

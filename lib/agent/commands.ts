@@ -442,13 +442,22 @@ async function execute(
         ? { tool: EVOLUTION_TOOL, projectId }
         : { tool: "workspace_readiness_inspect", label: "Owner platform check" },
     });
+    // Run it now, in this workspace only, bounded to one task: the owner should not wait for the next
+    // scheduler pass. If the pass cannot run here, the task stays queued for the next one.
+    let ranNow: unknown = null;
+    try {
+      const { runScheduler } = await import("@/lib/agents/scheduler");
+      ranNow = await runScheduler({ organizationId: input.organizationId, batchSize: 1, perOrganizationLimit: 1, globalLimit: 3 });
+    } catch (error) {
+      ranNow = { error: error instanceof Error ? error.message.slice(0, 120) : "scheduler_unavailable" };
+    }
     return {
       command: spec.id,
       ok: true,
+      data: { taskId: task.id, projectId, ranNow },
       message: evolve
         ? `اتجدولت دورة التطوير لليوم ${dubaiDate()} على العامل الدائم (مهمة ${task.id}). المواصفة هتتحفظ في مشروع «ZOOKA Evolution».`
         : `اتجدول فحص المنصة على العامل الدائم (مهمة ${task.id}). التقرير هيظهر في المهمة بالأدلة.`,
-      data: { taskId: task.id, projectId },
     };
   }
 
