@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/queries";
+import { commanderActiveDb } from "@/lib/db/tenant-context";
 import { appendAudit } from "@/lib/integrations/catalog";
 
 /**
@@ -51,15 +52,22 @@ export function recordToolSuccess(input: {
 /** Last successful tool run per provider for one workspace, within the last 7 days. */
 export async function executableProviders(workspaceId: string): Promise<Record<string, string>> {
   try {
-    const rows = (await db.execute(sql`
+    const query = sql`
       select provider, max(created_at) as at
       from integration_audit
       where workspace_id = ${workspaceId}
         and action = ${TOOL_SUCCESS_ACTION}
         and created_at >= now() - interval '7 days'
       group by provider
-    `)) as unknown as { provider: string; at: string | Date }[];
-    return Object.fromEntries(rows.map((r) => [r.provider, new Date(r.at).toISOString()]));
+    `;
+    // A missing or inaccessible audit table must not abort the directory's
+    // tenant transaction. Drizzle creates a savepoint for a nested transaction.
+    const rows = commanderActiveDb()
+      ? await db.transaction((tx) => tx.execute(query))
+      : await db.execute(query);
+    return Object.fromEntries(
+      (rows as unknown as { provider: string; at: string | Date }[]).map((r) => [r.provider, new Date(r.at).toISOString()])
+    );
   } catch {
     return {};
   }
