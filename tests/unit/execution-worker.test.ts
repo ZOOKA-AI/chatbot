@@ -140,6 +140,8 @@ describe.skipIf(!ready)("execution worker", () => {
       // Must come after 0031: that migration revokes every table grant, so any
       // grant added earlier would be erased by a re-run.
       "pending/0035_worker_lease_and_scheduler.sql",
+      // The evolution cycle files its specification as a project document (after 0031, for its grant).
+      "pending/0042_project_documents.sql",
     ];
     for (const name of files) {
       const body = readFileSync(join(process.cwd(), "lib/db/migrations", name), "utf8");
@@ -650,6 +652,95 @@ describe.skipIf(!ready)("execution worker", () => {
     const [row] = await admin`select status, "ownerAgentId" from "AgentTask" where id = ${task.id}`;
     assert.equal(row.status, "pending", "the claim rolled back with the refused start");
     assert.equal(row.ownerAgentId, null);
+  });
+
+  test("daily evolution: one spec per workspace per Dubai date, honours the emergency stop, stays in its workspace", async () => {
+    const [project] = await admin`insert into "AgentProject" ("organizationId", name) values (${ORG_A}, ${`Evolution ${Date.now()}`}) returning id`;
+    const [foreign] = await admin`insert into "AgentProject" ("organizationId", name) values (${ORG_B}, ${`Other ${Date.now()}`}) returning id`;
+    // A fresh past date per run, so the test does not depend on what an earlier run left behind.
+    const date = new Date(Date.UTC(2000, 0, 1) + (Math.floor(Date.now() / 1000) % 6_500) * 86_400_000).toISOString().slice(0, 10);
+    // A real failure signal in this workspace for the cycle to find.
+    const seed = await newTask();
+    for (const attempt of [1, 2, 3, 4, 5]) {
+      await admin`insert into "AgentExecution" ("organizationId", "taskId", "agentId", tool, attempt, status, error, "finishedAt")
+                  values (${ORG_A}, ${seed.id}, ${AGENT_A}, 'github_repo_inspect', ${attempt}, 'failed', 'github_http_502', now())`;
+    }
+    const run = async (projectId: string) => {
+      const task = await newTask(ORG_A, { payload: { projectId, date } });
+      return runTask(agentA, {
+        taskId: task.id,
+        tool: "daily_evolution_cycle",
+        payload: { projectId, date },
+        step: (work) => withCommanderScope(ORG_A, work),
+      });
+    };
+
+    const first = await run(project.id);
+    assert.equal(first.ok, true, `${first.error}: ${first.summary}`);
+    const evidence = first.evidence as { documentId: string; selected: { key: string } | null; stages: Record<string, string> };
+    assert.equal(evidence.selected?.key, "repair:github_repo_inspect:github_http_502");
+    assert.equal(evidence.stages.implement, "NOT_READY");
+
+    const second = await run(project.id);
+    assert.equal(second.ok, true);
+    assert.equal((second.evidence as { duplicate?: boolean }).duplicate, true);
+    const docs = await admin`select count(*)::int as n from "ProjectDocument" where "organizationId" = ${ORG_A} and title = ${`ZOOKA Evolution — ${date}`}`;
+    assert.equal(docs[0].n, 1, "a second dispatch for the same date writes nothing");
+
+    const refused = await run(foreign.id);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.error, "unknown_project");
+
+    await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_STOP', ${ORG_A})`;
+    try {
+      const stoppedTask = await newTask(ORG_A, { payload: { projectId: project.id, date: "2019-12-31" } });
+      const stopped = await runTask(agentA, {
+        taskId: stoppedTask.id,
+        tool: "daily_evolution_cycle",
+        payload: { projectId: project.id, date: "2019-12-31" },
+        step: (work) => withCommanderScope(ORG_A, work),
+      });
+      assert.equal(stopped.status, "rejected");
+      assert.equal(stopped.error, "emergency_stop");
+      const [row] = await admin`select status from "AgentTask" where id = ${stoppedTask.id}`;
+      assert.equal(row.status, "pending", "a stopped workspace's task is left untouched");
+    } finally {
+      await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_RESUME', ${ORG_A})`;
+    }
+  });
+
+  test("the platform clock queues one evolution task per enrolled workspace per Dubai date, and skips a stopped one", async () => {
+    const { enqueueDailyEvolution, evolutionTaskTitle } = await import("@/lib/evolution/daily-trigger");
+    const when = new Date(Date.UTC(1999, 0, 1) + (Math.floor(Date.now() / 1000) % 3_000) * 86_400_000);
+    const first = await enqueueDailyEvolution([ORG_A], when);
+    const second = await enqueueDailyEvolution([ORG_A], when);
+    assert.equal(first[0].status, "queued");
+    assert.equal(second[0].status, "already_queued");
+    assert.equal(second[0].taskId, first[0].taskId);
+    const [task] = await admin`select payload from "AgentTask" where id = ${first[0].taskId as string}`;
+    assert.equal(task.payload.tool, "daily_evolution_cycle");
+
+    await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_STOP', ${ORG_B})`;
+    try {
+      const stopped = await enqueueDailyEvolution([ORG_B], when);
+      assert.equal(stopped[0].status, "stopped");
+    } finally {
+      await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_RESUME', ${ORG_B})`;
+    }
+    assert.ok(evolutionTaskTitle("2026-12-04").includes("2026-12-04"));
+  });
+
+  test("runOwnedTask runs a known task inside its own workspace only, without the cross-tenant scheduler", async () => {
+    const { runOwnedTask } = await import("@/lib/agents/run-owned-task");
+    const [project] = await admin`insert into "AgentProject" ("organizationId", name) values (${ORG_A}, ${`Owned ${Date.now()}`}) returning id`;
+    const date = new Date(Date.UTC(1990, 0, 1) + (Math.floor(Date.now() / 1000) % 3_000) * 86_400_000).toISOString().slice(0, 10);
+    const task = await newTask(ORG_A, { payload: { tool: "daily_evolution_cycle", projectId: project.id, date } });
+    const outcome = await runOwnedTask(ORG_A, task.id);
+    assert.equal(outcome.ok, true, (outcome as { error?: string }).error);
+    const [row] = await admin`select status from "AgentTask" where id = ${task.id}`;
+    assert.equal(row.status, "completed");
+    const foreign = await runOwnedTask(ORG_B, task.id);
+    assert.equal((foreign as { error?: string }).error, "task_not_found", "another workspace cannot run this task");
   });
 
   test.skipIf(process.env.WORKER_LIVE !== "1")(

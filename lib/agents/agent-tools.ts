@@ -50,6 +50,7 @@ const PERMISSION_BY_TOOL: Record<string, AgentActionPermission> = {
   github_repo_probe: "read",
   load_skill: "read",
   project_document_create: "update",
+  daily_evolution_cycle: "update",
   browser_task_run: "update",
   studio_image_edit: "update",
   studio_background_remove: "update",
@@ -64,6 +65,10 @@ const DESCRIPTIONS: Record<string, Omit<ToolCatalogEntry, "id" | "permission">> 
   load_skill: {
     summary: "Reads the instructions for an enabled skill in this workspace.",
     writes: false,
+  },
+  daily_evolution_cycle: {
+    summary: "Daily self-improvement: scores this workspace's own failures and files one specification with acceptance tests.",
+    writes: true,
   },
   github_repo_inspect: {
     summary: "Reads a repository's branches, recent commits and open pull requests.",

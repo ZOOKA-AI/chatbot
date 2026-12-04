@@ -1,6 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { runScheduler } from "@/lib/agents/scheduler";
+import { enqueueDailyEvolution } from "@/lib/evolution/daily-trigger";
+import { runOwnedTask } from "@/lib/agents/run-owned-task";
+import { PlatformUnavailable } from "@/lib/db/platform-client";
 
 export const maxDuration = 300;
 
@@ -13,13 +16,17 @@ function matches(candidate: string, expected: string) {
 }
 
 function authorize(request: Request) {
-  const expected = process.env.SCHEDULER_TOKEN;
-  // No token configured means the endpoint is closed, never open.
-  if (!expected) return false;
+  const scheduler = process.env.SCHEDULER_TOKEN;
+  const cron = process.env.CRON_SECRET;
+  // No secret configured means the endpoint is closed, never open.
+  if (!scheduler && !cron) return false;
   const direct = request.headers.get("x-scheduler-token") ?? "";
   const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
-  return matches(direct, expected) || matches(bearer, expected);
+  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; n8n and humans use SCHEDULER_TOKEN.
+  return Boolean(
+    (scheduler && (matches(direct, scheduler) || matches(bearer, scheduler))) ||
+      (cron && matches(bearer, cron))
+  );
 }
 
 /**
@@ -32,8 +39,36 @@ async function POSTHandler(request: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    const result = await runScheduler();
-    return Response.json(result, { status: 200, headers: { "Cache-Control": "no-store" } });
+    // The platform's own clock: queue today's evolution cycle for enrolled workspaces (once per
+    // Dubai date), then dispatch. No chat session is involved in either step.
+    const evolution = await enqueueDailyEvolution();
+    // Run each enrolled workspace's queued cycle inside its own tenant transaction. This works on the
+    // production database, where the cross-tenant pass below is closed by design.
+    const evolutionRuns: unknown[] = [];
+    for (const item of evolution) {
+      if (item.status !== "queued" || !item.taskId) continue;
+      evolutionRuns.push(
+        await runOwnedTask(item.organizationId, item.taskId).catch((error: unknown) => ({
+          ok: false,
+          taskId: item.taskId,
+          error: error instanceof Error ? error.message.slice(0, 120) : "run_failed",
+        }))
+      );
+    }
+    let result: unknown;
+    try {
+      result = await runScheduler();
+    } catch (error) {
+      // With no tenant-scoped work done, keep the explicit 503 below rather than a quiet 200.
+      if (!(error instanceof PlatformUnavailable) || evolutionRuns.length === 0) throw error;
+      // The cross-tenant pass is unavailable here (for example on production); the tenant-scoped
+      // evolution runs above still happened.
+      result = { ran: false, reason: error.message };
+    }
+    return Response.json(
+      { result, evolution, evolutionRuns },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message === "platform_connection_required") {
@@ -41,6 +76,10 @@ async function POSTHandler(request: Request) {
         { error: "platform_connection_required", detail: "DATABASE_URL_PLATFORM is not configured." },
         { status: 503 }
       );
+    }
+    if (error instanceof PlatformUnavailable) {
+      // Closed by design (for example the platform connection must not point at production).
+      return Response.json({ error: message }, { status: 503 });
     }
     return Response.json({ error: "scheduler_failed", detail: message.slice(0, 300) }, { status: 500 });
   }
