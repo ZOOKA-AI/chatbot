@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireWorkspaceRole } from "@/lib/auth/workspace";
 import { isInternalWorkspace } from "@/lib/computer/metering";
 import { internalBudgetConnection } from "@/lib/db/internal-budget-client";
+import { realtimeLedgerCanTrackCalls } from "@/lib/live/realtime-deadline-worker";
 import { openInternalRealtimeCall } from "@/lib/live/realtime-internal-call";
 
 export const maxDuration = 240;
@@ -54,19 +55,22 @@ async function payload(request: Request) {
   return JSON.parse(text) as unknown;
 }
 
+async function financeReady() {
+  try {
+    return await realtimeLedgerCanTrackCalls(await internalBudgetConnection());
+  } catch {
+    return false;
+  }
+}
+
 export async function GET() {
   if (!settings() || !await actor()) {
     return Response.json({ available: false }, { headers });
   }
-
-  try {
-    const sql = await internalBudgetConnection();
-    // Exercise the finance role and the ledger that admission will use.
-    await sql`SELECT "operationId" FROM public."InternalExecutionBudget" LIMIT 0`;
-    return Response.json({ available: true }, { headers });
-  } catch {
+  if (!await financeReady()) {
     return Response.json({ available: false, reason: "finance_unavailable" }, { headers });
   }
+  return Response.json({ available: true }, { headers });
 }
 
 export async function POST(request: Request) {
@@ -77,6 +81,7 @@ export async function POST(request: Request) {
   if (!principal) return failure(403, "realtime_forbidden");
   const parsed = openRequest.safeParse(await payload(request).catch(() => null));
   if (!parsed.success) return failure(400, "invalid_request");
+  if (!await financeReady()) return failure(503, "finance_unavailable");
 
   const operationId = scopedOperation(principal, parsed.data.operationId);
   const startedAt = Date.now();

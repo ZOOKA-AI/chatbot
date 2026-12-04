@@ -7,6 +7,22 @@ import { totalRealtimeProviderUsage } from "./realtime-provider-usage";
 import { hangUpRealtimeCall } from "./realtime-provider";
 import type { RealtimeSideband } from "./realtime-sideband";
 
+/** A read-only check of the grants required before an internal provider call. */
+export async function realtimeLedgerCanTrackCalls(sql: postgres.Sql): Promise<boolean> {
+  const [status] = await sql<{ ready: boolean }[]>`
+    SELECT
+      has_table_privilege('public."InternalExecutionBudget"', 'SELECT')
+      AND has_table_privilege('public."InternalExecutionBudget"', 'INSERT')
+      AND NOT EXISTS (
+        SELECT FROM unnest(ARRAY[
+          'actualMicros', 'dispatchStartedAt', 'liveDeadlineAt', 'liveCallId', 'liveEndedAt'
+        ]) AS required(column_name)
+        WHERE NOT has_column_privilege('public."InternalExecutionBudget"', required.column_name, 'UPDATE')
+      ) AS ready
+  `;
+  return status?.ready === true;
+}
+
 export function realtimeDeadlineSupervisor(sql: postgres.Sql) {
   return {
     async register(operationId: string, deadlineMs: number) {

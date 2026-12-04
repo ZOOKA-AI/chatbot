@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_REALTIME_API_KEY", "test-key");
   vi.stubEnv("DATABASE_URL_INTERNAL_BUDGET", "test-connection");
   mocks.workspace.mockResolvedValue({ organizationId: "internal", user: { id: "owner" } });
+  mocks.connect.mockResolvedValue(vi.fn().mockResolvedValue([{ ready: true }]));
   mocks.open.mockResolvedValue({ answer: "v=0", close: mocks.close });
   mocks.close.mockResolvedValue({ ended: true, settled: true });
 });
@@ -45,7 +46,10 @@ test("does not open a provider call without settings, internal access, and same-
 });
 
 test("exchanges SDP for the internal owner and processes stop on the original call", async () => {
-  const sql = vi.fn().mockResolvedValue([{ closing: true, ended: false }]);
+  const sql = vi.fn()
+    .mockResolvedValueOnce([{ ready: true }])
+    .mockResolvedValueOnce([{ ready: true }])
+    .mockResolvedValue([{ closing: true, ended: false }]);
   mocks.connect.mockResolvedValue(sql);
   expect(await (await GET()).json()).toEqual({ available: true });
 
@@ -59,19 +63,19 @@ test("exchanges SDP for the internal owner and processes stop on the original ca
   });
   expect(opened.operationId).not.toBe(operationId);
   expect((await DELETE(request("DELETE", { operationId }))).status).toBe(202);
-  expect(sql.mock.calls[1][1]).toBe(opened.operationId);
-  await mocks.after.mock.calls[0][0]();
   expect(sql.mock.calls[2][1]).toBe(opened.operationId);
+  await mocks.after.mock.calls[0][0]();
+  expect(sql.mock.calls[3][1]).toBe(opened.operationId);
   expect(mocks.close).toHaveBeenCalledOnce();
 });
 
 test("binds a stop request to the authenticated user and workspace", async () => {
-  const sql = vi.fn().mockResolvedValue([]);
+  const sql = vi.fn().mockResolvedValueOnce([{ ready: true }]).mockResolvedValue([]);
   mocks.connect.mockResolvedValue(sql);
   await POST(request("POST", { operationId, offer }));
   mocks.workspace.mockResolvedValue({ organizationId: "internal", user: { id: "other-owner" } });
   await DELETE(request("DELETE", { operationId }));
-  expect(sql.mock.calls[0][1]).not.toBe(mocks.open.mock.calls[0][0].operationId);
+  expect(sql.mock.calls[1][1]).not.toBe(mocks.open.mock.calls[0][0].operationId);
 });
 
 test("does not advertise voice when the configured finance role cannot read its ledger", async () => {
@@ -93,8 +97,17 @@ test("closes an opened call if registering its background supervision fails", as
 });
 
 test("attempts provider cleanup when the supervisor loses the ledger row", async () => {
-  mocks.connect.mockResolvedValue(vi.fn().mockResolvedValue([]));
+  mocks.connect.mockResolvedValue(vi.fn().mockResolvedValueOnce([{ ready: true }]).mockResolvedValue([]));
   expect((await POST(request("POST", { operationId, offer }))).status).toBe(200);
   await mocks.after.mock.calls[0][0]();
   expect(mocks.close).toHaveBeenCalledOnce();
+});
+
+test("rejects incomplete finance grants before opening a provider call", async () => {
+  mocks.connect.mockResolvedValue(vi.fn().mockResolvedValue([{ ready: false }]));
+  expect(await (await GET()).json()).toEqual({ available: false, reason: "finance_unavailable" });
+  const response = await POST(request("POST", { operationId, offer }));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: "finance_unavailable" });
+  expect(mocks.open).not.toHaveBeenCalled();
 });
