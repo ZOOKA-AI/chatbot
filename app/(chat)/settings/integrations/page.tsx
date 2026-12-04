@@ -203,7 +203,7 @@ async function IntegrationsPage({
         <div className="flex flex-col gap-1">
           <h2 className="sr-only">{isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}</h2>
         </div>
-        <SmartConnectCenter />
+        <SmartConnectCenter lang={lang} />
       </section>
 
       <details className="group rounded-xl border" open={advancedOpen}>
