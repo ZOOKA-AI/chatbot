@@ -81,3 +81,13 @@ test("does not advertise voice when the configured finance role cannot read its 
   expect(await response.json()).toEqual({ available: false, reason: "finance_unavailable" });
   expect(mocks.open).not.toHaveBeenCalled();
 });
+
+test("closes an opened call if registering its background supervision fails", async () => {
+  mocks.after.mockImplementationOnce(() => {
+    throw new Error("supervision unavailable");
+  });
+  const response = await POST(request("POST", { operationId, offer }));
+  expect(response.status).toBe(503);
+  expect(mocks.close).toHaveBeenCalledOnce();
+  expect(await response.json()).toEqual({ error: "realtime_unavailable" });
+});

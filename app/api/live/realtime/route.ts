@@ -80,10 +80,12 @@ export async function POST(request: Request) {
 
   const operationId = scopedOperation(principal, parsed.data.operationId);
   const startedAt = Date.now();
+  let opened: Awaited<ReturnType<typeof openInternalRealtimeCall>> | undefined;
   try {
     const call = await openInternalRealtimeCall({
       ...config, operationId, offer: parsed.data.offer, maxDurationMs: callDurationMs,
     });
+    opened = call;
     after(async () => {
       try {
         const sql = await internalBudgetConnection();
@@ -105,6 +107,7 @@ export async function POST(request: Request) {
     });
     return new Response(call.answer, { headers: { ...headers, "Content-Type": "application/sdp" } });
   } catch {
+    await opened?.close().catch(() => console.error("Realtime call close could not be confirmed."));
     return failure(503, "realtime_unavailable");
   }
 }
