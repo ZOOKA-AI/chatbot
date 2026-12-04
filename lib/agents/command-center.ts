@@ -937,7 +937,25 @@ async function reportTaskInternal(agent: AgentIdentity, input: ReportInput, evid
     )
     .returning();
 
-  return row ?? null;
+  if (row || input.status === "failed") return row ?? null;
+
+  // A disconnected reporter may resend an already committed result. Return
+  // the stored report to its executor without rewriting terminal evidence.
+  const [recorded] = await db
+    .select()
+    .from(agentTask)
+    .where(
+      and(
+        eq(agentTask.id, input.taskId),
+        eq(agentTask.ownerAgentId, agent.id),
+        eq(agentTask.organizationId, agent.organizationId),
+        eq(agentTask.status, input.status),
+        eq(agentTask.evidence, evidence)
+      )
+    )
+    .limit(1);
+
+  return recorded ?? null;
 }
 
 export async function listDecisions(organizationId: string, limit = 50) {
