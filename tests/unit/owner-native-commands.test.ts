@@ -33,7 +33,7 @@ vi.mock("@/lib/agents/emergency", () => ({
   isEmergencyStopped: m.stopped,
   recordEmergency: m.record,
 }));
-vi.mock("@/lib/agents/scheduler", () => ({ runScheduler: m.scheduler }));
+vi.mock("@/lib/agents/run-owned-task", () => ({ runOwnedTask: m.scheduler }));
 vi.mock("@/lib/evolution/project", () => ({
   ensureEvolutionProject: m.project,
 }));

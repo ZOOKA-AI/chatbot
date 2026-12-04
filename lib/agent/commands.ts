@@ -442,14 +442,15 @@ async function execute(
         ? { tool: EVOLUTION_TOOL, projectId }
         : { tool: "workspace_readiness_inspect", label: "Owner platform check" },
     });
-    // Run it now, in this workspace only, bounded to one task: the owner should not wait for the next
-    // scheduler pass. If the pass cannot run here, the task stays queued for the next one.
+    // Run it now, in this workspace only, exactly this task. The cross-tenant scheduler is closed on
+    // the production database by design; this path never selects across tenants. If it cannot run
+    // here, the task stays queued and the reply says why in data.ranNow.
     let ranNow: unknown = null;
     try {
-      const { runScheduler } = await import("@/lib/agents/scheduler");
-      ranNow = await runScheduler({ organizationId: input.organizationId, batchSize: 1, perOrganizationLimit: 1, globalLimit: 3 });
+      const { runOwnedTask } = await import("@/lib/agents/run-owned-task");
+      ranNow = await runOwnedTask(input.organizationId, task.id);
     } catch (error) {
-      ranNow = { error: error instanceof Error ? error.message.slice(0, 120) : "scheduler_unavailable" };
+      ranNow = { ok: false, error: error instanceof Error ? error.message.slice(0, 120) : "run_unavailable" };
     }
     return {
       command: spec.id,

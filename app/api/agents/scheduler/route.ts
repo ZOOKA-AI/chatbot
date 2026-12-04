@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 
 import { runScheduler } from "@/lib/agents/scheduler";
 import { enqueueDailyEvolution } from "@/lib/evolution/daily-trigger";
+import { runOwnedTask } from "@/lib/agents/run-owned-task";
+import { PlatformUnavailable } from "@/lib/db/platform-client";
 
 export const maxDuration = 300;
 
@@ -40,8 +42,32 @@ async function POSTHandler(request: Request) {
     // The platform's own clock: queue today's evolution cycle for enrolled workspaces (once per
     // Dubai date), then dispatch. No chat session is involved in either step.
     const evolution = await enqueueDailyEvolution();
-    const result = await runScheduler();
-    return Response.json({ ...result, evolution }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    // Run each enrolled workspace's queued cycle inside its own tenant transaction. This works on the
+    // production database, where the cross-tenant pass below is closed by design.
+    const evolutionRuns = [];
+    for (const item of evolution) {
+      if (item.status !== "queued" || !item.taskId) continue;
+      evolutionRuns.push(
+        await runOwnedTask(item.organizationId, item.taskId).catch((error: unknown) => ({
+          ok: false,
+          taskId: item.taskId,
+          error: error instanceof Error ? error.message.slice(0, 120) : "run_failed",
+        }))
+      );
+    }
+    let result: unknown;
+    try {
+      result = await runScheduler();
+    } catch (error) {
+      if (!(error instanceof PlatformUnavailable)) throw error;
+      // The cross-tenant pass is unavailable here (for example on production); the tenant-scoped
+      // evolution runs above still happened.
+      result = { ran: false, reason: error.message };
+    }
+    return Response.json(
+      { result, evolution, evolutionRuns },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message === "platform_connection_required") {

@@ -730,6 +730,19 @@ describe.skipIf(!ready)("execution worker", () => {
     assert.ok(evolutionTaskTitle("2026-12-04").includes("2026-12-04"));
   });
 
+  test("runOwnedTask runs a known task inside its own workspace only, without the cross-tenant scheduler", async () => {
+    const { runOwnedTask } = await import("@/lib/agents/run-owned-task");
+    const [project] = await admin`insert into "AgentProject" ("organizationId", name) values (${ORG_A}, ${`Owned ${Date.now()}`}) returning id`;
+    const date = new Date(Date.UTC(1990, 0, 1) + (Math.floor(Date.now() / 1000) % 3_000) * 86_400_000).toISOString().slice(0, 10);
+    const task = await newTask(ORG_A, { payload: { tool: "daily_evolution_cycle", projectId: project.id, date } });
+    const outcome = await runOwnedTask(ORG_A, task.id);
+    assert.equal(outcome.ok, true, (outcome as { error?: string }).error);
+    const [row] = await admin`select status from "AgentTask" where id = ${task.id}`;
+    assert.equal(row.status, "completed");
+    const foreign = await runOwnedTask(ORG_B, task.id);
+    assert.equal((foreign as { error?: string }).error, "task_not_found", "another workspace cannot run this task");
+  });
+
   test.skipIf(process.env.WORKER_LIVE !== "1")(
     "LIVE: reads the real authorised repository through the real tool",
     async () => {
