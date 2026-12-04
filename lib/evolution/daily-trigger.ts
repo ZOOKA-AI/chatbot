@@ -25,6 +25,30 @@ export type EnqueueOutcome = {
 };
 
 const SCHEDULER_CREATOR = "zooka-scheduler";
+const DAY_MS = 86_400_000;
+
+async function findScheduledEvolutionTask(organizationId: string, date: string) {
+  const db =
+    (commanderActiveDb() as typeof queriesModule.db | null) ??
+    queriesModule.db;
+  const [task] = await db
+    .select({ id: agentTask.id, status: agentTask.status })
+    .from(agentTask)
+    .where(
+      and(
+        eq(agentTask.organizationId, organizationId),
+        eq(agentTask.title, evolutionTaskTitle(date)),
+        eq(agentTask.createdBy, SCHEDULER_CREATOR),
+        sql`${agentTask.payload}->>'tool' = ${EVOLUTION_TOOL}`,
+        sql`${agentTask.payload}->>'date' = ${date}`,
+        sql`${agentTask.payload}->>'projectId' = ${agentTask.projectId}::text`
+      )
+    )
+    // If old invocations created duplicates, keep a task that already left the queue.
+    .orderBy(sql`${agentTask.status} = 'pending'`, agentTask.createdAt, agentTask.id)
+    .limit(1);
+  return task ?? null;
+}
 
 /**
  * Queues today's evolution task for each enrolled workspace, at most once per Dubai date.
@@ -49,26 +73,7 @@ export async function enqueueDailyEvolution(
         if (await isEmergencyStopped(organizationId)) {
           return { organizationId, status: "stopped" };
         }
-        const [existing] = await db
-          .select({ id: agentTask.id, status: agentTask.status })
-          .from(agentTask)
-          .where(
-            and(
-              eq(agentTask.organizationId, organizationId),
-              eq(agentTask.title, title),
-              eq(agentTask.createdBy, SCHEDULER_CREATOR),
-              sql`${agentTask.payload}->>'tool' = ${EVOLUTION_TOOL}`,
-              sql`${agentTask.payload}->>'date' = ${date}`,
-              sql`${agentTask.payload}->>'projectId' = ${agentTask.projectId}::text`
-            )
-          )
-          // If old invocations created duplicates, keep a task that already left the queue.
-          .orderBy(
-            sql`${agentTask.status} = 'pending'`,
-            agentTask.createdAt,
-            agentTask.id
-          )
-          .limit(1);
+        const existing = await findScheduledEvolutionTask(organizationId, date);
         if (existing) {
           return {
             organizationId,
@@ -96,6 +101,46 @@ export async function enqueueDailyEvolution(
           : queriesModule.db.transaction((tx) => runWithCommanderDb(tx, enqueue))
       );
       outcomes.push(outcome);
+    } catch (error) {
+      outcomes.push({
+        organizationId,
+        status: "error",
+        error: error instanceof Error ? error.message.slice(0, 120) : "error",
+      });
+    }
+  }
+  return outcomes;
+}
+
+/** Finds existing work from the immediately preceding Dubai day, after today's dispatch. */
+export async function findPreviousPendingEvolution(
+  organizations: string[],
+  now: Date,
+  limit: number
+): Promise<EnqueueOutcome[]> {
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
+    return [];
+  }
+
+  const date = dubaiDate(new Date(now.getTime() - DAY_MS));
+  const outcomes: EnqueueOutcome[] = [];
+  let pending = 0;
+  for (const organizationId of organizations) {
+    try {
+      const taskId = await withCommanderScope(organizationId, async () => {
+        if (await isEmergencyStopped(organizationId)) {
+          return null;
+        }
+        const existing = await findScheduledEvolutionTask(organizationId, date);
+        return existing?.status === "pending" ? existing.id : null;
+      });
+      if (taskId) {
+        outcomes.push({ organizationId, status: "pending_recovery", taskId });
+        pending += 1;
+        if (pending >= limit) {
+          break;
+        }
+      }
     } catch (error) {
       outcomes.push({
         organizationId,

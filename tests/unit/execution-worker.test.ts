@@ -766,6 +766,85 @@ describe.skipIf(!ready)("execution worker", () => {
     }
   });
 
+  test("the daily cron runs today's cycles and recovers only existing work from the preceding Dubai day", async () => {
+    const { enqueueDailyEvolution } = await import("@/lib/evolution/daily-trigger");
+    const { dubaiDate, EVOLUTION_TOOL, evolutionTaskTitle } = await import("@/lib/evolution/daily-cycle");
+    const older = new Date("2026-12-29T20:15:00Z");
+    const yesterday = new Date("2026-12-30T20:15:00Z");
+    const today = new Date("2026-12-31T20:15:00Z");
+    const [missed] = await enqueueDailyEvolution([ORG_A], yesterday);
+    const [tooOld] = await enqueueDailyEvolution([ORG_B], older);
+    assert.equal(missed.status, "queued");
+    assert.equal(tooOld.status, "queued");
+    const [olderTask] = await admin`select "projectId" from "AgentTask" where id = ${tooOld.taskId as string}`;
+    const priorDate = dubaiDate(yesterday);
+    const priorTitle = evolutionTaskTitle(priorDate);
+    const lookalike = await newTask(ORG_B, {
+      title: priorTitle,
+      projectId: olderTask.projectId,
+      payload: { tool: EVOLUTION_TOOL, date: priorDate, projectId: olderTask.projectId },
+    });
+
+    vi.stubEnv("EVOLUTION_ORG_IDS", `${ORG_A},${ORG_B}`);
+    vi.stubEnv("CRON_SECRET", "disposable-local-cron-token");
+    vi.stubEnv("DATABASE_URL_PLATFORM", undefined);
+    vi.stubEnv("SCHEDULER_BATCH_SIZE", "1");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(today);
+    try {
+      const { GET } = await import("@/app/api/agents/scheduler/route");
+      const response = await GET(new Request("http://localhost/api/agents/scheduler", {
+        headers: { authorization: "Bearer disposable-local-cron-token" },
+      }));
+      const outcome = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(outcome));
+      assert.deepEqual(outcome.evolution.map(({ status }: { status: string }) => status), ["queued", "queued"]);
+      assert.deepEqual(outcome.evolutionRecovery, [
+        { organizationId: ORG_A, status: "pending_recovery", taskId: missed.taskId },
+      ]);
+      assert.deepEqual(
+        outcome.evolutionRuns.map(({ taskId, ok }: { taskId: string; ok: boolean }) => [taskId, ok]),
+        [
+          [outcome.evolution[0].taskId, true],
+          [outcome.evolution[1].taskId, true],
+          [missed.taskId, true],
+        ]
+      );
+      const [missing] = await admin`select count(*)::int as n from "AgentTask"
+        where "organizationId" = ${ORG_B} and title = ${priorTitle} and "createdBy" = 'zooka-scheduler'`;
+      assert.equal(missing.n, 0);
+      const untouched = await admin`select status from "AgentTask"
+        where id in (${lookalike.id}, ${tooOld.taskId as string})`;
+      assert.deepEqual(untouched.map(({ status }) => status), ["pending", "pending"]);
+      const [recovered] = await admin`select status from "AgentTask" where id = ${missed.taskId as string}`;
+      assert.equal(recovered.status, "completed");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test("previous-day recovery caps the batch and skips a stopped workspace", async () => {
+    const { enqueueDailyEvolution, findPreviousPendingEvolution } = await import("@/lib/evolution/daily-trigger");
+    const yesterday = new Date("2027-01-02T02:00:00Z");
+    const today = new Date("2027-01-03T02:00:00Z");
+    const [taskA, taskB] = await enqueueDailyEvolution([ORG_A, ORG_B], yesterday);
+    assert.equal(taskA.status, "queued");
+    assert.equal(taskB.status, "queued");
+    assert.deepEqual(await findPreviousPendingEvolution([ORG_A, ORG_B], today, 1), [
+      { organizationId: ORG_A, status: "pending_recovery", taskId: taskA.taskId },
+    ]);
+
+    await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_STOP', ${ORG_A})`;
+    try {
+      assert.deepEqual(await findPreviousPendingEvolution([ORG_A, ORG_B], today, 1), [
+        { organizationId: ORG_B, status: "pending_recovery", taskId: taskB.taskId },
+      ]);
+    } finally {
+      await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_RESUME', ${ORG_A})`;
+    }
+  });
+
   test("the platform clock skips a stopped workspace", async () => {
     const { enqueueDailyEvolution } = await import("@/lib/evolution/daily-trigger");
     await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_STOP', ${ORG_B})`;
