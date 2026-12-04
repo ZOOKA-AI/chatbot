@@ -8,8 +8,12 @@ const m = vi.hoisted(() => ({
   stopped: vi.fn(),
   record: vi.fn(),
   project: vi.fn(),
+  scope: vi.fn(),
+  workspace: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/agents/commander-scope", () => ({ withCommanderScope: m.scope }));
+vi.mock("@/lib/auth/workspace", () => ({ getWorkspaceContext: m.workspace }));
 vi.mock("@/lib/auth/platform-role", () => ({
   requirePlatformRole: m.requireRole,
 }));
@@ -38,6 +42,7 @@ vi.mock("@/lib/evolution/project", () => ({
   ensureEvolutionProject: m.project,
 }));
 
+import { POST } from "@/app/api/agent/commands/route";
 import { parseCommand, runCommand } from "@/lib/agent/commands";
 
 const owner = {
@@ -82,7 +87,7 @@ test("evolve queues a real native job for the evolution tool, Super Admin only",
   expect(result).toMatchObject({
     ok: true,
     command: "agents.evolve",
-    data: { taskId: "task-1", projectId: "project-evo" },
+    queuedTask: { taskId: "task-1", projectId: "project-evo" },
   });
   expect(m.createTask).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -124,4 +129,36 @@ test("stop and resume are owner-only, recorded, and refused for an admin", async
     await runCommand({ ...owner, role: "admin", text: "استئناف الوكلاء" })
   ).toMatchObject({ ok: false, error: "forbidden_role" });
   expect(m.record).toHaveBeenCalledTimes(1);
+});
+
+test("native dispatch starts only after the authenticated command transaction commits", async () => {
+  m.workspace.mockResolvedValue({
+    organizationId: owner.organizationId,
+    user: { id: owner.userId },
+    role: owner.role,
+  });
+  let committed = false;
+  m.scope.mockImplementation(async (_organizationId, work) => {
+    const result = await work();
+    expect(m.scheduler).not.toHaveBeenCalled();
+    committed = true;
+    return result;
+  });
+  m.scheduler.mockImplementation(async () => {
+    expect(committed).toBe(true);
+    return { ok: true, evidence: { checked: true } };
+  });
+  const response = await POST(new Request("http://localhost/api/agent/commands", {
+    method: "POST",
+    body: JSON.stringify({ command: "افحص المنصة" }),
+  }));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result).toMatchObject({
+    command: "agents.inspect",
+    data: { taskId: "task-1", ranNow: { ok: true, evidence: { checked: true } } },
+  });
+  expect(result).not.toHaveProperty("queuedTask");
+  expect(m.scheduler).toHaveBeenCalledExactlyOnceWith(owner.organizationId, "task-1");
+  expect(m.scope).toHaveBeenCalledExactlyOnceWith(owner.organizationId, expect.any(Function), owner.userId);
 });
