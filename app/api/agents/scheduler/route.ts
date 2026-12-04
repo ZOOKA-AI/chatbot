@@ -44,7 +44,7 @@ async function POSTHandler(request: Request) {
     const evolution = await enqueueDailyEvolution();
     // Run each enrolled workspace's queued cycle inside its own tenant transaction. This works on the
     // production database, where the cross-tenant pass below is closed by design.
-    const evolutionRuns = [];
+    const evolutionRuns: unknown[] = [];
     for (const item of evolution) {
       if (item.status !== "queued" || !item.taskId) continue;
       evolutionRuns.push(
@@ -59,7 +59,8 @@ async function POSTHandler(request: Request) {
     try {
       result = await runScheduler();
     } catch (error) {
-      if (!(error instanceof PlatformUnavailable)) throw error;
+      // With no tenant-scoped work done, keep the explicit 503 below rather than a quiet 200.
+      if (!(error instanceof PlatformUnavailable) || evolutionRuns.length === 0) throw error;
       // The cross-tenant pass is unavailable here (for example on production); the tenant-scoped
       // evolution runs above still happened.
       result = { ran: false, reason: error.message };
@@ -75,6 +76,10 @@ async function POSTHandler(request: Request) {
         { error: "platform_connection_required", detail: "DATABASE_URL_PLATFORM is not configured." },
         { status: 503 }
       );
+    }
+    if (error instanceof PlatformUnavailable) {
+      // Closed by design (for example the platform connection must not point at production).
+      return Response.json({ error: message }, { status: 503 });
     }
     return Response.json({ error: "scheduler_failed", detail: message.slice(0, 300) }, { status: 500 });
   }
