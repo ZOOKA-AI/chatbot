@@ -7,9 +7,11 @@ import {
   appendAudit,
   getIntegrationTokens,
   getIntegrationUsage,
+  type IntegrationTokens,
   markConnectionError,
   recordIntegrationUsage,
 } from "@/lib/integrations/catalog";
+import { NotionRefreshError, readWithNotionRefresh } from "@/lib/integrations/notion/token-refresh";
 
 /**
  * The only place connectors touch the network.
@@ -122,6 +124,22 @@ async function fetchOperation(
   };
 }
 
+function fetchConnectorRead(
+  workspaceId: string,
+  providerId: string,
+  tokens: IntegrationTokens,
+  url: string,
+  init: RequestInit,
+) {
+  if (providerId !== "notion") return fetchOperation(url, init);
+  return readWithNotionRefresh(workspaceId, tokens, (accessToken) => {
+    if (!accessToken) return fetchOperation(url, init);
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    return fetchOperation(url, { ...init, headers });
+  });
+}
+
 export async function runConnectorOperation(input: {
   workspaceId: string;
   providerId: string;
@@ -196,7 +214,7 @@ export async function runConnectorOperation(input: {
   }
 
   try {
-    const result = await fetchOperation(url, {
+    const result = await fetchConnectorRead(input.workspaceId, spec.providerId, tokens, url, {
       method: operation.method,
       headers,
       body,
@@ -213,7 +231,7 @@ export async function runConnectorOperation(input: {
 
     if (!result.ok) {
       const message = `provider returned ${result.status}`;
-      if (result.status === 401 || result.status === 403) {
+      if (result.status === 401 || (result.status === 403 && spec.providerId !== "notion")) {
         await markConnectionError(input.workspaceId, spec.providerId, message);
       }
       return {
@@ -244,6 +262,9 @@ export async function runConnectorOperation(input: {
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "network error";
+    if (error instanceof NotionRefreshError && error.attemptedRead) {
+      await recordIntegrationUsage(input.workspaceId, metric, 1);
+    }
     await appendAudit({
       workspaceId: input.workspaceId,
       providerId: spec.providerId,
@@ -256,7 +277,7 @@ export async function runConnectorOperation(input: {
       providerId: spec.providerId,
       operationId: operation.id,
       error: message,
-      code: "network_error",
+      code: error instanceof NotionRefreshError && error.kind === "reconnect" ? "not_connected" : "network_error",
     };
   }
 }
@@ -291,7 +312,7 @@ export async function verifyConnectorConnection(input: {
   const { accessToken: _token, ...stored } = tokens;
   const fields = credentialFields(raw, spec.parse, stored);
   try {
-    const result = await fetchOperation(spec.verify.url(fields), {
+    const result = await fetchConnectorRead(input.workspaceId, spec.providerId, tokens, spec.verify.url(fields), {
       method: spec.verify.method,
       headers: {
         Accept: "application/json",
@@ -300,11 +321,9 @@ export async function verifyConnectorConnection(input: {
       },
     });
     if (!result.ok) {
-      await markConnectionError(
-        input.workspaceId,
-        spec.providerId,
-        `provider returned ${result.status}`
-      );
+      if (spec.providerId !== "notion" || result.status === 401) {
+        await markConnectionError(input.workspaceId, spec.providerId, `provider returned ${result.status}`);
+      }
       return {
         ok: false,
         providerId: spec.providerId,
@@ -341,7 +360,7 @@ export async function verifyConnectorConnection(input: {
       providerId: spec.providerId,
       operationId: null,
       error: error instanceof Error ? error.message : "network error",
-      code: "network_error",
+      code: error instanceof NotionRefreshError && error.kind === "reconnect" ? "not_connected" : "network_error",
     };
   }
 }
