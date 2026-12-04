@@ -225,7 +225,7 @@ export function SmartConnectCenter({
   const connect = useCallback(
     (plan: Plan, reconnect = false) => {
       if (plan.action === "consent") {
-        if (reconnect && plan.readOnlyConnectUrl) {
+        if (plan.providerId === "google_calendar" || (plan.readOnlyConnectUrl && (reconnect || chatId))) {
           setConsent(plan);
           return;
         }
@@ -250,7 +250,7 @@ export function SmartConnectCenter({
       }
       go(plan, plan.connectUrl);
     },
-    [go],
+    [chatId, go],
   );
 
   const copy = useCallback(

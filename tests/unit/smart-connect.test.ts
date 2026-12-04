@@ -30,6 +30,13 @@ describe("Smart Connect picks the way to connect from what the platform implemen
     expect(plan.readOnlyNote?.en).toMatch(/no read-only grant/);
   });
 
+  it("Calendar does not offer a Google grant that only connects Drive and Gmail", () => {
+    const plan = connectPlanFor("google_calendar");
+    expect(plan.readOnlyConnectUrl).toBeNull();
+    expect(plan.readOnlyNote?.en).toContain("does not connect Calendar");
+    expect(plan.scopes.some((line) => line.scope.endsWith("calendar.events"))).toBe(true);
+  });
+
   it("n8n is a webhook connection, Ryze is MCP, key providers are API keys", () => {
     expect(connectPlanFor("n8n").method).toBe("webhook");
     expect(connectPlanFor("n8n").connectUrl).toBe("/settings/integrations#n8n");
