@@ -69,9 +69,9 @@ async function Dashboard() {
   const org = context.organizationId;
 
   const [agents, projects, chats, schedules, integrations, plan, wallet] = await Promise.all([
-    section(async () => summarizeAgents(await withCommanderScope(org, () => listAgents(org), context.user.id))),
+    section(async () => summarizeAgents(await withCommanderScope(org, () => listAgents(org), context.user.id)), "agents"),
     // Same AgentProject source as /workspace/projects, which the card links to.
-    section(async () => await withCommanderScope(org, () => listProjects(org), context.user.id)),
+    section(async () => await withCommanderScope(org, () => listProjects(org), context.user.id), "projects"),
     section(
       async () =>
         (
@@ -82,19 +82,20 @@ async function Dashboard() {
             startingAfter: null,
             endingBefore: null,
           })
-        ).chats
+        ).chats,
+      "chats"
     ),
-    section(async () => summarizeSchedules(await listSchedules(org, 50))),
-    section(async () => summarizeIntegrations(await getLiveIntegrationStatus(org))),
-    section(() => getWorkspaceEntitlements(org)),
-    section(() => readWallet(org)),
+    section(async () => summarizeSchedules(await listSchedules(org, 50)), "schedules"),
+    section(async () => summarizeIntegrations(await getLiveIntegrationStatus(org)), "integrations"),
+    section(() => getWorkspaceEntitlements(org), "plan"),
+    section(() => readWallet(org), "wallet"),
   ]);
 
   // A paid or launch-program workspace is entitled to tokens for the current
   // period even before the first Stripe invoice exists. Provision idempotently
   // so the dashboard shows the real allowance instead of "no wallet".
   const fundedWallet = plan.ok
-    ? await section(() => ensureWalletForCurrentPeriod(org, plan.data.plan))
+    ? await section(() => ensureWalletForCurrentPeriod(org, plan.data.plan), "wallet_grant")
     : wallet;
 
   const email = context.user.email ?? "";
@@ -102,13 +103,13 @@ async function Dashboard() {
 
   return (
     <main
-      className="relative mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-3 pb-6 md:gap-6 md:px-6 md:pt-6"
+      className="relative mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-3 pb-6 md:gap-5 md:px-6 md:pt-6"
       dir={dirOf(lang)}
       lang={lang}
       style={{ fontFamily: fontOf(lang) }}
     >
       {/* Welcome */}
-      <section className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-background to-indigo-600/10 p-5 md:p-8">
+      <section className="relative overflow-hidden rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-600/20 via-background to-indigo-600/10 p-5 md:p-8">
         <div
           aria-hidden="true"
           className="-top-24 pointer-events-none absolute end-[-6rem] size-72 rounded-full bg-violet-500/20 blur-3xl"
@@ -118,8 +119,13 @@ async function Dashboard() {
         </p>
         <h1 className="mt-1 font-bold text-2xl tracking-tight md:text-3xl">
           {t("مرحباً بك في ZOOKA-AI", "Welcome to ZOOKA-AI")}
+          {firstName ? " " : null}
           {firstName ? (
-            <span className="block font-medium text-base text-muted-foreground md:inline md:ps-2">
+            // dir="auto" isolates a Latin name inside Arabic text, so it no longer fuses with "ZOOKA-AI".
+            <span
+              className="block font-medium text-base text-muted-foreground md:inline"
+              dir="auto"
+            >
               {firstName}
             </span>
           ) : null}

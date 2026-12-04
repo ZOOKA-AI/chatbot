@@ -33,8 +33,10 @@ export function PricingCheckoutButton({
         error?: string;
       };
 
-      if (response.status === 403) {
-        // New visitors must create a workspace before paying, not hit a login wall.
+      if (response.status === 403 || response.status === 401) {
+        // Visitors without a session must create a workspace before paying,
+        // not hit an error. Both 401 (no session) and 403 (no workspace admin
+        // role yet) mean "sign up first".
         window.location.assign("/register?next=%2Fpricing");
         return;
       }

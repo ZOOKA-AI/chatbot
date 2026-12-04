@@ -1,3 +1,4 @@
+import { jsonLd } from "@/lib/seo/json-ld";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -47,7 +48,7 @@ const personSchema = {
       "@type": "Person",
       "@id": `${PAGE_URL}#developer`,
       name: "Haroon",
-      alternateName: ["helmyharoon8", "ZOOKA-AI"],
+      alternateName: ["ZOOKA-AI", "ZOOKA-AI Platform"],
       jobTitle: "Developer at AI",
       description:
         "أبني وكلاء عرباً ينفّذون المهام على أدوات الشركة: بريد، ملفات، نشر، وأتمتة.",
@@ -71,7 +72,7 @@ const personSchema = {
         "https://g.dev/zooka-ai",
         "https://developers.google.com/profile/u/zooka-ai",
         "https://github.com/ZOOKA-AI",
-        "https://github.com/ZOOKA-AI/chatbot",
+        "https://github.com/ZOOKA-AI/platform",
       ],
       worksFor: { "@id": `${SITE_URL}/#organization` },
     },
@@ -182,7 +183,7 @@ async function DeveloperContent() {
       style={{ fontFamily: fontOf(lang) }}
     >
       <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(personSchema) }}
         type="application/ld+json"
       />
 
@@ -205,8 +206,8 @@ async function DeveloperContent() {
         </h1>
         <p className="relative mt-4 max-w-2xl text-muted-foreground">
           {ar
-            ? "helmyharoon8 — مطوّر في Google Developer Program وGoogle Cloud Innovator. أبني وكلاء عرباً ينفّذون العمل فعلاً على أدوات الشركة، لا مجرد محادثة."
-            : "helmyharoon8 — a Google Developer Program member and Google Cloud Innovator, building Arabic agents that actually act on a company's tools instead of only chatting."}
+            ? "ZOOKA-AI — مطوّر في Google Developer Program وGoogle Cloud Innovator. نبني وكلاء عرباً ينفّذون العمل فعلاً على أدوات الشركة، لا مجرد محادثة. للتواصل: info@zooka-ai.com"
+            : "ZOOKA-AI — a Google Developer Program member and Google Cloud Innovator, building Arabic agents that actually act on a company's tools instead of only chatting. Work enquiries: info@zooka-ai.com"}
         </p>
         <div className="relative mt-6 flex flex-wrap gap-3">
           <a

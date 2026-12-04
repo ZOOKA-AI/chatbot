@@ -8,6 +8,7 @@ import { GoogleDriveConnectionControl } from "@/components/google-drive-connecti
 import { N8nConnectionControl } from "@/components/n8n-connection-control";
 import { OAuthConnectionControl } from "@/components/oauth-connection-control";
 import { TokenConnectionControl } from "@/components/token-connection-control";
+import { SmartConnectCenter } from "@/components/smart-connect/smart-connect-center";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { dirOf, fontOf, getLang } from "@/lib/i18n";
 import { getGoogleDriveCallbackFeedback } from "@/lib/integrations/google-drive/callback-feedback";
@@ -147,8 +148,8 @@ async function IntegrationsPage({
         </h1>
         <p className="text-muted-foreground text-sm">
           {isArabic
-            ? "يستخدم الوكيل Google Drive للقراءة، وGmail للبحث والقراءة والإرسال عند تفعيل الاتصال في مساحة العمل. لا تتوفر تكاملات Notion وShopify."
-            : "The Agent can use Google Drive read-only, and Gmail to search, read and send, when connected to this workspace. Notion and Shopify are unavailable."}
+            ? "يستخدم الوكيل Google Drive للقراءة، وGmail للبحث والقراءة والإرسال عند تفعيل الاتصال في مساحة العمل. بعد ربط الخدمة بمساحة العمل، يستطيع الوكيل أيضًا البحث في Notion وعرض المنتجات أو عدّ الطلبات في Shopify."
+            : "The Agent can use Google Drive read-only, and Gmail to search, read and send, when connected to this workspace. With a workspace connection, the Agent can also search Notion and list products or count orders in Shopify."}
         </p>
       </header>
 
@@ -158,7 +159,7 @@ async function IntegrationsPage({
           className="rounded-md border px-4 py-3 text-sm"
           data-testid="google-drive-callback-feedback"
           role={
-            googleDrive === "error" || googleDrive === "unavailable"
+            googleDrive === "error" || googleDrive === "unavailable" || googleDrive === "retry"
               ? "alert"
               : "status"
           }
@@ -177,6 +178,22 @@ async function IntegrationsPage({
           {oauthFeedback.text}
         </p>
       )}
+
+      <section
+        aria-label={isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}
+        className="flex flex-col gap-3 rounded-xl border p-3 sm:p-4"
+        data-testid="smart-connect-section"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="font-semibold text-lg">{isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}</h2>
+          <p className="text-muted-foreground text-sm">
+            {isArabic
+              ? "زر ربط واحد لكل خدمة: نختار طريقة الاتصال المناسبة، ونعرض الصلاحيات قبل الموافقة، ونتحقق بقراءة حية آمنة."
+              : "One Connect button per service: we pick the right way to connect, show the permissions before you approve, and verify with a safe live read."}
+          </p>
+        </div>
+        <SmartConnectCenter />
+      </section>
 
       <section
         aria-label={isArabic ? "حالة التكاملات" : "Integration status"}

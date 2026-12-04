@@ -33,14 +33,20 @@ import { useBilling } from "@/components/billing-provider";
 import { LiveSessionConsole } from "@/components/live-session-console";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { speakText, useVoiceMode } from "@/hooks/use-voice-mode";
-import { agentPresets } from "@/lib/ai/agent-presets";
+import { agentPresets, resolvePresetModelId } from "@/lib/ai/agent-presets";
+import { useModelAvailability } from "./ai-elements/use-model-availability";
 import {
   chatModels,
   DEFAULT_CHAT_MODEL,
   modelSupportsTools,
   modelsByProvider,
+  paidModelIds,
 } from "@/lib/ai/models";
-import { MAX_CHAT_TEXT_LENGTH, chatTextLimitMessage } from "@/lib/chat-input-limit";
+import {
+  MAX_CHAT_TEXT_LENGTH,
+  chatTextCounterState,
+  chatTextLimitMessage,
+} from "@/lib/chat-input-limit";
 import { AGENT_DRAFT_KEY, parseAgentDraft } from "@/lib/studio-media";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -101,6 +107,7 @@ function PureMultimodalInput({
   onRetry: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const availability = useModelAvailability();
   const { width } = useWindowSize();
   const { canUseAgentMode, hasAgentPlan, agentRunsRemaining, lang, isGuest } =
     useBilling();
@@ -132,18 +139,6 @@ function PureMultimodalInput({
         ? `متبقي ${agentRunsRemaining.toLocaleString(lang)} من تشغيلات الوكيل هذا الشهر.`
         : `${agentRunsRemaining.toLocaleString(lang)} agent runs remaining this month.`;
   }
-
-  const adjustHeight = useCallback(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "44px";
-    }
-  }, []);
-
-  useEffect(() => {
-    if (textareaRef.current) {
-      adjustHeight();
-    }
-  }, [adjustHeight]);
 
   const hasAutoFocused = useRef(false);
   useEffect(() => {
@@ -186,11 +181,10 @@ function PureMultimodalInput({
         }
       }
       setInput(finalValue);
-      adjustHeight();
     }
     // Only run once after hydration
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adjustHeight, localStorageInput, setInput, isGuest, messages.length]);
+  }, [localStorageInput, setInput, isGuest, messages.length]);
 
   useEffect(() => {
     setLocalStorageInput(input);
@@ -466,7 +460,7 @@ function PureMultimodalInput({
           }
         }}
       >
-        {agentMode && messages.length === 0 && (
+        {agentMode && availability.ready && messages.length === 0 && (
           <div className="grid gap-2" data-testid="agent-presets">
             <p className="px-2 text-sm font-medium">
               {lang === "ar"
@@ -477,19 +471,22 @@ function PureMultimodalInput({
               aria-label={
                 lang === "ar" ? "مهام الوكيل الجاهزة" : "Agent task templates"
               }
-              className="flex flex-wrap gap-2 px-2"
+              className="grid min-w-0 grid-cols-2 gap-2 px-2 sm:flex sm:flex-wrap"
             >
               {agentPresets.map((preset) => {
-                const modelName = chatModels.find(
-                  (model) => model.id === preset.modelId,
-                )?.name;
-
+                // A preset is only offered when this deployment can actually call one of its
+                // models; a refused id used to leave the button failing or silently rerouting.
+                const presetModelId = resolvePresetModelId(preset, availability.unavailable);
+                if (!presetModelId) {
+                  return null;
+                }
                 return (
                   <Button
+                    className="h-auto min-h-9 min-w-0 whitespace-normal text-center"
                     data-testid={`agent-preset-${preset.id}`}
                     key={preset.id}
                     onClick={() => {
-                      onModelChange?.(preset.modelId);
+                      onModelChange?.(presetModelId);
                       setInput(preset.prompt[lang]);
                       textareaRef.current?.focus();
                     }}
@@ -498,11 +495,6 @@ function PureMultimodalInput({
                     variant="outline"
                   >
                     {preset.label[lang]}
-                    {modelName ? (
-                      <span className="text-muted-foreground text-xs">
-                        · {modelName}
-                      </span>
-                    ) : null}
                   </Button>
                 );
               })}
@@ -565,9 +557,8 @@ function PureMultimodalInput({
         )}
         <div className="flex flex-row items-start gap-1 sm:gap-2">
           <PromptInputTextarea
-            className="grow resize-none border-0! border-none! bg-transparent p-2 text-base font-medium leading-relaxed text-foreground outline-none ring-0 [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 [&::-webkit-scrollbar]:hidden"
+            className="min-w-0 grow resize-none border-0! border-none! bg-transparent p-2 text-base font-medium leading-relaxed text-foreground outline-none ring-0 [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 [&::-webkit-scrollbar]:hidden"
             data-testid="multimodal-input"
-            disableAutoResize={true}
             maxHeight={200}
             minHeight={40}
             onChange={handleInput}
@@ -584,13 +575,36 @@ function PureMultimodalInput({
             rows={1}
             value={input}
           />
+          {chatTextCounterState(input.length) !== "hidden" ? (
+            <div
+              aria-live="polite"
+              className={cn(
+                "px-2 pb-1 text-end text-xs tabular-nums",
+                chatTextCounterState(input.length) === "over"
+                  ? "font-semibold text-destructive"
+                  : chatTextCounterState(input.length) === "warning"
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-muted-foreground"
+              )}
+              data-testid="chat-char-counter"
+            >
+              {input.length.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")} /{" "}
+              {MAX_CHAT_TEXT_LENGTH.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}
+              {chatTextCounterState(input.length) === "over"
+                ? lang === "ar"
+                  ? " — قسّم الرسالة"
+                  : " — split the message"
+                : null}
+            </div>
+          ) : null}
         </div>
         <PromptInputToolbar className="min-w-0 items-end gap-2 border-top-0! border-t-0! p-0 shadow-none dark:border-0 dark:border-transparent!">
           <PromptInputTools className="min-w-0 flex-1 flex-wrap gap-0 sm:gap-0.5">
             <Button
+              aria-label={lang === "ar" ? "الوكيل" : "Agent"}
               aria-pressed={agentMode}
               className={cn(
-                "h-8 gap-1.5 rounded-full px-3 font-semibold text-sm transition-all duration-200",
+                "h-8 gap-1 rounded-full px-2 font-semibold text-xs transition-all duration-200",
                 agentMode
                   ? "shadow-md shadow-primary/30"
                   : "border border-primary/40 text-primary hover:bg-primary/10"
@@ -680,6 +694,8 @@ function PureMultimodalInput({
             />
             <LiveSessionConsole lang={lang} slug={chatId} />
             <ModelSelectorCompact
+              availability={availability}
+              canUseAgentMode={canUseAgentMode}
               onModelChange={onModelChange}
               selectedModelId={selectedModelId}
             />
@@ -712,8 +728,8 @@ function PureMultimodalInput({
               data-testid="agent-mode-usage"
             >
               {lang === "ar"
-                ? `يستخدم هذا الطلب تشغيلاً من حصة مساحة العمل الشهرية. المتبقي: ${agentRunsRemaining.toLocaleString(lang)}.`
-                : `This request uses one workspace agent run. ${agentRunsRemaining.toLocaleString(lang)} remain this month.`}
+                ? `تشغيلات الوكيل المتبقية: ${agentRunsRemaining.toLocaleString(lang)}`
+                : `Agent runs left: ${agentRunsRemaining.toLocaleString(lang)}`}
             </p>
           ) : (
             <p
@@ -826,35 +842,56 @@ function PureAttachmentsButton({
 
 const AttachmentsButton = memo(PureAttachmentsButton);
 
+/**
+ * Why a model cannot be picked right now, in one short phrase.
+ *
+ * The picker used to filter unavailable models out silently, so the owner saw a list that looked
+ * complete while seven ids were missing, and asked why there was no way to choose a model. Every
+ * model is listed now, and an unavailable one says why.
+ */
+function modelBlockedReason(
+  modelId: string,
+  unavailable: ReadonlySet<string>,
+  canUseAgentMode: boolean
+): string | null {
+  if (unavailable.has(modelId)) return "البوابة لا تسمح بهذا النموذج";
+  return !canUseAgentMode && paidModelIds.has(modelId)
+    ? "يحتاج خطة مدفوعة"
+    : null;
+}
+
 function PureModelSelectorCompact({
+  availability,
+  canUseAgentMode,
   selectedModelId,
   onModelChange,
 }: {
+  availability: ReturnType<typeof useModelAvailability>;
+  canUseAgentMode: boolean;
   selectedModelId: string;
   onModelChange?: (modelId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/models/availability")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { unavailable?: unknown } | null) => {
-        if (!cancelled && Array.isArray(body?.unavailable)) {
-          setUnavailable(new Set(body.unavailable.filter((id): id is string => typeof id === "string")));
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { unavailable, fallbackId } = availability;
 
-  const selectedModel =
-    chatModels.find((m) => m.id === selectedModelId) ??
-    chatModels.find((m) => m.id === DEFAULT_CHAT_MODEL) ??
-    chatModels[0];
-  const [provider] = selectedModel.id.split("/");
+  const blockedCount = chatModels.filter((model) =>
+    modelBlockedReason(model.id, unavailable, canUseAgentMode)
+  ).length;
+  const routingOption = ROUTING_OPTIONS.find((option) => option.id === selectedModelId);
+  const selectedModel = routingOption
+    ? { id: routingOption.id, name: routingOption.name, provider: "routing", description: routingOption.description }
+    : (chatModels.find((m) => m.id === selectedModelId) ??
+      chatModels.find((m) => m.id === DEFAULT_CHAT_MODEL) ??
+      chatModels[0]);
+  // A remembered pick the gateway no longer serves is answered by the fallback model: name that one
+  // on the button instead of the model that is not actually running (production: "Claude Haiku 4.5"
+  // shown while gpt-4.1-mini answered every reply).
+  const substitute =
+    !routingOption && unavailable.has(selectedModel.id) && fallbackId
+      ? chatModels.find((m) => m.id === fallbackId) ?? null
+      : null;
+  const shownModel = substitute ?? selectedModel;
+  const [provider] = routingOption ? [undefined] : shownModel.id.split("/");
 
   // Provider display names
   const providerNames: Record<string, string> = {
@@ -873,20 +910,68 @@ function PureModelSelectorCompact({
           variant="ghost"
         >
           {provider && <ModelSelectorLogo provider={provider} />}
-          <ModelSelectorName>{selectedModel.name}</ModelSelectorName>
+          <ModelSelectorName
+            data-testid={substitute ? "model-substituted" : undefined}
+            title={substitute ? `${selectedModel.name} غير متاح حاليًا؛ يُجيب ${substitute.name}` : undefined}
+          >
+            {shownModel.name}
+          </ModelSelectorName>
         </Button>
       </ModelSelectorTrigger>
       <ModelSelectorContent>
         <ModelSelectorInput placeholder="Search models..." />
         <ModelSelectorList>
+          <ModelSelectorGroup heading="التوجيه التلقائي">
+            {ROUTING_OPTIONS.map((option) => (
+              <ModelSelectorItem
+                data-testid={`routing-${option.id.slice(6)}`}
+                key={option.id}
+                onSelect={() => {
+                  onModelChange?.(option.id);
+                  setCookie("chat-model", option.id);
+                  setOpen(false);
+                }}
+                value={`${option.id} ${option.name}`}
+              >
+                <ModelSelectorName title={option.description}>{option.name}</ModelSelectorName>
+                {option.id === selectedModel.id && <CheckIcon className="ml-auto size-4" />}
+              </ModelSelectorItem>
+            ))}
+          </ModelSelectorGroup>
+          <ModelSelectorGroup heading="النماذج">
+            <p
+              className="text-muted-foreground px-2 pb-1 text-xs"
+              data-testid="model-availability-summary"
+            >
+              {`${chatModels.length - blockedCount} متاح · ${blockedCount} محجوب، والسبب مكتوب على كل نموذج`}
+            </p>
+          </ModelSelectorGroup>
           {Object.entries(modelsByProvider).map(
             ([providerKey, providerModels]) => (
               <ModelSelectorGroup
                 heading={providerNames[providerKey] ?? providerKey}
                 key={providerKey}
               >
-                {providerModels.filter((model) => !unavailable.has(model.id)).map((model) => {
+                {providerModels.map((model) => {
                   const logoProvider = model.id.split("/")[0];
+                  const blocked = modelBlockedReason(model.id, unavailable, canUseAgentMode);
+                  if (blocked) {
+                    return (
+                      <ModelSelectorItem
+                        aria-disabled="true"
+                        data-testid={`model-blocked-${model.id}`}
+                        disabled
+                        key={model.id}
+                        value={`blocked ${model.id} ${model.name}`}
+                      >
+                        <ModelSelectorLogo provider={logoProvider} />
+                        <ModelSelectorName>{model.name}</ModelSelectorName>
+                        <span className="text-muted-foreground ml-auto text-[11px]">
+                          {blocked}
+                        </span>
+                      </ModelSelectorItem>
+                    );
+                  }
                   return (
                     <ModelSelectorItem
                       key={model.id}
@@ -915,6 +1000,15 @@ function PureModelSelectorCompact({
 }
 
 const ModelSelectorCompact = memo(PureModelSelectorCompact);
+
+/** Routing modes: the server picks the model; the run report shows which one and why. */
+const ROUTING_OPTIONS = [
+  { id: "route:auto", name: "تلقائي (AUTO)", description: "يختار الخادم النموذج حسب نوع المهمة وصعوبتها وتكلفتها" },
+  { id: "route:fast", name: "سريع (FAST)", description: "أولوية السرعة" },
+  { id: "route:balanced", name: "متوازن (BALANCED)", description: "توازن الجودة والتكلفة" },
+  { id: "route:powerful", name: "قوي (POWERFUL)", description: "أولوية جودة النتيجة ضمن خطتك" },
+  { id: "route:economy", name: "اقتصادي (ECONOMY)", description: "أقل تكلفة مناسبة للمهمة" },
+] as const;
 
 function PureStopButton({
   stop,

@@ -40,6 +40,8 @@ vi.mock("@/lib/db/queries", () => ({
   createStreamId: vi.fn(),
   deleteChatById: vi.fn(),
   trackWorkspaceUsage: vi.fn(),
+  reserveWorkspaceUsage: async () => ({ allowed: true, reservationId: "reservation-1", used: 0 }),
+  settleWorkspaceUsageReservation: vi.fn(),
 }));
 vi.mock("@/lib/saas/entitlements", () => ({ getWorkspaceEntitlements: async () => ({ canUseAgentMode: false, plan: "free" }) }));
 vi.mock("@/lib/saas/quota", () => ({ checkQuota: async () => ({ allowed: true }), recordUsage: vi.fn() }));
@@ -47,6 +49,7 @@ vi.mock("@/lib/ratelimit", () => ({ checkIpRateLimit: async () => {} }));
 vi.mock("@/lib/i18n", () => ({ getLang: async () => "en" }));
 vi.mock("@/lib/ai/models", () => ({
   allowedModelIds: new Set(["chat-model"]),
+  chatModels: [{ id: "chat-model" }],
   paidModelIds: new Set(),
   modelSupportsTools: () => false,
 }));
@@ -58,22 +61,35 @@ vi.mock("@/lib/ai/provider-diagnostics", () => ({
 }));
 vi.mock("@/lib/ai/generate-chat-title", () => ({ generateChatTitle: mocks.title }));
 vi.mock("@/lib/ai/private-image-messages", () => ({ resolvePrivateImageMessages: async (messages: unknown) => messages }));
-vi.mock("@/lib/ai/providers", () => ({ getLanguageModel: () => ({}) }));
+vi.mock("@/lib/ai/providers", () => ({
+  GATEWAY_FALLBACK_MODEL: "openai/gpt-4.1-mini",
+  getLanguageModel: () => ({}),
+  describeModelRoute: (id: string) => ({ provider: "test", expected: id }),
+  modelIdentityLine: (id: string) => `model ${id}`,
+}));
 vi.mock("@/lib/ai/tracing", () => ({
   createChatTracing: () => ({ flush: () => {}, streamText: mocks.model }),
 }));
 vi.mock("@/lib/db/agent-memory", () => ({ listAgentMemories: async () => [] }));
 vi.mock("@/lib/db/tenant-client", () => ({ runAfterResponseInTenant: async (_: unknown, fn: () => unknown) => fn() }));
 vi.mock("ai", async (importOriginal) => {
-  const actual = await importOriginal<object>();
+  const actual = await importOriginal<typeof import("ai")>();
   return {
     ...actual,
     convertToModelMessages: async (messages: unknown) => messages,
-    createUIMessageStream: (config: unknown) => { mocks.streams.push(config); return config; },
-    createUIMessageStreamResponse: async ({ stream }: { stream: { execute: (arg: unknown) => Promise<void> } }) => {
-      await stream.execute({ writer: { write: (data: unknown) => mocks.writes.push(data), merge: () => {} } });
-      return new Response("ok");
+    createUIMessageStream: (config: Parameters<typeof actual.createUIMessageStream>[0]) => {
+      mocks.streams.push(config);
+      return actual.createUIMessageStream(config);
     },
+    createUIMessageStreamResponse: ({ stream }: { stream: ReadableStream }) =>
+      actual.createUIMessageStreamResponse({
+        stream: stream.pipeThrough(new TransformStream({
+          transform(chunk, controller) {
+            mocks.writes.push(chunk);
+            controller.enqueue(chunk);
+          },
+        })),
+      }),
   };
 });
 
@@ -95,7 +111,11 @@ beforeEach(() => {
   mocks.chat.mockResolvedValue(null);
   mocks.prior.mockResolvedValue([]);
   mocks.title.mockResolvedValue(null);
-  mocks.model.mockReturnValue({ toUIMessageStream: () => ({}) });
+  mocks.model.mockReturnValue({
+    toUIMessageStream: () => (async function* () {})(),
+    response: Promise.resolve({ modelId: "chat-model" }),
+    totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
+  });
 });
 
 describe("chat POST secret handling", () => {
@@ -103,6 +123,7 @@ describe("chat POST secret handling", () => {
     const { POST } = await import("@/app/(chat)/api/chat/route");
     const response = await POST(post({ message: message(), secretDetectionEnabled: false }));
     expect(response.status).toBe(200);
+    await response.text();
     expect(mocks.enabled).toHaveBeenCalledWith("org-1");
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org-1", createdBy: "user-1", value: secret }));
     for (const payload of [mocks.saveMessages.mock.calls, mocks.title.mock.calls, mocks.model.mock.calls, mocks.writes]) {
@@ -117,6 +138,7 @@ describe("chat POST secret handling", () => {
     mocks.prior.mockResolvedValue([{ id: "old", chatId: id, role: "user", parts: message().parts, attachments: [], createdAt: new Date() }]);
     const response = await POST(post({ messages: [message()], history: [message()] }));
     expect(response.status).toBe(200);
+    await response.text();
     expect(mocks.create).toHaveBeenCalledTimes(1);
     for (const payload of [mocks.updateMessage.mock.calls, mocks.model.mock.calls, mocks.streams, mocks.writes]) {
       expect(JSON.stringify(payload)).not.toContain(secret);
@@ -129,6 +151,7 @@ describe("chat POST secret handling", () => {
     mocks.enabled.mockResolvedValue(false);
     const response = await POST(post({ message: message(), secretDetectionEnabled: true }));
     expect(response.status).toBe(200);
+    await response.text();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(JSON.stringify(mocks.saveMessages.mock.calls)).toContain(secret);
     expect(JSON.stringify(mocks.title.mock.calls)).toContain(secret);
@@ -161,5 +184,28 @@ describe("chat POST secret handling", () => {
     expect(await response.text()).not.toContain(secret);
     expect(mocks.saveChat).not.toHaveBeenCalled();
     expect(mocks.model).not.toHaveBeenCalled();
+  });
+});
+
+describe("chat read-only write incident", () => {
+  const readOnly = () => new Error("private database detail", { cause: { code: "25006" } });
+
+  it("returns a retryable response if the initial save is rejected", async () => {
+    const { POST } = await import("@/app/(chat)/api/chat/route");
+    mocks.saveMessages.mockRejectedValueOnce(readOnly());
+    const response = await POST(post({ message: message() }));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("30");
+    expect(await response.json()).toMatchObject({ cause: "database_temporarily_read_only" });
+    expect(mocks.model).not.toHaveBeenCalled();
+  });
+
+  it("sends the localized retry code in the stream if storing the reply fails", async () => {
+    const { POST } = await import("@/app/(chat)/api/chat/route");
+    mocks.saveMessages.mockResolvedValueOnce(undefined).mockRejectedValueOnce(readOnly());
+    const response = await POST(post({ message: message() }));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('"errorText":"database_temporarily_read_only"');
+    expect(mocks.saveMessages).toHaveBeenCalledTimes(2);
   });
 });

@@ -69,6 +69,33 @@ export function StudioConsole() {
   const [aspect, setAspect] = useState<"9:16" | "1:1" | "16:9">("9:16");
   const [sceneSeconds, setSceneSeconds] = useState(2);
   const [narration, setNarration] = useState("");
+  // Real readiness of the local ffmpeg engine (#340): edit, render and
+  // narration all run through ffmpeg, so they are disabled when it is missing
+  // instead of failing with "spawn ffmpeg ENOENT" after a click.
+  const [localEngine, setLocalEngine] = useState<{ ready: boolean; detail: string | null } | null>(null);
+  const [ttsReady, setTtsReady] = useState(false);
+  const [readinessAttempt, setReadinessAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/studio/providers")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { providers?: { provider: string; ready: boolean; detail?: string | null }[] } | null) => {
+        if (cancelled) return;
+        const row = data?.providers?.find((p) => p.provider === "local-ffmpeg");
+        setLocalEngine(row ? { ready: row.ready === true, detail: row.detail ?? null } : { ready: false, detail: null });
+      })
+      .catch(() => { if (!cancelled) setLocalEngine({ ready: false, detail: null }); });
+    fetch("/api/studio/tts")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { tts?: { ready?: boolean } } | null) => {
+        if (!cancelled) setTtsReady(data?.tts?.ready === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [readinessAttempt]);
+  const localBlocked = localEngine?.ready !== true;
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -190,6 +217,19 @@ export function StudioConsole() {
         </p>
       </header>
 
+      {localBlocked || !ttsReady ? (
+        <div className="flex items-center gap-2 text-xs opacity-70" role="status">
+          <span>بعض المحركات غير متاحة أو لم يكتمل فحصها.</span>
+          <button type="button" className="underline" onClick={() => {
+            setLocalEngine(null);
+            setTtsReady(false);
+            setReadinessAttempt((attempt) => attempt + 1);
+          }}>
+            إعادة فحص المحركات
+          </button>
+        </div>
+      ) : null}
+
       <nav className="flex flex-wrap gap-2">
         {TABS.map((entry) => (
           <button
@@ -260,12 +300,13 @@ export function StudioConsole() {
       {tab === "images" && (
         <section className="flex flex-col gap-2 rounded border border-white/10 p-3">
           <h2 className="text-xs font-semibold opacity-70">تعديل الصورة المختارة</h2>
+          {localEngine?.ready === false ? <EngineMissingNotice detail={localEngine.detail} /> : null}
           <div className="flex flex-wrap gap-2">
             {SIZE_PRESETS.map((preset) => (
               <button
                 key={preset.label}
                 type="button"
-                disabled={busy}
+                disabled={busy || localBlocked}
                 onClick={() => edit({ op: "resize", width: preset.width, height: preset.height })}
                 className="rounded border border-white/25 px-2 py-1 text-xs"
               >
@@ -274,7 +315,7 @@ export function StudioConsole() {
             ))}
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || localBlocked}
               onClick={() => edit({ op: "crop", width: 800, height: 800, x: 0, y: 0 })}
               className="rounded border border-white/25 px-2 py-1 text-xs"
             >
@@ -290,7 +331,7 @@ export function StudioConsole() {
             />
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || localBlocked}
               onClick={() => edit({ op: "text", text: caption, size: 64, color: "white", y: 40 })}
               className="rounded px-2 py-1 text-xs"
               style={{ background: "#A23B72" }}
@@ -313,7 +354,7 @@ export function StudioConsole() {
             </select>
             <button
               type="button"
-              disabled={busy || !logoId}
+              disabled={busy || !logoId || localBlocked}
               onClick={() => logoId && edit({ op: "logo", logoAssetId: logoId, scale: 0.2, corner: "br" })}
               className="rounded border border-white/25 px-2 py-1 text-xs"
             >
@@ -342,6 +383,7 @@ export function StudioConsole() {
       {tab === "video" && (
         <section className="flex flex-col gap-2 rounded border border-white/10 p-3">
           <h2 className="text-xs font-semibold opacity-70">إنتاج فيديو MP4 من صورك (ffmpeg)</h2>
+          {localEngine?.ready === false ? <EngineMissingNotice detail={localEngine.detail} /> : null}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="flex items-center gap-1">
               المقاس
@@ -368,7 +410,7 @@ export function StudioConsole() {
             </label>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || localBlocked}
               onClick={render}
               className="rounded px-3 py-1.5 text-xs"
               style={{ background: "#2E86AB" }}
@@ -388,13 +430,14 @@ export function StudioConsole() {
             />
             <button
               type="button"
-              disabled={busy || narration.trim().length < 2}
+              disabled={busy || narration.trim().length < 2 || localBlocked || !ttsReady}
               onClick={narrate}
               className="rounded border border-white/25 px-2 py-1 text-xs"
             >
               توليد التعليق الصوتي
             </button>
           </div>
+          {!ttsReady ? <p className="text-[11px] opacity-60">التعليق الصوتي غير متاح حتى ينجح فحص المحرك والصوت.</p> : null}
           <div className="flex flex-wrap gap-3">
             {videos.map((asset) => (
               <div key={asset.id} className="flex w-56 flex-col gap-1 rounded border border-white/10 p-1">
@@ -473,6 +516,14 @@ const GENERATE_ERRORS: Record<string, string> = {
  * Prompt-to-image, shown only with the providers' real state: a ready free tier gets a button, and
  * anything else shows the exact blocker instead of a button that would fail.
  */
+function EngineMissingNotice({ detail }: { detail: string | null }) {
+  return (
+    <p className="rounded border border-amber-500/40 px-2 py-1 text-amber-300 text-xs" role="status">
+      محرك التحرير المحلي غير متاح على هذا الخادم (engine_missing){detail ? ` — ${detail}` : ""}. التعديل والفيديو والتعليق الصوتي معطّلة حتى يُثبَّت.
+    </p>
+  );
+}
+
 function AiImagePanel({ onCreated }: { onCreated: () => Promise<void> }) {
   const [providers, setProviders] = useState<ProviderRow[] | null>(null);
   const [prompt, setPrompt] = useState("");

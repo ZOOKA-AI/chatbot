@@ -28,6 +28,10 @@ const nextConfig: NextConfig = {
       "./node_modules/playwright-core/browsers.json",
       "./node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/browsers.json",
     ],
+    // The PDF exporter embeds a real Arabic font read from disk at request time. Tracing cannot
+    // see a path built with path.join, so the font is listed explicitly or /api/export would fail
+    // at runtime with ENOENT while every test passes locally.
+    "/api/export": ["./assets/fonts/**"],
   },
   outputFileTracingExcludes: {
     "*": ["public/videos/**"],
@@ -69,6 +73,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/privacy-policy", destination: "/privacy", permanent: true },
       { source: "/terms-of-use", destination: "/terms", permanent: true },
+      // Google OAuth verification checks a terms-of-service URL; /terms-of-use was covered
+      // but /terms-of-service returned a hard 404 on every host.
+      { source: "/terms-of-service", destination: "/terms", permanent: true },
     ];
   },
   images: {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ConfirmDestructiveAction } from "@/components/confirm-destructive-action";
 import { Button } from "@/components/ui/button";
 import { loadIntegrationStatus } from "@/lib/integrations/status-fetch";
 
@@ -154,9 +155,22 @@ export function TokenConnectionControl({
             {isArabic ? "متصل" : "Connected"}
             {status.accountName ? ` · ${status.accountName}` : ""}
           </span>
-          <Button disabled={busy} onClick={disconnect} size="sm" variant="outline">
-            {isArabic ? "فصل" : "Disconnect"}
-          </Button>
+          <ConfirmDestructiveAction
+            confirmLabel={isArabic ? "فصل" : "Disconnect"}
+            description={
+              isArabic
+                ? `سيُزال اتصال ${label} من مساحة العمل.`
+                : `The ${label} connection will be removed from this workspace.`
+            }
+            disabled={busy}
+            lang={lang}
+            onConfirm={() => void disconnect()}
+            title={isArabic ? `فصل ${label}؟` : `Disconnect ${label}?`}
+          >
+            <Button disabled={busy} size="sm" variant="destructive">
+              {isArabic ? "فصل" : "Disconnect"}
+            </Button>
+          </ConfirmDestructiveAction>
         </div>
       ) : showForm ? (
         <div className="flex w-full flex-col gap-2">
