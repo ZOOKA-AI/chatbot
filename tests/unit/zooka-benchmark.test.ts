@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BENCHMARK_TASKS,
   decideVersion,
@@ -37,32 +37,37 @@ describe("ZOOKA benchmark harness", () => {
   });
 
   it("stops before crossing the cost ceiling and marks the run incomplete", async () => {
-    const report = await runBenchmark("zooka-2.0", answer([], 0.4), {
+    const generate = vi.fn(answer([], 0.4));
+    const report = await runBenchmark("zooka-2.0", generate, {
       maxCostUsd: 1,
+      maxTaskCostUsd: 0.4,
     });
     expect(report.stoppedForBudget).toBe(true);
-    expect(report.results.length).toBe(3);
+    expect(report.results).toHaveLength(2);
+    expect(report.totalCostUsd).toBe(0.8);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls[0]).toEqual([BENCHMARK_TASKS[0].prompt, { maxCostUsd: 0.4 }]);
   });
 
   it("allows a new version only for a measured, non-regressing gain", async () => {
     const current = await runBenchmark(
       "zooka-2.0",
       answer(["code-ts", "gulf-dialect"]),
-      { maxCostUsd: 1 }
+      { maxCostUsd: 1, maxTaskCostUsd: 0.02 }
     );
     const better = await runBenchmark("zooka-2.5", answer([]), {
-      maxCostUsd: 1,
+      maxCostUsd: 1, maxTaskCostUsd: 0.02,
     });
     const same = await runBenchmark(
       "zooka-2.5",
       answer(["code-ts", "gulf-dialect"]),
-      { maxCostUsd: 1 }
+      { maxCostUsd: 1, maxTaskCostUsd: 0.02 }
     );
     const traded = await runBenchmark("zooka-2.5", answer(["ar-capital"]), {
-      maxCostUsd: 1,
+      maxCostUsd: 1, maxTaskCostUsd: 0.02,
     });
     const pricey = await runBenchmark("zooka-2.5", answer([], 0.01), {
-      maxCostUsd: 1,
+      maxCostUsd: 1, maxTaskCostUsd: 0.02,
     });
 
     expect(decideVersion(current, better).allowed).toBe(true);
@@ -80,9 +85,43 @@ describe("ZOOKA benchmark harness", () => {
       async () => {
         throw new Error("provider 500");
       },
-      { maxCostUsd: 1 }
+      { maxCostUsd: 1, maxTaskCostUsd: 0.02 }
     );
     expect(report.quality).toBe(0);
     expect(report.results[0].error).toBe("provider 500");
+    expect(report.costVerified).toBe(false);
+    expect(report.results).toHaveLength(1);
+  });
+
+  it("never promotes from a different manifest or incomplete fixed report", async () => {
+    const options = { maxCostUsd: 1, maxTaskCostUsd: 0.02 };
+    const current = await runBenchmark("older", answer(["gulf-dialect"]), options);
+    const candidate = await runBenchmark("newer", answer(), options);
+    const changed = structuredClone(BENCHMARK_TASKS);
+    changed[0].checks = [{ kind: "includes", value: "" }];
+    const altered = await runBenchmark("newer", answer(), { ...options, tasks: changed });
+    expect(decideVersion(current, altered).reason).toBe("different_benchmark_set");
+    expect(decideVersion(current, {
+      ...candidate,
+      results: candidate.results.slice(1),
+    }).reason).toBe("incomplete_run");
+  });
+
+  it("stops dispatch if a provider cannot honor or verify the admitted cost", async () => {
+    const options = { maxCostUsd: 1, maxTaskCostUsd: 0.25 };
+    const over = vi.fn(answer([], 0.3));
+    const exceeded = await runBenchmark("newer", over, options);
+    expect(exceeded.stoppedForBudget).toBe(true);
+    expect(exceeded.results[0].error).toBe("provider_cost_exceeds_bound");
+    expect(over).toHaveBeenCalledTimes(1);
+    const invalid = vi.fn(answer([], NaN));
+    const unknown = await runBenchmark("newer", invalid, options);
+    expect(unknown.costVerified).toBe(false);
+    expect(unknown.results[0].error).toBe("invalid_provider_cost");
+    expect(invalid).toHaveBeenCalledTimes(1);
+    await expect(runBenchmark("newer", over, {
+      maxCostUsd: 1, maxTaskCostUsd: Infinity,
+    })).rejects.toThrow("invalid_benchmark_budget");
+    expect(over).toHaveBeenCalledTimes(1);
   });
 });

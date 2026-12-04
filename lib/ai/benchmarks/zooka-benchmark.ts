@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * ZOOKA benchmark harness and versioning rule (owner order ZOOKA_NATIVE_MODEL_FAMILY, 2026-12-04).
  *
@@ -7,7 +9,7 @@
  * whether a candidate profile may replace the current one.
  *
  * Running it against real providers costs money, so the runner takes the generator as an argument and
- * a hard cost ceiling; nothing here calls a provider on its own.
+ * a per-call bound and a run budget; nothing here calls a provider on its own.
  */
 
 export type BenchmarkCategory =
@@ -89,6 +91,19 @@ export const BENCHMARK_TASKS: BenchmarkTask[] = [
   },
 ];
 
+function benchmarkSignature(tasks: readonly BenchmarkTask[]): string {
+  const content = tasks.map(({ id, category, prompt, checks }) => [
+    id,
+    category,
+    prompt,
+    checks.map(({ kind, value }) => [kind, value]),
+  ]);
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+const FIXED_BENCHMARK_SIGNATURE = benchmarkSignature(BENCHMARK_TASKS);
+const MICROS_PER_DOLLAR = 1_000_000;
+
 function compile(pattern: string): RegExp {
   // Support the inline (?i) / (?m) prefixes used above without trusting arbitrary flags.
   const match = /^\(\?([im]+)\)/.exec(pattern);
@@ -118,46 +133,85 @@ export type TaskResult = {
 export type BenchmarkReport = {
   profileId: string;
   setVersion: number;
+  setSignature: string;
   results: TaskResult[];
   /** Share of tasks passed, 0–1. */
   quality: number;
   medianLatencyMs: number;
+  /** Known provider cost. A false costVerified means the cost may be incomplete. */
   totalCostUsd: number;
+  costVerified: boolean;
   stoppedForBudget: boolean;
 };
 
 /**
- * Runs the fixed set through `generate`, stopping before any task that would cross `maxCostUsd`
- * (an unfinished run cannot be used to promote a version).
+ * The caller supplies a conservative upper bound per task. A billable adapter
+ * must reserve its shared budget and enforce this bound before dispatching.
+ * This runner admits tasks only when the declared bound fits its run budget.
  */
 export async function runBenchmark(
   profileId: string,
-  generate: (prompt: string) => Promise<Generation>,
-  options: { maxCostUsd: number; tasks?: BenchmarkTask[]; now?: () => number }
+  generate: (prompt: string, limit: { maxCostUsd: number }) => Promise<Generation>,
+  options: {
+    maxCostUsd: number;
+    maxTaskCostUsd: number;
+    tasks?: readonly BenchmarkTask[];
+    now?: () => number;
+  }
 ): Promise<BenchmarkReport> {
-  const tasks = options.tasks ?? BENCHMARK_TASKS;
-  const now = options.now ?? (() => Date.now());
+  const maxCostMicros = Math.floor(options.maxCostUsd * MICROS_PER_DOLLAR);
+  const maxTaskCostMicros = Math.ceil(options.maxTaskCostUsd * MICROS_PER_DOLLAR);
+  if (
+    !Number.isSafeInteger(maxCostMicros) ||
+    maxCostMicros < 0 ||
+    !Number.isSafeInteger(maxTaskCostMicros) ||
+    maxTaskCostMicros < 0 ||
+    options.maxTaskCostUsd < 0
+  ) {
+    throw new RangeError("invalid_benchmark_budget");
+  }
+
+  const tasks = structuredClone(options.tasks ?? BENCHMARK_TASKS);
+  const setSignature = benchmarkSignature(tasks);
+  const now = options.now ?? Date.now;
   const results: TaskResult[] = [];
-  let spent = 0;
+  let spentMicros = 0;
+  let totalCostUsd = 0;
+  let costVerified = true;
   let stoppedForBudget = false;
 
   for (const task of tasks) {
-    if (spent >= options.maxCostUsd) {
+    if (maxTaskCostMicros > maxCostMicros - spentMicros) {
       stoppedForBudget = true;
       break;
     }
     const started = now();
     try {
-      const generation = await generate(task.prompt);
-      spent += Math.max(0, generation.costUsd);
+      const generation = await generate(task.prompt, {
+        maxCostUsd: options.maxTaskCostUsd,
+      });
+      const costMicros = Math.ceil(generation.costUsd * MICROS_PER_DOLLAR);
+      if (!Number.isSafeInteger(costMicros) || generation.costUsd < 0) {
+        throw new Error("invalid_provider_cost");
+      }
+      totalCostUsd += generation.costUsd;
+      spentMicros += costMicros;
+      const exceededBound = generation.costUsd > options.maxTaskCostUsd;
       results.push({
         id: task.id,
         category: task.category,
-        passed: passes(task, generation.text),
+        passed: !exceededBound && passes(task, generation.text),
         latencyMs: now() - started,
         costUsd: generation.costUsd,
+        ...(exceededBound ? { error: "provider_cost_exceeds_bound" } : {}),
       });
+      if (exceededBound) {
+        stoppedForBudget = true;
+        break;
+      }
     } catch (error) {
+      // The adapter may have incurred a charge even if its request failed.
+      costVerified = false;
       results.push({
         id: task.id,
         category: task.category,
@@ -166,6 +220,7 @@ export async function runBenchmark(
         costUsd: 0,
         error: error instanceof Error ? error.message.slice(0, 200) : "error",
       });
+      break;
     }
   }
 
@@ -175,6 +230,7 @@ export async function runBenchmark(
   return {
     profileId,
     setVersion: BENCHMARK_SET_VERSION,
+    setSignature,
     results,
     quality: tasks.length
       ? results.filter((result) => result.passed).length / tasks.length
@@ -182,7 +238,8 @@ export async function runBenchmark(
     medianLatencyMs: latencies.length
       ? latencies[Math.floor(latencies.length / 2)]
       : 0,
-    totalCostUsd: Number(spent.toFixed(6)),
+    totalCostUsd,
+    costVerified,
     stoppedForBudget,
   };
 }
@@ -204,10 +261,28 @@ export function decideVersion(
 ): VersionDecision {
   const minGain = options.minGain ?? 0.05;
   const maxCostGrowth = options.maxCostGrowth ?? 0.25;
-  if (current.setVersion !== candidate.setVersion)
+  if (
+    current.setVersion !== BENCHMARK_SET_VERSION ||
+    candidate.setVersion !== BENCHMARK_SET_VERSION ||
+    current.setSignature !== FIXED_BENCHMARK_SIGNATURE ||
+    candidate.setSignature !== FIXED_BENCHMARK_SIGNATURE
+  ) {
     return { allowed: false, reason: "different_benchmark_set" };
-  if (candidate.stoppedForBudget || current.stoppedForBudget)
+  }
+  if (
+    !current.costVerified ||
+    !candidate.costVerified ||
+    [current, candidate].some(({ results, stoppedForBudget }) =>
+      stoppedForBudget ||
+      results.length !== BENCHMARK_TASKS.length ||
+      results.some((result, index) =>
+        result.id !== BENCHMARK_TASKS[index].id ||
+        result.category !== BENCHMARK_TASKS[index].category
+      )
+    )
+  ) {
     return { allowed: false, reason: "incomplete_run" };
+  }
   if (candidate.quality < current.quality + minGain)
     return { allowed: false, reason: "no_measurable_gain" };
   const passedBefore = new Set(
@@ -219,7 +294,6 @@ export function decideVersion(
   if (regressed.length > 0)
     return { allowed: false, reason: `regressed:${regressed.join(",")}` };
   if (
-    current.totalCostUsd > 0 &&
     candidate.totalCostUsd > current.totalCostUsd * (1 + maxCostGrowth)
   ) {
     return { allowed: false, reason: "cost_growth" };
