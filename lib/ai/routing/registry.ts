@@ -69,8 +69,14 @@ export function delistedModelIds(): string[] {
   return MODEL_REGISTRY.filter((model) => !model.listed).map((model) => model.id);
 }
 
-/** USD for a call, or null when the price is unknown. */
+/** Catalog price estimate in USD for valid token counts and a known price. */
 export function costUsd(modelId: string, inputTokens: number, outputTokens: number): number | null {
+  if (
+    !Number.isSafeInteger(inputTokens) || inputTokens < 0 ||
+    !Number.isSafeInteger(outputTokens) || outputTokens < 0
+  ) {
+    return null;
+  }
   const model = registryModel(modelId);
   if (!model || model.inUsdPerMTok === null || model.outUsdPerMTok === null) return null;
   return (inputTokens * model.inUsdPerMTok + outputTokens * model.outUsdPerMTok) / 1_000_000;

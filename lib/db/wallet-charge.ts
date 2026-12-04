@@ -85,6 +85,12 @@ export async function chargeAllowanceThenCredits({
   weighted: number;
   key?: string;
 }): Promise<SpendResult> {
+  if (!Number.isFinite(weighted) || weighted < 0) {
+    return { ok: false, remaining: null, creditBalance: null };
+  }
+  if (weighted === 0) {
+    return { ok: true, source: "allowance", remaining: null };
+  }
   const allowance = await chargeWallet({ organizationId, weighted });
   if (allowance.ok) {
     return { ok: true, source: "allowance", remaining: allowance.remaining };

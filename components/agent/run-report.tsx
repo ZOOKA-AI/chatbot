@@ -62,7 +62,7 @@ export function RunReportPanel({
             <span dir="ltr">{report.routing.reason}</span>
             {" — "}التكلفة التقديرية:{" "}
             <span dir="ltr">{report.routing.estimatedCostUsd === null ? "—" : `$${report.routing.estimatedCostUsd.toFixed(5)}`}</span>
-            {" — "}الفعلية:{" "}
+            {" — "}تقدير حسب التوكنات المسجّلة:{" "}
             <span dir="ltr" data-testid="actual-cost">
               {report.routing.actualCostUsd === null ? "—" : `$${report.routing.actualCostUsd.toFixed(5)}`}
               {report.routing.inputTokens !== null ? ` (${report.routing.inputTokens}+${report.routing.outputTokens} tokens)` : ""}

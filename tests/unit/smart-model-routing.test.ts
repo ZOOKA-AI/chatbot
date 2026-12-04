@@ -35,6 +35,13 @@ describe("registry", () => {
     assert.equal(costUsd("openai/gpt-4.1-mini", 1_000_000, 0), 0.4);
     assert.equal(costUsd("google/gemini-3-pro-preview", 10, 10), null);
   });
+  test("cost stays unknown when token counts are invalid", () => {
+    for (const invalid of [-1, NaN, Infinity, 1.5]) {
+      assert.equal(costUsd("openai/gpt-4.1-mini", invalid, 100), null);
+      assert.equal(costUsd("openai/gpt-4.1-mini", 100, invalid), null);
+    }
+    assert.equal(costUsd("openai/gpt-4.1-mini", 0, 0), 0);
+  });
 });
 
 describe("classifier", () => {
@@ -68,6 +75,13 @@ describe("router", () => {
     assert.ok(codingModel.quality >= simpleModel.quality, `${coding.modelId} vs ${simple.modelId}`);
     // claude-haiku-4.5 is refused by the free-tier gateway account, so the free plan gets gpt-4.1-mini.
     assert.equal(coding.modelId, "openai/gpt-4.1-mini");
+  });
+  test("AUTO chooses the cheapest model that meets the task tier", () => {
+    const simple = routeModel(base("hello"));
+    assert.equal(simple.modelId, "groq/gpt-oss-20b");
+    assert.match(simple.reason, /cheapest model meeting the economy tier/);
+    const vision = routeModel({ ...base("hello"), task: classifyTask({ text: "hello", hasImage: true }) });
+    assert.equal(registryModel(vision.modelId)?.vision, true);
   });
   test("never picks a delisted, tool-less or paid model on a free plan", () => {
     for (const mode of ["auto", "fast", "balanced", "powerful", "economy"] as const) {

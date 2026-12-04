@@ -156,11 +156,18 @@ export function routeModel(input: RouteInput): RouteDecision {
       why = "balanced: balanced tier, best quality per dollar";
       break;
     default: {
-      const target = TIER_RANK[autoTier(input.task)];
+      const targetTier = autoTier(input.task);
+      const target = TIER_RANK[targetTier];
+      const shortfall = (model: RegistryModel) => Math.max(0, target - TIER_RANK[model.tier]);
       ordered = [...eligible].sort(
-        (a, b) => Math.abs(TIER_RANK[a.tier] - target) - Math.abs(TIER_RANK[b.tier] - target) || b.quality - a.quality || cost(a) - cost(b),
+        (a, b) => shortfall(a) - shortfall(b) || cost(a) - cost(b) || b.quality - a.quality,
       );
-      why = `auto: ${input.task.type} (${input.task.complexity}) -> ${autoTier(input.task)} tier`;
+      why = shortfall(ordered[0]) === 0
+        ? `auto: ${input.task.type} (${input.task.complexity}); cheapest model meeting the ${targetTier} tier`
+        : `auto: ${input.task.type} (${input.task.complexity}); no eligible ${targetTier} model, using the best available tier`;
+      if (!Number.isFinite(cost(ordered[0]))) {
+        why += "; price unavailable";
+      }
     }
   }
 
