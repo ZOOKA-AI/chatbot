@@ -1,7 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { runScheduler } from "@/lib/agents/scheduler";
-import { enqueueDailyEvolution } from "@/lib/evolution/daily-trigger";
+import { runScheduler, schedulerConfig } from "@/lib/agents/scheduler";
+import {
+  enqueueDailyEvolution,
+  type EnqueueOutcome,
+  evolutionWorkspaces,
+  findPreviousPendingEvolution,
+} from "@/lib/evolution/daily-trigger";
 import { runOwnedTask } from "@/lib/agents/run-owned-task";
 import { PlatformUnavailable } from "@/lib/db/platform-client";
 
@@ -39,22 +44,17 @@ async function POSTHandler(request: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    // The platform's own clock: queue today's evolution cycle for enrolled workspaces (once per
-    // Dubai date), then dispatch. No chat session is involved in either step.
-    const evolution = await enqueueDailyEvolution();
-    // Run each enrolled workspace's queued cycle inside its own tenant transaction. This works on the
-    // production database, where the cross-tenant pass below is closed by design.
-    const evolutionRuns: unknown[] = [];
-    for (const item of evolution) {
-      if (item.status !== "queued" || !item.taskId) continue;
-      evolutionRuns.push(
-        await runOwnedTask(item.organizationId, item.taskId).catch((error: unknown) => ({
-          ok: false,
-          taskId: item.taskId,
-          error: error instanceof Error ? error.message.slice(0, 120) : "run_failed",
-        }))
-      );
-    }
+    const now = new Date();
+    const workspaces = evolutionWorkspaces();
+    const evolution = await enqueueDailyEvolution(workspaces, now);
+    const evolutionRuns = await dispatchEvolution(evolution);
+    // Today's cycle goes first. Recover a bounded number of already-queued jobs from yesterday.
+    const evolutionRecovery = await findPreviousPendingEvolution(
+      workspaces,
+      now,
+      schedulerConfig().batchSize
+    );
+    evolutionRuns.push(...(await dispatchEvolution(evolutionRecovery)));
     let result: unknown;
     try {
       result = await runScheduler();
@@ -66,7 +66,7 @@ async function POSTHandler(request: Request) {
       result = { ran: false, reason: error.message };
     }
     return Response.json(
-      { result, evolution, evolutionRuns },
+      { result, evolution, evolutionRecovery, evolutionRuns },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
@@ -83,6 +83,24 @@ async function POSTHandler(request: Request) {
     }
     return Response.json({ error: "scheduler_failed", detail: message.slice(0, 300) }, { status: 500 });
   }
+}
+
+/** Run the known tasks in their own workspace even when the platform pass is unavailable. */
+async function dispatchEvolution(outcomes: EnqueueOutcome[]) {
+  const runs: unknown[] = [];
+  for (const { organizationId, status, taskId } of outcomes) {
+    if (!taskId || (status !== "queued" && status !== "pending_recovery")) {
+      continue;
+    }
+    runs.push(
+      await runOwnedTask(organizationId, taskId).catch((error: unknown) => ({
+        ok: false,
+        taskId,
+        error: error instanceof Error ? error.message.slice(0, 120) : "run_failed",
+      }))
+    );
+  }
+  return runs;
 }
 
 export const POST = POSTHandler;
