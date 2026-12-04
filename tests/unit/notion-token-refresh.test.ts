@@ -13,15 +13,35 @@ import {
 
 vi.mock("server-only", () => ({}));
 
-const { execute, fetchReads, guardedFetch, transaction } = vi.hoisted(() => ({
+const {
+  execute,
+  fetchReads,
+  guardedFetch,
+  runInTenantTransaction,
+  transaction,
+} = vi.hoisted(() => ({
   execute: vi.fn(),
   fetchReads: vi.fn(),
   guardedFetch: vi.fn(),
+  runInTenantTransaction: vi.fn(),
   transaction: vi.fn(),
 }));
-vi.mock("@/lib/db/queries", () => ({ db: { execute, transaction } }));
+vi.mock("@/lib/db/queries", () => ({
+  db: new Proxy(
+    { execute, transaction },
+    {
+      get(target, property) {
+        const active = commanderActiveDb();
+        const handle = (active ?? target) as Record<PropertyKey, unknown>;
+        return handle[property];
+      },
+    }
+  ),
+}));
+vi.mock("@/lib/db/tenant-client", () => ({ runInTenantTransaction }));
 vi.mock("@/lib/studio/outbound-guard", () => ({ guardedFetch }));
 
+import { commanderActiveDb, runWithCommanderDb } from "@/lib/db/tenant-context";
 import {
   decryptTokens,
   encryptTokens,
@@ -37,6 +57,7 @@ import {
 } from "@/lib/integrations/connectors/execute";
 
 const workspace = "workspace-a";
+const connectionScope = { workspaceId: workspace };
 const original: IntegrationTokens = {
   accessToken: "fixture-access-a",
   connectedVia: "oauth",
@@ -70,6 +91,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   vi.stubEnv("NOTION_CLIENT_ID", "test-id");
   vi.stubEnv("NOTION_CLIENT_SECRET", "test-secret");
+  vi.stubEnv("TENANT_RLS_ENABLED", "off");
   vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
   await client.exec(
     "truncate integration_connection, usage_counter, integration_audit"
@@ -147,7 +169,7 @@ test("rotates both tokens after one 401 and leaves other workspaces and provider
   await seed({ accessToken: "other-provider" }, workspace, "shopify");
   guardedFetch.mockResolvedValueOnce(Response.json(rotated));
   const send = sendOnceExpired();
-  expect(await readWithNotionRefresh(workspace, original, send)).toEqual({
+  expect(await readWithNotionRefresh(connectionScope, original, send)).toEqual({
     status: 200,
   });
   expect(send.mock.calls).toEqual([[], [rotated.access_token]]);
@@ -186,9 +208,11 @@ test("refreshes a grant at its exact expiration without sending the expired toke
       Response.json({ ...rotated, expires_in: 60 })
     );
     const send = vi.fn().mockResolvedValue({ status: 401 });
-    expect(await readWithNotionRefresh(workspace, expired, send)).toEqual({
-      status: 401,
-    });
+    expect(await readWithNotionRefresh(connectionScope, expired, send)).toEqual(
+      {
+        status: 401,
+      }
+    );
     expect(send.mock.calls).toEqual([[rotated.access_token]]);
     expect(guardedFetch).toHaveBeenCalledTimes(1);
     expect((await readRow()).tokens.expiresAt).toBe("2026-01-01T00:01:00.000Z");
@@ -206,7 +230,7 @@ test("leaves successful undated, pasted and legacy grants alone, and never refre
   ];
   for (const [tokens, status] of cases) {
     const send = vi.fn().mockResolvedValue({ status });
-    expect(await readWithNotionRefresh(workspace, tokens, send)).toEqual({
+    expect(await readWithNotionRefresh(connectionScope, tokens, send)).toEqual({
       status,
     });
     expect(send.mock.calls).toEqual([[]]);
@@ -222,12 +246,12 @@ test("deduplicates parallel renewal and reuses a grant already rotated by anothe
   const sendB = sendOnceExpired();
   await expect(
     Promise.all([
-      readWithNotionRefresh(workspace, original, sendA),
-      readWithNotionRefresh(workspace, original, sendB),
+      readWithNotionRefresh(connectionScope, original, sendA),
+      readWithNotionRefresh(connectionScope, original, sendB),
     ])
   ).resolves.toEqual([{ status: 200 }, { status: 200 }]);
   await expect(
-    readWithNotionRefresh(workspace, original, sendOnceExpired())
+    readWithNotionRefresh(connectionScope, original, sendOnceExpired())
   ).resolves.toEqual({ status: 200 });
   expect(guardedFetch).toHaveBeenCalledTimes(1);
   expect(sendB.mock.calls).toEqual([[], [rotated.access_token]]);
@@ -239,7 +263,7 @@ test("marks only a definitive invalid refresh grant as expired and stops repeat 
     Response.json({ error: "invalid_grant" }, { status: 400 })
   );
   await expect(
-    readWithNotionRefresh(workspace, original, sendOnceExpired())
+    readWithNotionRefresh(connectionScope, original, sendOnceExpired())
   ).rejects.toMatchObject({ kind: "reconnect" });
   const row = await readRow();
   expect(row.status).toBe("expired");
@@ -247,7 +271,7 @@ test("marks only a definitive invalid refresh grant as expired and stops repeat 
   expect(row.tokens.refreshToken).toBeUndefined();
   const send = vi.fn();
   await expect(
-    readWithNotionRefresh(workspace, row.tokens, send)
+    readWithNotionRefresh(connectionScope, row.tokens, send)
   ).rejects.toMatchObject({ kind: "reconnect" });
   expect(send).not.toHaveBeenCalled();
 });
@@ -265,12 +289,12 @@ test("does not persist partial token responses or transient failures, and can re
   const before = await readRow();
   for (let attempt = 0; attempt < 2; attempt++) {
     await expect(
-      readWithNotionRefresh(workspace, original, sendOnceExpired())
+      readWithNotionRefresh(connectionScope, original, sendOnceExpired())
     ).rejects.toMatchObject({ kind: "unavailable" });
     expect(await readRow()).toEqual(before);
   }
   await expect(
-    readWithNotionRefresh(workspace, original, sendOnceExpired())
+    readWithNotionRefresh(connectionScope, original, sendOnceExpired())
   ).resolves.toEqual({ status: 200 });
 });
 
@@ -282,7 +306,7 @@ test("does not refresh or revive a revoked connection", async () => {
   const send = sendOnceExpired();
   await expect(
     readWithNotionRefresh(
-      workspace,
+      connectionScope,
       { ...original, expiresAt: "2000-01-01T00:00:00.000Z" },
       send
     )
@@ -340,4 +364,54 @@ test("records a rejected read even if refresh fails temporarily", async () => {
       .rows
   ).toEqual([{ used: 1 }]);
   expect((await readRow()).status).toBe("connected");
+});
+
+test.each(["on", "off"])(
+  "keeps the rotated pair when an ambient request rolls back with tenant RLS %s",
+  async (flag) => {
+    vi.stubEnv("TENANT_RLS_ENABLED", flag);
+    const context = {
+      workspaceId: "1762d33a-ee2b-45d7-b027-be42aeb994a3",
+      userId: "4b4d4942-a3c8-4552-8506-40ea62c11164",
+    };
+    await seed(original, context.workspaceId);
+    runInTenantTransaction.mockImplementation((_tenant, work) =>
+      transaction((tx: unknown) => runWithCommanderDb(tx, work))
+    );
+    const ambient = { execute: vi.fn(), transaction: vi.fn() };
+    guardedFetch.mockResolvedValueOnce(Response.json(rotated));
+    await expect(
+      runWithCommanderDb(ambient, async () => {
+        await expect(
+          readWithNotionRefresh(context, original, sendOnceExpired())
+        ).resolves.toEqual({ status: 200 });
+        throw new Error("request audit failed");
+      })
+    ).rejects.toThrow("request audit failed");
+    expect(ambient.transaction).not.toHaveBeenCalled();
+    expect(ambient.execute).not.toHaveBeenCalled();
+    expect((await readRow(context.workspaceId)).tokens.refreshToken).toBe(
+      rotated.refresh_token
+    );
+    if (flag === "on") {
+      expect(runInTenantTransaction).toHaveBeenCalledWith(
+        { organizationId: context.workspaceId, userId: context.userId },
+        expect.any(Function),
+        { independent: true }
+      );
+    } else {
+      expect(runInTenantTransaction).not.toHaveBeenCalled();
+    }
+  }
+);
+
+test("enforced tenant mode refuses renewal without a signed-in actor", async () => {
+  vi.stubEnv("TENANT_RLS_ENABLED", "on");
+  await seed(original);
+  await expect(
+    readWithNotionRefresh(connectionScope, original, sendOnceExpired())
+  ).rejects.toMatchObject({ kind: "unavailable" });
+  expect(runInTenantTransaction).not.toHaveBeenCalled();
+  expect(guardedFetch).not.toHaveBeenCalled();
+  expect((await readRow()).tokens).toEqual(original);
 });

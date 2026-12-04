@@ -11,7 +11,7 @@ import {
   markConnectionError,
   recordIntegrationUsage,
 } from "@/lib/integrations/catalog";
-import { NotionRefreshError, readWithNotionRefresh } from "@/lib/integrations/notion/token-refresh";
+import { NotionRefreshError, readWithNotionRefresh, withNotionConnectionTransaction } from "@/lib/integrations/notion/token-refresh";
 
 /**
  * The only place connectors touch the network.
@@ -124,15 +124,23 @@ async function fetchOperation(
   };
 }
 
+type ConnectorScope = { workspaceId: string; userId?: string | null };
+
+function withConnectorConnection<T>(input: ConnectorScope, providerId: string, work: () => Promise<T>) {
+  // Loading an integration touches last_used_at. Do this outside the request
+  // transaction for Notion so it cannot block a subsequent independent refresh.
+  return providerId === "notion" ? withNotionConnectionTransaction(input, work) : work();
+}
+
 function fetchConnectorRead(
-  workspaceId: string,
+  input: ConnectorScope,
   providerId: string,
   tokens: IntegrationTokens,
   url: string,
   init: RequestInit,
 ) {
   if (providerId !== "notion") return fetchOperation(url, init);
-  return readWithNotionRefresh(workspaceId, tokens, (accessToken) => {
+  return readWithNotionRefresh(input, tokens, (accessToken) => {
     if (!accessToken) return fetchOperation(url, init);
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${accessToken}`);
@@ -176,7 +184,7 @@ export async function runConnectorOperation(input: {
     };
   }
 
-  const tokens = await getIntegrationTokens(input.workspaceId, spec.providerId);
+  const tokens = await withConnectorConnection(input, spec.providerId, () => getIntegrationTokens(input.workspaceId, spec.providerId));
   const raw = typeof tokens?.accessToken === "string" ? tokens.accessToken : "";
   if (!tokens || !raw) {
     return {
@@ -214,7 +222,7 @@ export async function runConnectorOperation(input: {
   }
 
   try {
-    const result = await fetchConnectorRead(input.workspaceId, spec.providerId, tokens, url, {
+    const result = await fetchConnectorRead(input, spec.providerId, tokens, url, {
       method: operation.method,
       headers,
       body,
@@ -232,7 +240,7 @@ export async function runConnectorOperation(input: {
     if (!result.ok) {
       const message = `provider returned ${result.status}`;
       if (result.status === 401 || (result.status === 403 && spec.providerId !== "notion")) {
-        await markConnectionError(input.workspaceId, spec.providerId, message);
+        await withConnectorConnection(input, spec.providerId, () => markConnectionError(input.workspaceId, spec.providerId, message));
       }
       return {
         ok: false,
@@ -298,7 +306,7 @@ export async function verifyConnectorConnection(input: {
       code: "unknown_provider",
     };
   }
-  const tokens = await getIntegrationTokens(input.workspaceId, spec.providerId);
+  const tokens = await withConnectorConnection(input, spec.providerId, () => getIntegrationTokens(input.workspaceId, spec.providerId));
   const raw = typeof tokens?.accessToken === "string" ? tokens.accessToken : "";
   if (!tokens || !raw) {
     return {
@@ -312,7 +320,7 @@ export async function verifyConnectorConnection(input: {
   const { accessToken: _token, ...stored } = tokens;
   const fields = credentialFields(raw, spec.parse, stored);
   try {
-    const result = await fetchConnectorRead(input.workspaceId, spec.providerId, tokens, spec.verify.url(fields), {
+    const result = await fetchConnectorRead(input, spec.providerId, tokens, spec.verify.url(fields), {
       method: spec.verify.method,
       headers: {
         Accept: "application/json",
@@ -322,7 +330,7 @@ export async function verifyConnectorConnection(input: {
     });
     if (!result.ok) {
       if (spec.providerId !== "notion" || result.status === 401) {
-        await markConnectionError(input.workspaceId, spec.providerId, `provider returned ${result.status}`);
+        await withConnectorConnection(input, spec.providerId, () => markConnectionError(input.workspaceId, spec.providerId, `provider returned ${result.status}`));
       }
       return {
         ok: false,
