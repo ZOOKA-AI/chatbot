@@ -1,6 +1,14 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { runScheduler } from "@/lib/agents/scheduler";
+import { runScheduler, schedulerConfig } from "@/lib/agents/scheduler";
+import {
+  enqueueDailyEvolution,
+  type EnqueueOutcome,
+  evolutionWorkspaces,
+  findPreviousPendingEvolution,
+} from "@/lib/evolution/daily-trigger";
+import { runOwnedTask } from "@/lib/agents/run-owned-task";
+import { PlatformUnavailable } from "@/lib/db/platform-client";
 
 export const maxDuration = 300;
 
@@ -13,13 +21,17 @@ function matches(candidate: string, expected: string) {
 }
 
 function authorize(request: Request) {
-  const expected = process.env.SCHEDULER_TOKEN;
-  // No token configured means the endpoint is closed, never open.
-  if (!expected) return false;
+  const scheduler = process.env.SCHEDULER_TOKEN;
+  const cron = process.env.CRON_SECRET;
+  // No secret configured means the endpoint is closed, never open.
+  if (!scheduler && !cron) return false;
   const direct = request.headers.get("x-scheduler-token") ?? "";
   const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
-  return matches(direct, expected) || matches(bearer, expected);
+  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; n8n and humans use SCHEDULER_TOKEN.
+  return Boolean(
+    (scheduler && (matches(direct, scheduler) || matches(bearer, scheduler))) ||
+      (cron && matches(bearer, cron))
+  );
 }
 
 /**
@@ -32,8 +44,31 @@ async function POSTHandler(request: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    const result = await runScheduler();
-    return Response.json(result, { status: 200, headers: { "Cache-Control": "no-store" } });
+    const now = new Date();
+    const workspaces = evolutionWorkspaces();
+    const evolution = await enqueueDailyEvolution(workspaces, now);
+    const evolutionRuns = await dispatchEvolution(evolution);
+    // Today's cycle goes first. Recover a bounded number of already-queued jobs from yesterday.
+    const evolutionRecovery = await findPreviousPendingEvolution(
+      workspaces,
+      now,
+      schedulerConfig().batchSize
+    );
+    evolutionRuns.push(...(await dispatchEvolution(evolutionRecovery)));
+    let result: unknown;
+    try {
+      result = await runScheduler();
+    } catch (error) {
+      // With no tenant-scoped work done, keep the explicit 503 below rather than a quiet 200.
+      if (!(error instanceof PlatformUnavailable) || evolutionRuns.length === 0) throw error;
+      // The cross-tenant pass is unavailable here (for example on production); the tenant-scoped
+      // evolution runs above still happened.
+      result = { ran: false, reason: error.message };
+    }
+    return Response.json(
+      { result, evolution, evolutionRecovery, evolutionRuns },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message === "platform_connection_required") {
@@ -42,8 +77,30 @@ async function POSTHandler(request: Request) {
         { status: 503 }
       );
     }
+    if (error instanceof PlatformUnavailable) {
+      // Closed by design (for example the platform connection must not point at production).
+      return Response.json({ error: message }, { status: 503 });
+    }
     return Response.json({ error: "scheduler_failed", detail: message.slice(0, 300) }, { status: 500 });
   }
+}
+
+/** Run the known tasks in their own workspace even when the platform pass is unavailable. */
+async function dispatchEvolution(outcomes: EnqueueOutcome[]) {
+  const runs: unknown[] = [];
+  for (const { organizationId, status, taskId } of outcomes) {
+    if (!taskId || (status !== "queued" && status !== "pending_recovery")) {
+      continue;
+    }
+    runs.push(
+      await runOwnedTask(organizationId, taskId).catch((error: unknown) => ({
+        ok: false,
+        taskId,
+        error: error instanceof Error ? error.message.slice(0, 120) : "run_failed",
+      }))
+    );
+  }
+  return runs;
 }
 
 export const POST = POSTHandler;

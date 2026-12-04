@@ -15,6 +15,11 @@ import {
 import { isTokenProviderId } from "@/lib/integrations/token-providers";
 import { getWorkspaceEntitlements } from "@/lib/saas/entitlements";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
+import {
+  APP_CONNECT,
+  isAppConnectConfigured,
+  isAppConnectProviderId,
+} from "@/lib/integrations/oauth/app-connect";
 
 async function tokenProviderState(workspaceId: string, provider: string) {
   const connections = await listWorkspaceIntegrations(workspaceId);
@@ -54,6 +59,11 @@ async function GETImpl(
       avatarUrl: null,
       connectedAt: state.connectedAt,
       lastError: state.lastError,
+      // One-click consent is offered when ZOOKA's app for this provider is registered.
+      oneClick:
+        isAppConnectProviderId(provider) && isAppConnectConfigured(provider)
+          ? { needsShop: APP_CONNECT[provider].needsShop }
+          : null,
     });
   }
   const connection = await getOAuthConnection(

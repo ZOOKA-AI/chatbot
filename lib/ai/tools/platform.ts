@@ -160,11 +160,11 @@ export function createPlatformTools(principal: AgentPrincipal & { organizationId
     }),
 
     listWorkspaceSkills: tool({
-      description: "List this workspace's custom skills with name, description and whether each is enabled.",
+      description: "List this workspace's enabled skills with names and descriptions.",
       inputSchema: z.object({}),
       execute: async () => {
         try {
-          const rows = await listWorkspaceSkills(organizationId);
+          const rows = (await listWorkspaceSkills(organizationId)).filter((skill) => skill.enabled);
           return {
             ok: true,
             count: rows.length,
