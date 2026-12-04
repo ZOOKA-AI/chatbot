@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { runScheduler } from "@/lib/agents/scheduler";
+import { enqueueDailyEvolution } from "@/lib/evolution/daily-trigger";
 
 export const maxDuration = 300;
 
@@ -13,13 +14,17 @@ function matches(candidate: string, expected: string) {
 }
 
 function authorize(request: Request) {
-  const expected = process.env.SCHEDULER_TOKEN;
-  // No token configured means the endpoint is closed, never open.
-  if (!expected) return false;
+  const scheduler = process.env.SCHEDULER_TOKEN;
+  const cron = process.env.CRON_SECRET;
+  // No secret configured means the endpoint is closed, never open.
+  if (!scheduler && !cron) return false;
   const direct = request.headers.get("x-scheduler-token") ?? "";
   const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
-  return matches(direct, expected) || matches(bearer, expected);
+  // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; n8n and humans use SCHEDULER_TOKEN.
+  return Boolean(
+    (scheduler && (matches(direct, scheduler) || matches(bearer, scheduler))) ||
+      (cron && matches(bearer, cron))
+  );
 }
 
 /**
@@ -32,8 +37,11 @@ async function POSTHandler(request: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
+    // The platform's own clock: queue today's evolution cycle for enrolled workspaces (once per
+    // Dubai date), then dispatch. No chat session is involved in either step.
+    const evolution = await enqueueDailyEvolution();
     const result = await runScheduler();
-    return Response.json(result, { status: 200, headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ...result, evolution }, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message === "platform_connection_required") {

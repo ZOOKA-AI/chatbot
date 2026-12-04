@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import {
   dubaiDate,
   renderSpec,
@@ -89,5 +92,16 @@ describe("daily evolution cycle core", () => {
     });
     expect(spec).toContain("NOT READY");
     expect(spec).toContain("Acceptance tests");
+  });
+});
+
+describe("daily evolution enrolment", () => {
+  it("accepts only UUIDs from the owner-controlled list, deduplicated", async () => {
+    const { evolutionWorkspaces } = await import("@/lib/evolution/daily-cycle");
+    const id = "079de964-8d13-4b42-a1e4-c87eac13789a";
+    expect(
+      evolutionWorkspaces(` ${id.toUpperCase()},${id}, not-a-uuid,`)
+    ).toEqual([id]);
+    expect(evolutionWorkspaces(undefined)).toEqual([]);
   });
 });

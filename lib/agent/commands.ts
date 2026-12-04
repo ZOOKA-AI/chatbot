@@ -8,7 +8,7 @@ import { requirePlatformRole } from "@/lib/auth/platform-role";
 import { publishPost } from "@/lib/blog/store";
 import { createTask } from "@/lib/agents/command-center";
 import { EMERGENCY_RESUME, EMERGENCY_STOP, isEmergencyStopped, recordEmergency } from "@/lib/agents/emergency";
-import { EVOLUTION_TOOL, dubaiDate } from "@/lib/evolution/daily-cycle";
+import { EVOLUTION_TOOL, dubaiDate, evolutionTaskTitle } from "@/lib/evolution/daily-cycle";
 import { ensureEvolutionProject } from "@/lib/evolution/project";
 import {
   appendAgentMessage,
@@ -432,7 +432,7 @@ async function execute(
     const projectId = evolve ? await evolutionProjectId(input.organizationId) : null;
     const task = await createTask({
       organizationId: input.organizationId,
-      title: evolve ? `ZOOKA daily evolution ${dubaiDate()}` : "Platform readiness inspection",
+      title: evolve ? evolutionTaskTitle(dubaiDate()) : "Platform readiness inspection",
       instruction: evolve
         ? "Run the native daily evolution cycle (collect, score, specify) for this workspace."
         : "Inspect this workspace's agents, projects, tasks, schedules and executions.",

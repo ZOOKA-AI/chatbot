@@ -190,3 +190,23 @@ export function renderSpec(input: {
   );
   return lines.join("\n");
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Workspaces enrolled in the daily cycle (owner-controlled env, never request input). */
+export function evolutionWorkspaces(
+  raw = process.env.EVOLUTION_ORG_IDS
+): string[] {
+  return [
+    ...new Set(
+      (raw ?? "")
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => UUID.test(value))
+    ),
+  ];
+}
+
+export function evolutionTaskTitle(date: string): string {
+  return `ZOOKA daily evolution ${date}`;
+}

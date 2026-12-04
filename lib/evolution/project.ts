@@ -2,8 +2,9 @@ import "server-only";
 
 import { and, eq } from "drizzle-orm";
 
-import { db } from "@/lib/db/queries";
+import * as queriesModule from "@/lib/db/queries";
 import { agentProject } from "@/lib/db/schema";
+import { commanderActiveDb } from "@/lib/db/tenant-context";
 
 export const EVOLUTION_PROJECT_NAME = "ZOOKA Evolution";
 
@@ -11,6 +12,9 @@ export const EVOLUTION_PROJECT_NAME = "ZOOKA Evolution";
 export async function ensureEvolutionProject(
   organizationId: string
 ): Promise<string> {
+  // Inside a commander scope (scheduler trigger) use its tenant transaction; otherwise the request's.
+  const db =
+    (commanderActiveDb() as typeof queriesModule.db | null) ?? queriesModule.db;
   await db
     .insert(agentProject)
     .values({

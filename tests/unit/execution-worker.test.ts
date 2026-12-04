@@ -709,6 +709,27 @@ describe.skipIf(!ready)("execution worker", () => {
     }
   });
 
+  test("the platform clock queues one evolution task per enrolled workspace per Dubai date, and skips a stopped one", async () => {
+    const { enqueueDailyEvolution, evolutionTaskTitle } = await import("@/lib/evolution/daily-trigger");
+    const when = new Date(Date.UTC(1999, 0, 1) + (Math.floor(Date.now() / 1000) % 3_000) * 86_400_000);
+    const first = await enqueueDailyEvolution([ORG_A], when);
+    const second = await enqueueDailyEvolution([ORG_A], when);
+    assert.equal(first[0].status, "queued");
+    assert.equal(second[0].status, "already_queued");
+    assert.equal(second[0].taskId, first[0].taskId);
+    const [task] = await admin`select payload from "AgentTask" where id = ${first[0].taskId as string}`;
+    assert.equal(task.payload.tool, "daily_evolution_cycle");
+
+    await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_STOP', ${ORG_B})`;
+    try {
+      const stopped = await enqueueDailyEvolution([ORG_B], when);
+      assert.equal(stopped[0].status, "stopped");
+    } finally {
+      await admin`insert into "AgentDecision" (title, body, state, "organizationId") values ('Emergency stop', 'test', 'EMERGENCY_RESUME', ${ORG_B})`;
+    }
+    assert.ok(evolutionTaskTitle("2026-12-04").includes("2026-12-04"));
+  });
+
   test.skipIf(process.env.WORKER_LIVE !== "1")(
     "LIVE: reads the real authorised repository through the real tool",
     async () => {
