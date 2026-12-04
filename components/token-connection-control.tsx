@@ -10,6 +10,8 @@ interface Status {
   connected: boolean;
   accountName: string | null;
   lastError?: string | null;
+  /** Present when one-click consent is available for this provider. */
+  oneClick?: { needsShop: boolean } | null;
 }
 
 /**
@@ -38,6 +40,15 @@ export function TokenConnectionControl({
   const [message, setMessage] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [token, setToken] = useState("");
+  const [shop, setShop] = useState("");
+
+  const oneClickUrl = (() => {
+    if (!status?.oneClick) return null;
+    const base = `/api/integrations/${provider}/connect`;
+    if (!status.oneClick.needsShop) return base;
+    const value = shop.trim();
+    return value ? `${base}?shop=${encodeURIComponent(value)}` : null;
+  })();
 
   const load = useCallback(async () => {
     setStatusFailed(false);
@@ -208,6 +219,38 @@ export function TokenConnectionControl({
               {isArabic ? "إلغاء" : "Cancel"}
             </Button>
           </div>
+        </div>
+      ) : status?.oneClick ? (
+        <div className="flex w-full flex-col gap-2">
+          {status.oneClick.needsShop ? (
+            <input
+              aria-label={isArabic ? "اسم المتجر" : "Store name"}
+              className="bg-background w-full rounded-md border px-2 py-1.5 text-xs"
+              dir="ltr"
+              onChange={(event) => setShop(event.target.value)}
+              placeholder="mystore.myshopify.com"
+              value={shop}
+            />
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              disabled={!oneClickUrl}
+              onClick={() => {
+                if (oneClickUrl) window.location.assign(oneClickUrl);
+              }}
+              size="sm"
+            >
+              {isArabic ? `ربط ${label} بضغطة واحدة` : `Connect ${label}`}
+            </Button>
+            <Button onClick={() => setShowForm(true)} size="sm" variant="ghost">
+              {isArabic ? "متقدم: ربط بتوكن" : "Advanced: use a token"}
+            </Button>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {isArabic
+              ? `ستُفتح صفحة ${label} الرسمية؛ وافق وستعود متصلاً دون نسخ أي مفتاح.`
+              : `${label}'s own approval page opens; approve and you come back connected. No key to copy.`}
+          </p>
         </div>
       ) : (
         <Button onClick={() => setShowForm(true)} size="sm" variant="outline">
