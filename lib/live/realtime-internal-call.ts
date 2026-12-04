@@ -5,7 +5,7 @@ import {
   claimInternalExecutionDispatch,
   reserveInternalExecution,
 } from "@/lib/saas/internal-execution-budget";
-import { closeCapturedRealtimeCall } from "./realtime-deadline-worker";
+import { closeCapturedRealtimeCall, realtimeDeadlineSupervisor } from "./realtime-deadline-worker";
 import { createRealtimeCall } from "./realtime-provider";
 import { openRealtimeSideband, type RealtimeSideband } from "./realtime-sideband";
 
@@ -31,7 +31,7 @@ type Dependencies = {
 
 export async function openInternalRealtimeCall(
   input: BudgetInput & { offer: string; apiKey: string },
-  supervisor: CallSupervisor,
+  supervisor?: CallSupervisor,
   {
     connect = internalBudgetConnection,
     fetcher = fetch,
@@ -40,6 +40,7 @@ export async function openInternalRealtimeCall(
   }: Dependencies = {}
 ) {
   let deadlineMs = 0;
+  let activeSupervisor: CallSupervisor;
   const tracking: { callId?: string; sideband?: RealtimeSideband } = {};
 
   try {
@@ -55,11 +56,12 @@ export async function openInternalRealtimeCall(
         });
         if (!claim) return false;
         deadlineMs = claim.deadlineMs;
-        await supervisor.register(input.operationId, deadlineMs);
+        activeSupervisor = supervisor ?? realtimeDeadlineSupervisor(sql);
+        await activeSupervisor.register(input.operationId, deadlineMs);
         return now() < deadlineMs;
       },
       async recordCall(callId) {
-        await supervisor.attach(input.operationId, callId);
+        await activeSupervisor.attach(input.operationId, callId);
         const remainingMs = deadlineMs - now();
         if (remainingMs <= 0) throw new Error("Realtime call deadline passed.");
         tracking.sideband = await openSideband(callId, input.apiKey, remainingMs);

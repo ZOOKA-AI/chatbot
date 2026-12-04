@@ -1,14 +1,15 @@
 import { expect, test, vi } from "vitest";
 import { openInternalRealtimeCall } from "@/lib/live/realtime-internal-call";
 
-const { connect, reserve, claim, closeCaptured } = vi.hoisted(() => ({
+const { connect, reserve, claim, closeCaptured, deadlineSupervisor } = vi.hoisted(() => ({
   connect: vi.fn(),
   reserve: vi.fn(),
   claim: vi.fn(),
   closeCaptured: vi.fn(),
+  deadlineSupervisor: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/live/realtime-deadline-worker", () => ({ closeCapturedRealtimeCall: closeCaptured }));
+vi.mock("@/lib/live/realtime-deadline-worker", () => ({ closeCapturedRealtimeCall: closeCaptured, realtimeDeadlineSupervisor: deadlineSupervisor }));
 vi.mock("@/lib/db/internal-budget-client", () => ({ internalBudgetConnection: connect }));
 vi.mock("@/lib/saas/internal-execution-budget", () => ({
   reserveInternalExecution: reserve,
@@ -37,7 +38,9 @@ test("reserves and claims once and registers an end deadline before provider cre
   };
   const openSideband = vi.fn(async () => { events.push("sideband"); return sideband; });
   const dependencies = { fetcher, now: () => 1000, openSideband };
-  const call = await openInternalRealtimeCall(input, supervisor, dependencies);
+  deadlineSupervisor.mockReturnValue(supervisor);
+  const call = await openInternalRealtimeCall(input, undefined, dependencies);
+  expect(deadlineSupervisor).toHaveBeenCalledWith("finance");
   expect(call).toMatchObject({ answer: "v=0", callId: "rtc_test" });
   expect(events).toEqual(["reserve", "claim", "register", "provider", "attach", "sideband"]);
   expect(openSideband).toHaveBeenCalledWith("rtc_test", "fixture", 1000);
