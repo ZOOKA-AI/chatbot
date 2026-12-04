@@ -159,6 +159,25 @@ describe("workspace readiness report", () => {
     assert.match(missingCron.summary, /cron authentication is not configured/);
   });
 
+  test("dispatches pending work independently of recurring schedule configuration", async () => {
+    const db = await seed();
+    vi.stubEnv("DATABASE_URL_PLATFORM", "postgresql://example.invalid/preview");
+    vi.stubEnv("SCHEDULER_TOKEN", "isolated-manual-value");
+    const onDemand = await run(db, A, { label: "Ordinary queue report" });
+    assert.match(onDemand.summary, /authorized scheduler call/);
+    assert.doesNotMatch(onDemand.summary, /queue cron is configured/);
+
+    vi.stubEnv("CRON_SECRET", "isolated-cron-value");
+    const scheduled = await run(db, A, { label: "Ordinary queue report" });
+    assert.equal(scheduled.ok, true);
+    if (!scheduled.ok) return;
+    const { autonomy } = scheduled.evidence as { autonomy: { activeSchedules: number; trigger: string } };
+    assert.equal(autonomy.activeSchedules, 0);
+    assert.equal(autonomy.trigger, "schedule");
+    assert.match(scheduled.summary, /ordinary queue cron is configured/);
+    assert.match(scheduled.summary, /no schedule is active for creating recurring workspace jobs/);
+  });
+
   test("a run with no rows reports zero rather than failing", async () => {
     const db = await seed();
     const result = await run(db, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", { label: "Empty workspace" });

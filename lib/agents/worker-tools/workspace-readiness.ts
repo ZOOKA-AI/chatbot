@@ -106,7 +106,7 @@ export const workspaceReadinessInspect: WorkerTool = {
     }
     const dailyEvolutionEnrolled = evolutionWorkspaces().includes(organizationId);
     const dailyEvolutionConfigured = cronConfigured && dailyEvolutionEnrolled;
-    const queueScheduled = queueConnectionConfigured && schedules.active > 0;
+    const queueScheduled = queueConnectionConfigured && cronConfigured;
     const autonomy = {
       schedulerConfigured,
       schedulesTotal: schedules.total,
@@ -125,11 +125,12 @@ export const workspaceReadinessInspect: WorkerTool = {
       attention.push(`${pending} task(s) are waiting for a worker`);
       if (!schedulerConfigured) {
         attention.push("the scheduler endpoint is closed, so ordinary queued work needs a manual run");
-      } else if (schedules.active === 0) {
-        attention.push("no schedule is active for ordinary workspace jobs");
       } else if (!queueConnectionConfigured) {
         attention.push("ordinary queue scheduling has no permitted platform connection");
       }
+    }
+    if (schedules.active === 0 && schedulerConfigured) {
+      attention.push("no schedule is active for creating recurring workspace jobs");
     }
     if (dailyEvolutionEnrolled && !cronConfigured) {
       attention.push("this workspace is enrolled for daily evolution but cron authentication is not configured");
@@ -144,7 +145,11 @@ export const workspaceReadinessInspect: WorkerTool = {
         `${taskTotal} task(s) (${pending} pending)`,
         `${executionTotal} execution(s) (${executions.succeeded ?? 0} succeeded, ${failed} failed)`,
         `${schedules.total} schedule(s) (${schedules.active} active)`,
-        queueScheduled ? "ordinary queue scheduling is configured" : "ordinary queued work defaults to manual runs",
+        queueScheduled
+          ? "ordinary queue cron is configured"
+          : queueConnectionConfigured
+            ? "ordinary queued work can be dispatched by an authorized scheduler call"
+            : "ordinary queued work defaults to manual runs",
         ...(dailyEvolutionConfigured
           ? ["tenant-scoped daily evolution cron is configured"]
           : []),
