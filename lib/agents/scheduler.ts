@@ -5,6 +5,7 @@ import { materialiseDueSchedules } from "./schedule";
 import { toolPayloadFor } from "./tool-payload";
 import { reclaimExpiredLeases } from "@/lib/agents/worker-lease";
 import { runTask, WORKER_TOOLS } from "@/lib/agents/worker";
+import { skillBundleNames, skillName } from "@/lib/workspace/skills/validation";
 
 /**
  * The scheduler: chooses what runs next, then hands each task to its own
@@ -109,8 +110,11 @@ function clip(value: string, max: number): string {
 export function argumentsFromText(tool: string, task: Candidate): Record<string, unknown> {
   if (tool === "load_skill") {
     const text = `${task.title ?? ""}\n${task.instruction ?? ""}`;
-    const matches = [...text.matchAll(/\bload_skill[ \t]+([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-zA-Z0-9_-])/g)];
-    if (matches.length === 1 && matches[0][1].length <= 64) return { name: matches[0][1] };
+    const matches = [...text.matchAll(/\bload_skill[ \t]+([a-z0-9-]+(?:,[a-z0-9-]+)*)(?![a-zA-Z0-9_,-])/g)];
+    if (matches.length !== 1) return {};
+    const names = matches[0][1].split(",");
+    if (names.length === 1 && skillName.safeParse(names[0]).success) return { name: names[0] };
+    if (skillBundleNames.safeParse(names).success) return { names };
     return {};
   }
   const title = clip(task.title ?? "", 120);
@@ -213,8 +217,8 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
     try {
       // 1. Repair first: a task whose worker died must not block its workspace.
       const expired = await sql<
-        { id: string; taskId: string; organizationId: string }[]
-      >`select id, "taskId", "organizationId" from "AgentExecution"
+        { id: string; taskId: string; organizationId: string; tool: string }[]
+      >`select id, "taskId", "organizationId", tool from "AgentExecution"
         where status = 'running' and "leaseExpiresAt" is not null and "leaseExpiresAt" < now()
         limit 50`;
       // Recurring schedules become tasks before anything is dispatched, inside this pass and
@@ -234,7 +238,8 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
 
     const repaired = await reclaimExpiredLeases(
         withCommanderScope,
-        expired.map((row) => ({ executionId: row.id, taskId: row.taskId, organizationId: row.organizationId }))
+        expired.map((row) => ({ executionId: row.id, taskId: row.taskId, organizationId: row.organizationId, tool: row.tool })),
+        (tool) => WORKER_TOOLS[tool]?.readOnly === true
       );
 
       // 2. Capacity, from what is actually running.
@@ -312,7 +317,10 @@ export async function runScheduler(overrides: Partial<SchedulerConfig> = {}): Pr
             fetchImpl: config.fetchImpl,
             payload: task.payload?.tool === "github_repo_probe"
               ? task.payload
-              : toolPayloadFor(tool, { ...argumentsFromText(tool, task), ...(task.payload ?? {}) }),
+              : toolPayloadFor(tool, {
+                  ...(task.payload?.tool === "load_skill" ? {} : argumentsFromText(tool, task)),
+                  ...(task.payload ?? {}),
+                }),
           })
         );
         if (isPermanentPreClaimRefusal(outcome)) {

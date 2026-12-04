@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   claimTask,
+  countCrashRecoveries,
   countExecutions,
   finishExecution,
   getTask,
@@ -21,6 +22,7 @@ import { studioPromoVideo } from "@/lib/agents/worker-tools/studio-promo";
 import { studioAiGenerate } from "@/lib/agents/worker-tools/studio-ai-generate";
 import { workspaceReadinessInspect } from "@/lib/agents/worker-tools/workspace-readiness";
 import { loadSkill } from "@/lib/agents/worker-tools/load-skill";
+import type { SkillSnapshot } from "@/lib/agents/skill-snapshot";
 import { HEARTBEAT_MS, heartbeat, idempotencyKey, leaseDeadline } from "@/lib/agents/worker-lease";
 import { INTERNAL_WRITE_TOOLS } from "@/lib/agents/worker-types";
 import type { WorkerTool } from "@/lib/agents/worker-types";
@@ -124,6 +126,17 @@ export type WorkerOutcome = {
   evidence?: Record<string, unknown> | null;
 };
 
+/** Attempts lost to a dead worker that are not charged to the tool's attempt budget. */
+export const FREE_CRASH_RETRIES = 2;
+
+class StartRejected extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
+}
+
 export async function runTask(
   agent: WorkerAgent,
   input: {
@@ -131,9 +144,18 @@ export async function runTask(
     tool: string;
     payload?: Record<string, unknown>;
     fetchImpl?: typeof fetch;
+    /**
+     * Runs one database step. A standalone worker passes a function that opens a short tenant
+     * transaction per step, so its claim, lease and heartbeats commit as they happen and another
+     * process can see a live lease (and recover a dead one). Wrapping the whole run in one
+     * transaction hid all of that until the end (#464 review). Request handlers, already inside
+     * their own tenant scope, leave it unset and nothing changes for them.
+     */
+    step?: <T>(work: () => Promise<T>) => Promise<T>;
   }
 ): Promise<WorkerOutcome> {
   const tool = WORKER_TOOLS[input.tool];
+  const step = input.step ?? (<T>(work: () => Promise<T>) => work());
 
   // Second gate. The route already refused a disallowed tool, but the route is not the only way work
   // arrives: a task row inserted straight into the queue reaches this function with no HTTP decision behind
@@ -164,7 +186,7 @@ export async function runTask(
     };
   }
 
-  const task = await getTask({ organizationId: agent.organizationId, taskId: input.taskId });
+  const task = await step(() => getTask({ organizationId: agent.organizationId, taskId: input.taskId }));
   if (!task) {
     return {
       ok: false,
@@ -196,13 +218,13 @@ export async function runTask(
   const effectivePayload = isStoredProbe && storedPayload ? storedPayload : input.payload ?? storedPayload ?? {};
   const permissions = permissionsRequiringApproval(input.tool, effectivePayload, agent);
   if (permissions.length > 0) {
-    const approval = await requestTaskApproval(agent, {
+    const approval = await step(() => requestTaskApproval(agent, {
       organizationId: agent.organizationId,
       taskId: input.taskId,
       permissions,
       tool: input.tool,
       payload: effectivePayload,
-    });
+    }));
     if (approval.outcome !== "approved") {
       const error =
         approval.outcome === "rejected"
@@ -223,27 +245,62 @@ export async function runTask(
     }
   }
 
-  const attempts = await countExecutions(agent.organizationId, input.taskId);
-  const claim = await claimTask(agent as never, input.taskId);
-  if (!claim.ok) {
+  const attempts = await step(() => countExecutions(agent.organizationId, input.taskId));
+  // Up to FREE_CRASH_RETRIES attempts lost to a dead worker do not count against the tool's
+  // budget, so recovery after a crash actually re-runs the task; past that they count, so a task
+  // that keeps killing workers still ends blocked instead of looping. Numbering (attempt and
+  // idempotency key) keeps using every attempt, so keys never repeat.
+  const crashes = await step(() => countCrashRecoveries(agent.organizationId, input.taskId));
+  const chargeable = attempts - Math.min(crashes, FREE_CRASH_RETRIES);
+  // Claim, retry-limit decision and the initial execution with its lease commit together in one
+  // step. Committed separately, a crash between them would leave an in_progress task with no
+  // execution and no lease, which neither dispatch (pending only) nor lease recovery can find.
+  const begun = await step(async () => {
+    const claim = await claimTask(agent as never, input.taskId);
+    if (!claim.ok) return { kind: "rejected" as const, error: claim.error };
+
+    if (chargeable >= tool.maxAttempts) {
+      // Claimed so that ownership is unambiguous, then blocked rather than retried
+      // for ever. Counted attempts include this refusal, so the limit is a ceiling.
+      await reportTask(agent as never, {
+        taskId: input.taskId,
+        status: "blocked",
+        evidence: `Retry limit reached: ${attempts} attempt(s) for ${tool.name}. Escalated instead of retried.`,
+      });
+      return { kind: "blocked" as const };
+    }
+
+    const started = await startExecution({
+      organizationId: agent.organizationId,
+      taskId: input.taskId,
+      agentId: agent.id,
+      tool: tool.name,
+      attempt: attempts + 1,
+      leaseExpiresAt: leaseDeadline(),
+      idempotencyKey: idempotencyKey(input.taskId, tool.name, attempts + 1),
+    });
+    if (!started.ok) {
+      // Another worker holds this task. Throwing rolls the claim back where the step is a
+      // transaction, so this worker writes nothing.
+      throw new StartRejected(started.error);
+    }
+    return { kind: "started" as const, execution: started.execution };
+  }).catch((error: unknown) => {
+    if (error instanceof StartRejected) return { kind: "rejected" as const, error: error.code };
+    throw error;
+  });
+
+  if (begun.kind === "rejected") {
     return {
       ok: false,
       taskId: input.taskId,
       executionId: null,
       status: "rejected",
       tool: tool.name,
-      error: claim.error,
+      error: begun.error,
     };
   }
-
-  if (attempts >= tool.maxAttempts) {
-    // Claimed so that ownership is unambiguous, then blocked rather than retried
-    // for ever. Counted attempts include this refusal, so the limit is a ceiling.
-    await reportTask(agent as never, {
-      taskId: input.taskId,
-      status: "blocked",
-      evidence: `Retry limit reached: ${attempts} attempt(s) for ${tool.name}. Escalated instead of retried.`,
-    });
+  if (begun.kind === "blocked") {
     return {
       ok: false,
       taskId: input.taskId,
@@ -253,28 +310,7 @@ export async function runTask(
       error: "retry_limit_reached",
     };
   }
-
-  const started = await startExecution({
-    organizationId: agent.organizationId,
-    taskId: input.taskId,
-    agentId: agent.id,
-    tool: tool.name,
-    attempt: attempts + 1,
-    leaseExpiresAt: leaseDeadline(),
-    idempotencyKey: idempotencyKey(input.taskId, tool.name, attempts + 1),
-  });
-  if (!started.ok) {
-    // Another worker holds this task. The task stays claimed by that worker and
-    // this one writes nothing.
-    return {
-      ok: false,
-      taskId: input.taskId,
-      executionId: null,
-      status: "rejected",
-      tool: tool.name,
-      error: started.error,
-    };
-  }
+  const started = { execution: begun.execution };
 
   const executionId = started.execution.id;
   const beganAt = Date.now();
@@ -283,12 +319,12 @@ export async function runTask(
   // Proof of life while the tool works, so a six-second read does not look like
   // a dead worker, and a frozen one stops looking alive within the lease.
   const beat = setInterval(() => {
-    void heartbeat(executionId, agent.organizationId).catch(() => {});
+    void step(() => heartbeat(executionId, agent.organizationId)).catch(() => {});
   }, HEARTBEAT_MS);
 
   let aborted = false;
   try {
-    const result = await tool.run({
+    const result = await step(() => tool.run({
       organizationId: agent.organizationId,
       agentId: agent.id,
       taskId: input.taskId,
@@ -300,23 +336,23 @@ export async function runTask(
       payload: effectivePayload,
       signal: controller.signal,
       fetchImpl: input.fetchImpl ?? fetch,
-    });
+    }));
     const durationMs = Date.now() - beganAt;
 
     // A cancellation that landed while the tool was working outranks the result.
-    const current = await getTask({
+    const current = await step(() => getTask({
       organizationId: agent.organizationId,
       taskId: input.taskId,
-    });
+    }));
     if (current?.status === "cancelled") {
-      await finishExecution({
+      await step(() => finishExecution({
         organizationId: agent.organizationId,
         executionId,
         status: "cancelled",
         durationMs,
         resultSummary: result.summary,
         error: "cancelled_during_execution",
-      });
+      }));
       return {
         ok: false,
         taskId: input.taskId,
@@ -328,19 +364,21 @@ export async function runTask(
     }
 
     if (!result.ok) {
-      await finishExecution({
+      const closed = await step(() => finishExecution({
         organizationId: agent.organizationId,
         executionId,
         status: "failed",
         durationMs,
         resultSummary: result.summary,
         error: result.error,
-      });
-      await reportTask(agent as never, {
+      }));
+      // Only the worker that still owned the attempt may settle the task. A stale worker whose
+      // lease expired would otherwise fail a task recovery has already requeued for someone else.
+      if (closed) await step(() => reportTask(agent as never, {
         taskId: input.taskId,
         status: "failed",
         evidence: `${tool.name} failed: ${result.error}. ${result.summary}`.slice(0, 4000),
-      });
+      }));
       return {
         ok: false,
         taskId: input.taskId,
@@ -356,15 +394,15 @@ export async function runTask(
     // Prove we still own this attempt before claiming anything. If recovery has
     // already closed it, this returns null and the worker says so instead of
     // completing work that has been declared abandoned.
-    const stillOurs = await heartbeat(executionId, agent.organizationId);
+    const stillOurs = await step(() => heartbeat(executionId, agent.organizationId));
     if (!stillOurs) {
-      await finishExecution({
+      await step(() => finishExecution({
         organizationId: agent.organizationId,
         executionId,
         status: "cancelled",
         durationMs,
         error: "lease_lost",
-      }).catch(() => {});
+      })).catch(() => {});
       return {
         ok: false,
         taskId: input.taskId,
@@ -377,26 +415,26 @@ export async function runTask(
     }
 
     const reported = tool.name === loadSkill.name
-      ? await reportLoadedSkill(agent as never, {
+      ? await step(() => reportLoadedSkill(agent as never, {
           taskId: input.taskId,
-          ...(result.evidence as { name: string; instructions: string }),
-        })
-      : await reportTask(agent as never, {
+          ...(result.evidence as SkillSnapshot),
+        }))
+      : await step(() => reportTask(agent as never, {
           taskId: input.taskId,
           status: "completed",
           evidence: JSON.stringify({ tool: tool.name, summary: result.summary, result: result.evidence }).slice(0, 8000),
-        });
+        }));
     if (!reported) {
       // The task moved out from under us (cancelled or already settled). The
       // execution is recorded as cancelled; nothing claims a completion.
-      await finishExecution({
+      await step(() => finishExecution({
         organizationId: agent.organizationId,
         executionId,
         status: "cancelled",
         durationMs,
         resultSummary: result.summary,
         error: "task_settled_before_report",
-      });
+      }));
       return {
         ok: false,
         taskId: input.taskId,
@@ -407,14 +445,14 @@ export async function runTask(
       };
     }
 
-    await finishExecution({
+    await step(() => finishExecution({
       organizationId: agent.organizationId,
       executionId,
       status: "succeeded",
       durationMs,
       resultSummary: result.summary,
       evidenceRef: `execution:${executionId}`,
-    });
+    }));
 
     return {
       ok: true,
@@ -434,20 +472,20 @@ export async function runTask(
     const durationMs = Date.now() - beganAt;
     aborted = controller.signal.aborted;
     const message = error instanceof Error ? error.message : String(error);
-    await finishExecution({
+    const closed = await step(() => finishExecution({
       organizationId: agent.organizationId,
       executionId,
       status: aborted ? "timed_out" : "failed",
       durationMs,
       error: aborted ? `timeout_after_${tool.timeoutMs}ms` : message.slice(0, 2000),
-    });
-    await reportTask(agent as never, {
+    }));
+    if (closed) await step(() => reportTask(agent as never, {
       taskId: input.taskId,
       status: "failed",
       evidence: aborted
         ? `${tool.name} timed out after ${tool.timeoutMs}ms.`
         : `${tool.name} threw: ${message}`.slice(0, 4000),
-    });
+    }));
     return {
       ok: false,
       taskId: input.taskId,

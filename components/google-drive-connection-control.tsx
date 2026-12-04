@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ConfirmDestructiveAction } from "@/components/confirm-destructive-action";
 import { Button } from "@/components/ui/button";
 
 export function GoogleDriveConnectionControl({
@@ -83,21 +84,33 @@ export function GoogleDriveConnectionControl({
           {isArabic ? "متصل بمساحة العمل" : "Connected to workspace"}
         </span>
         {canManage && (
-          <Button
+          <ConfirmDestructiveAction
+            confirmLabel={isArabic ? "فصل" : "Disconnect"}
+            description={
+              isArabic
+                ? "سيُزال اتصال Google Drive من مساحة العمل."
+                : "The Google Drive connection will be removed from this workspace."
+            }
             disabled={isDisconnecting}
-            onClick={disconnect}
-            size="sm"
-            type="button"
-            variant="outline"
+            lang={lang}
+            onConfirm={() => void disconnect()}
+            title={isArabic ? "فصل Google Drive؟" : "Disconnect Google Drive?"}
           >
-            {isDisconnecting
-              ? isArabic
-                ? "جارٍ الفصل…"
-                : "Disconnecting…"
-              : isArabic
-                ? "فصل"
-                : "Disconnect"}
-          </Button>
+            <Button
+              disabled={isDisconnecting}
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              {isDisconnecting
+                ? isArabic
+                  ? "جارٍ الفصل…"
+                  : "Disconnecting…"
+                : isArabic
+                  ? "فصل"
+                  : "Disconnect"}
+            </Button>
+          </ConfirmDestructiveAction>
         )}
         {canManage && (
           <Link
