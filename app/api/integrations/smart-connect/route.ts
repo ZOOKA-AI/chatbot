@@ -63,10 +63,8 @@ async function GETImpl(request: Request) {
   const returnTo = safeReturnPath(url.searchParams.get("returnTo"));
   const googleConfigured = isGoogleDriveConfigured();
   const directory = directoryProviders();
-  const [status, executable] = await Promise.all([
-    getLiveIntegrationStatus(context.organizationId, { googleConfigured }),
-    executableProviders(context.organizationId),
-  ]);
+  const status = await getLiveIntegrationStatus(context.organizationId, { googleConfigured });
+  const executable = await executableProviders(context.organizationId);
   return NextResponse.json(
     {
       canTest: context.role === "owner" || context.role === "admin",
