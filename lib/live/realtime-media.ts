@@ -19,6 +19,7 @@ type RealtimeMediaOptions = {
   ) => Promise<string>;
   signal: AbortSignal;
   onSpeechStarted?: () => void;
+  onConnectionEnded?: () => void;
 };
 
 /** Establish direct audio in both directions. The caller owns authenticated signaling. */
@@ -27,6 +28,7 @@ export async function connectRealtimeMedia({
   exchangeOffer,
   signal,
   onSpeechStarted,
+  onConnectionEnded,
 }: RealtimeMediaOptions): Promise<RealtimeMediaSession> {
   signal.throwIfAborted();
   const peer = new RTCPeerConnection();
@@ -36,11 +38,17 @@ export async function connectRealtimeMedia({
     if (closed) return;
     closed = true;
     signal.removeEventListener("abort", close);
+    peer.onconnectionstatechange = null;
     microphone?.getTracks().forEach((track) => track.stop());
     peer.close();
     speaker.srcObject = null;
   };
   signal.addEventListener("abort", close, { once: true });
+  peer.onconnectionstatechange = () => {
+    if (peer.connectionState !== "failed" && peer.connectionState !== "closed") return;
+    close();
+    onConnectionEnded?.();
+  };
 
   try {
     microphone = await navigator.mediaDevices.getUserMedia({

@@ -9,6 +9,8 @@ function setup() {
   const events = { onmessage: undefined as ((event: { data: string }) => void) | undefined };
   const peer = {
     addTrack: vi.fn(),
+    connectionState: "new",
+    onconnectionstatechange: null as (() => void) | null,
     ontrack: undefined as ((event: { track: typeof track; streams: typeof stream[] }) => void) | undefined,
     close: vi.fn(),
     createDataChannel: vi.fn(() => events),
@@ -63,4 +65,30 @@ test("stops capture even if microphone permission arrives after cancellation", a
   expect(track.stop).toHaveBeenCalledOnce();
   expect(peer.addTrack).not.toHaveBeenCalled();
   expect(exchangeOffer).not.toHaveBeenCalled();
+});
+
+test("releases the microphone and signals teardown when the peer fails", async () => {
+  const { track, peer } = setup();
+  const speaker = { srcObject: null } as HTMLAudioElement;
+  const controller = new AbortController();
+  const onConnectionEnded = vi.fn();
+  await connectRealtimeMedia({
+    speaker,
+    signal: controller.signal,
+    exchangeOffer: async () => "answer",
+    onConnectionEnded,
+  });
+
+  peer.connectionState = "disconnected";
+  peer.onconnectionstatechange?.();
+  expect(track.stop).not.toHaveBeenCalled();
+
+  peer.connectionState = "failed";
+  peer.onconnectionstatechange?.();
+  controller.abort();
+
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(onConnectionEnded).toHaveBeenCalledOnce();
+  expect(peer.close).toHaveBeenCalledOnce();
+  expect(speaker.srcObject).toBeNull();
 });

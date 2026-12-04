@@ -51,6 +51,12 @@ export function RealtimeVoiceControl({ lang }: { lang: "ar" | "en" }) {
       await connectRealtimeMedia({
         speaker: speaker.current,
         signal: controller.signal,
+        onConnectionEnded() {
+          if (active.current !== controller) return;
+          active.current = null;
+          controller.abort();
+          setState("error");
+        },
         async exchangeOffer(offer, signal) {
           offered = true;
           const response = await fetch(endpoint, {
