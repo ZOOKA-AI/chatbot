@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/db/queries", () => ({ db: { execute: vi.fn(async () => []) } }));
+const { auditRead, transaction } = vi.hoisted(() => ({ auditRead: vi.fn(), transaction: vi.fn() }));
+vi.mock("@/lib/db/queries", () => ({ db: { execute: auditRead, transaction } }));
 vi.mock("@/lib/integrations/catalog", () => ({ appendAudit: vi.fn(async () => undefined) }));
 
 describe("the model receives the real execution id", () => {
@@ -98,6 +100,25 @@ describe("EXECUTABLE needs a live read AND a successful tool run", () => {
     expect(route).toMatch(/onSuccess: \(entry\) =>\s+recordToolSuccess\(\{\s+workspaceId: workspaceContext\.organizationId/);
     const api = readFileSync(join(process.cwd(), "app/api/integrations/smart-connect/route.ts"), "utf8");
     expect(api).toContain("executableProviders(context.organizationId)");
+  });
+
+  it("reads only the workspace's successful audit timestamps and isolates a failed tenant lookup", async () => {
+    const { executableProviders, TOOL_SUCCESS_ACTION } = await import("@/lib/integrations/executable");
+    const { runWithCommanderDb } = await import("@/lib/db/tenant-context");
+    const workspaceId = "a86806cd-4565-41b1-b4f6-ce07fd124b6d";
+    auditRead.mockResolvedValueOnce([{ provider: "github", at: "2026-12-04T00:00:00Z" }]);
+
+    await expect(executableProviders(workspaceId)).resolves.toEqual({ github: "2026-12-04T00:00:00.000Z" });
+    const query = new PgDialect().sqlToQuery(auditRead.mock.calls.at(-1)?.[0]);
+    expect(query.sql).toContain("where workspace_id = $1");
+    expect(query.params).toEqual([workspaceId, TOOL_SUCCESS_ACTION]);
+
+    const scopedRead = vi.fn().mockRejectedValueOnce(new Error("audit table unavailable"));
+    transaction.mockImplementationOnce((work) => work({ execute: scopedRead }));
+    await expect(runWithCommanderDb({}, () => executableProviders(workspaceId))).resolves.toEqual({});
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(scopedRead).toHaveBeenCalledTimes(1);
+    expect(auditRead).toHaveBeenCalledTimes(1);
   });
 });
 
