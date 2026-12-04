@@ -99,8 +99,10 @@ const TONE: Record<PanelState, string> = {
  * Before a consent screen the user sees the scopes it asks for, and a read-only option when the
  * provider has one. From a chat, the request in progress is kept and resumed on return.
  */
-export function SmartConnectCenter({ chatId }: { chatId?: string | null }) {
-  const { lang } = useBilling();
+export function SmartConnectCenter({ chatId, lang: pageLang }: { chatId?: string | null; lang?: "ar" | "en" }) {
+  const { lang: billingLang } = useBilling();
+  // The page passes the language it rendered in, so the directory never mixes Arabic and English.
+  const lang = pageLang ?? billingLang;
   const ar = lang === "ar";
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -265,7 +267,7 @@ export function SmartConnectCenter({ chatId }: { chatId?: string | null }) {
   }
 
   return (
-    <div className="flex flex-col gap-3" data-testid="smart-connect-center">
+    <div className="flex flex-col gap-3" data-testid="smart-connect-center" dir={ar ? "rtl" : "ltr"}>
       <div className="flex flex-col gap-2">
         <input
           aria-label={ar ? "ابحث عن موصل" : "Search connectors"}
