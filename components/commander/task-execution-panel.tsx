@@ -24,6 +24,7 @@ const COPY = {
     evidence: "الدليل",
     noEvidence: "لا يوجد دليل مسجَّل لهذه المهمة.",
     evidenceVerified: "الدليل مسجَّل ومُتحقَّق منه من قاعدة البيانات.",
+    agentReport: "تقرير من الوكيل بانتظار التحقق المستقل.",
     tool: "الأداة",
     reference: "مرجع الدليل",
     started: "بدأت",
@@ -44,6 +45,7 @@ const COPY = {
     evidence: "Evidence",
     noEvidence: "No evidence was recorded for this task.",
     evidenceVerified: "Evidence is recorded and read back from the database.",
+    agentReport: "Agent report pending independent verification.",
     tool: "Tool",
     reference: "Evidence reference",
     started: "Started",
@@ -195,7 +197,14 @@ export function TaskExecutionPanel({
         <p className="font-medium">{copy.evidence}</p>
         {evidence.present ? (
           <>
-            <p className="text-muted-foreground">{copy.evidenceVerified}</p>
+            <p className="text-muted-foreground">
+              {evidence.reportedAt ? copy.agentReport : copy.evidenceVerified}
+            </p>
+            {evidence.reportedAt ? (
+              <time className="text-xs text-muted-foreground" dateTime={evidence.reportedAt}>
+                {new Date(evidence.reportedAt).toLocaleString(lang)}
+              </time>
+            ) : null}
             <ul className="mt-1 flex flex-col gap-1 text-muted-foreground">
               {evidence.tool ? (
                 <li>
@@ -209,7 +218,9 @@ export function TaskExecutionPanel({
               ) : null}
             </ul>
             <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/50 p-2 text-xs">
-              {JSON.stringify(evidence.summary, null, 2)}
+              {evidence.reportedAt && typeof evidence.summary === "string"
+                ? evidence.summary
+                : JSON.stringify(evidence.summary, null, 2)}
             </pre>
           </>
         ) : (
