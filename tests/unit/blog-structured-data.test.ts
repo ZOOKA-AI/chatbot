@@ -26,7 +26,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: "ar" }) }),
 }));
 
-async function structuredData(element: ReactElement): Promise<unknown[]> {
+async function structuredData(element: ReactElement): Promise<string[]> {
   const output = new PassThrough();
   const markup = text(output);
   const { pipe } = renderToPipeableStream(element, {
@@ -41,10 +41,7 @@ async function structuredData(element: ReactElement): Promise<unknown[]> {
     (await markup).matchAll(
       /<script type="application\/ld\+json">(.*?)<\/script>/gs
     ),
-    ([, payload]) => {
-      expect(payload).not.toMatch(/[<>&]/);
-      return JSON.parse(payload) as unknown;
-    }
+    ([, payload]) => payload
   );
 }
 
@@ -52,7 +49,8 @@ describe("published blog structured data", () => {
   it("preserves editable metadata in the index and item list", async () => {
     const data = await structuredData(createElement(BlogIndexPage));
 
-    expect(data).toMatchObject([
+    expect(data.join(" ")).not.toMatch(/[<>&]/);
+    expect(data.map((payload) => JSON.parse(payload))).toMatchObject([
       { "@type": "Blog", blogPost: [{ headline: post.title }] },
       { "@type": "ItemList", itemListElement: [{ name: post.title }] },
     ]);
@@ -65,7 +63,8 @@ describe("published blog structured data", () => {
       })
     );
 
-    expect(data).toMatchObject([
+    expect(data.join(" ")).not.toMatch(/[<>&]/);
+    expect(data.map((payload) => JSON.parse(payload))).toMatchObject([
       {
         "@type": "BlogPosting",
         author: { name: post.author },
