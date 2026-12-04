@@ -3,6 +3,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { OrganizationRole } from "@/app/(auth)/auth";
+import type { PlatformRoleName } from "@/lib/auth/platform-role-policy";
+import { requirePlatformRole } from "@/lib/auth/platform-role";
 import { publishPost } from "@/lib/blog/store";
 import {
   appendAgentMessage,
@@ -41,6 +43,7 @@ type CommandSpec = {
   titleAr: string;
   descriptionAr: string;
   minimumRole: OrganizationRole;
+  minimumPlatformRole?: PlatformRoleName;
   schema: z.ZodTypeAny;
   patterns: RegExp[];
   example: string;
@@ -104,6 +107,7 @@ export const COMMANDS: CommandSpec[] = [
     titleAr: "إنشاء مقال",
     descriptionAr: "ينشئ مقالًا في المدونة كمسودة أو منشورًا، مع slug تلقائي.",
     minimumRole: "admin",
+    minimumPlatformRole: "super_admin",
     schema: blogParams,
     patterns: [/blog/i, /article/i, /مقال/, /تدوينة/],
     example: 'اكتب مقال "عنوان المقال" ونصه هنا',
@@ -304,6 +308,20 @@ export async function runCommand(input: RunCommandInput): Promise<CommandResult>
     return result;
   }
 
+  if (spec.minimumPlatformRole) {
+    const admin = await requirePlatformRole(spec.minimumPlatformRole, `agent.${spec.id}`);
+    if (admin?.userId !== input.userId) {
+      const result: CommandResult = {
+        command: spec.id,
+        ok: false,
+        error: "forbidden_role",
+        message: "هذا الأمر يتطلب صلاحية إدارة المنصة.",
+      };
+      await audit(input, result);
+      return result;
+    }
+  }
+
   try {
     const result = await execute(spec, validated.data, input);
     await audit(input, result);
@@ -425,6 +443,7 @@ export function commandCatalogue() {
     titleAr: command.titleAr,
     descriptionAr: command.descriptionAr,
     minimumRole: command.minimumRole,
+    minimumPlatformRole: command.minimumPlatformRole,
     example: command.example,
     requiresConfiguration: command.requiresConfiguration,
   }));

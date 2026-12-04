@@ -53,6 +53,7 @@ export default async function AdminCommandPage() {
                 <p className="mt-0.5 text-[11px] text-white/50">{command.descriptionAr}</p>
                 <p dir="ltr" className="mt-1 font-mono text-[10px] text-white/30">
                   {command.id} · min={command.minimumRole}
+                  {command.minimumPlatformRole && ` · platform=${command.minimumPlatformRole}`}
                 </p>
               </li>
             ))}
