@@ -266,6 +266,7 @@ export type CommandResult = {
   ok: boolean;
   message: string;
   data?: unknown;
+  queuedTask?: { taskId: string; projectId: string | null };
   error?:
     | "command_not_recognized"
     | "missing_parameters"
@@ -442,20 +443,10 @@ async function execute(
         ? { tool: EVOLUTION_TOOL, projectId }
         : { tool: "workspace_readiness_inspect", label: "Owner platform check" },
     });
-    // Run it now, in this workspace only, exactly this task. The cross-tenant scheduler is closed on
-    // the production database by design; this path never selects across tenants. If it cannot run
-    // here, the task stays queued and the reply says why in data.ranNow.
-    let ranNow: unknown = null;
-    try {
-      const { runOwnedTask } = await import("@/lib/agents/run-owned-task");
-      ranNow = await runOwnedTask(input.organizationId, task.id);
-    } catch (error) {
-      ranNow = { ok: false, error: error instanceof Error ? error.message.slice(0, 120) : "run_unavailable" };
-    }
     return {
       command: spec.id,
       ok: true,
-      data: { taskId: task.id, projectId, ranNow },
+      queuedTask: { taskId: task.id, projectId },
       message: evolve
         ? `اتجدولت دورة التطوير لليوم ${dubaiDate()} على العامل الدائم (مهمة ${task.id}). المواصفة هتتحفظ في مشروع «ZOOKA Evolution».`
         : `اتجدول فحص المنصة على العامل الدائم (مهمة ${task.id}). التقرير هيظهر في المهمة بالأدلة.`,
