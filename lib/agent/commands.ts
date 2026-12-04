@@ -156,7 +156,7 @@ export function parseBlogText(text: string) {
   return {
     title: trimTo(title, 160),
     body: trimTo(body, 20000),
-    status: /(انشر|نشر|publish)/i.test(text) ? ("published" as const) : ("draft" as const),
+    status: /^(?:انشر|publish)\s+/i.test(text.trim()) ? ("published" as const) : ("draft" as const),
     lang: /[\u0600-\u06FF]/.test(body) ? ("ar" as const) : ("en" as const),
   };
 }

@@ -33,8 +33,8 @@ export default async function AdminCommandPage() {
       title={lang === "ar" ? "الوكيل الأعلى" : "Super admin agent"}
       description={
         lang === "ar"
-          ? "محادثة واحدة تنفّذ وتراقب وتشرح. كل أمر يمر بقائمة الأوامر أدناه، وحدوده معلنة قبل التنفيذ."
-          : "One conversation to run, watch and explain. Every command goes through the catalogue below, with its limits declared before it runs."
+          ? "استخدم المحادثة للعمل مع زوكا، ولوحة الأوامر لتنفيذ إجراء مباشر وعرض نتيجته."
+          : "Use chat to work with ZOOKA and the command panel to run an action and see its result."
       }
     >
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">

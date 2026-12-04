@@ -45,3 +45,13 @@ test("a matching platform super admin can execute and the catalogue reports the 
   expect(commandCatalogue().find(({ id }) => id === "blog.create"))
     .toMatchObject({ minimumPlatformRole: "super_admin" });
 });
+
+test("words in an article body cannot silently turn a draft into a publication", async () => {
+  requireRole.mockResolvedValue({ role: "super_admin", userId: input.userId });
+  const result = await runCommand({
+    ...input,
+    text: 'اكتب مقال "عنوان جديد" هذا مثال يذكر كلمة publish ضمن نص المقال فقط.',
+  });
+  expect(result).toMatchObject({ ok: true, data: { status: "draft" } });
+  expect(publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: "draft" }));
+});
