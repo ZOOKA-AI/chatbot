@@ -12,6 +12,9 @@ vi.mock("@/lib/db/queries", () => ({
 vi.mock("@/lib/integrations/google-drive/server", () => ({ isGoogleDriveConfigured: vi.fn() }));
 vi.mock("@/lib/integrations/live-status", () => ({ getLiveIntegrationStatus: vi.fn() }));
 vi.mock("@/lib/media/gateway-image", () => ({ generateStoredImage: vi.fn() }));
+vi.mock("@/lib/agents/command-center", () => ({ createTask: vi.fn() }));
+vi.mock("@/lib/agents/emergency", () => ({ EMERGENCY_STOP: "EMERGENCY_STOP", EMERGENCY_RESUME: "EMERGENCY_RESUME", isEmergencyStopped: vi.fn(), recordEmergency: vi.fn() }));
+vi.mock("@/lib/evolution/project", () => ({ ensureEvolutionProject: vi.fn() }));
 
 import { commandCatalogue, runCommand } from "@/lib/agent/commands";
 

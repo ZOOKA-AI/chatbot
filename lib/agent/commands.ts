@@ -6,6 +6,10 @@ import type { OrganizationRole } from "@/app/(auth)/auth";
 import type { PlatformRoleName } from "@/lib/auth/platform-role-policy";
 import { requirePlatformRole } from "@/lib/auth/platform-role";
 import { publishPost } from "@/lib/blog/store";
+import { createTask } from "@/lib/agents/command-center";
+import { EMERGENCY_RESUME, EMERGENCY_STOP, isEmergencyStopped, recordEmergency } from "@/lib/agents/emergency";
+import { EVOLUTION_TOOL, dubaiDate } from "@/lib/evolution/daily-cycle";
+import { ensureEvolutionProject } from "@/lib/evolution/project";
 import {
   appendAgentMessage,
   getAgentHistory,
@@ -32,6 +36,10 @@ import { generateStoredImage } from "@/lib/media/gateway-image";
  */
 
 export type CommandId =
+  | "agents.evolve"
+  | "agents.inspect"
+  | "agents.stop"
+  | "agents.resume"
   | "integrations.status"
   | "usage.status"
   | "memory.history"
@@ -72,6 +80,50 @@ const imageParams = z.object({
 const emptyParams = z.object({}).strict();
 
 export const COMMANDS: CommandSpec[] = [
+  // Owner control of the native engines. These queue real jobs for the persistent worker (#464) or
+  // flip the workspace emergency stop; nothing here answers with text alone. Listed first so their
+  // narrow patterns win over the broad status commands below.
+  {
+    id: "agents.evolve",
+    titleAr: "دورة التطوير اليومية",
+    descriptionAr: "يجدول دورة تطوير زوكا لنفسها (جمع الأعطال، اختيار تحسين، كتابة مواصفة واختبارات) على العامل الدائم.",
+    minimumRole: "owner",
+    minimumPlatformRole: "super_admin",
+    schema: emptyParams,
+    patterns: [/\bevolve\b/i, /evolution/i, /طو+ّ?ر نفسك/, /طوري نفسك/, /دورة التطوير/],
+    example: "طوّر نفسك",
+    requiresConfiguration: [],
+  },
+  {
+    id: "agents.inspect",
+    titleAr: "فحص المنصة",
+    descriptionAr: "يجدول فحص جاهزية مساحة العمل على العامل الدائم ويرجع تقريرًا بالأدلة.",
+    minimumRole: "admin",
+    schema: emptyParams,
+    patterns: [/افحص المنصة/, /فحص المنصة/, /readiness/i, /inspect (the )?platform/i],
+    example: "افحص المنصة",
+    requiresConfiguration: [],
+  },
+  {
+    id: "agents.resume",
+    titleAr: "استئناف الوكلاء",
+    descriptionAr: "يلغي إيقاف الطوارئ ويعيد تشغيل تنفيذ الوكلاء في مساحة العمل.",
+    minimumRole: "owner",
+    schema: emptyParams,
+    patterns: [/resume agents/i, /استئناف الوكلاء/, /شغ+ّ?ل الوكلاء/, /(الغ[يى]|ألغ[يى]|إلغاء|بطّ?ل) إيقاف الطوارئ/],
+    example: "استئناف الوكلاء",
+    requiresConfiguration: [],
+  },
+  {
+    id: "agents.stop",
+    titleAr: "إيقاف الطوارئ",
+    descriptionAr: "يوقف كل تنفيذ الوكلاء في مساحة العمل فورًا، بما فيها العمال الدائمون، بدون حذف أي شيء.",
+    minimumRole: "owner",
+    schema: emptyParams,
+    patterns: [/emergency stop/i, /إيقاف (ال)?طوارئ/, /أوقف (كل )?الوكلاء/, /وقف (كل )?الوكلاء/],
+    example: "إيقاف الطوارئ",
+    requiresConfiguration: [],
+  },
   {
     id: "integrations.status",
     titleAr: "حالة التكاملات",
@@ -219,7 +271,8 @@ export type CommandResult = {
     | "missing_parameters"
     | "invalid_parameters"
     | "forbidden_role"
-    | "handler_failed";
+    | "handler_failed"
+    | "emergency_stop";
 };
 
 export type RunCommandInput = {
@@ -340,11 +393,65 @@ export async function runCommand(input: RunCommandInput): Promise<CommandResult>
   }
 }
 
+async function evolutionProjectId(organizationId: string): Promise<string> {
+  return ensureEvolutionProject(organizationId);
+}
+
 async function execute(
   spec: CommandSpec,
   params: unknown,
   input: RunCommandInput
 ): Promise<CommandResult> {
+  if (spec.id === "agents.stop" || spec.id === "agents.resume") {
+    const stop = spec.id === "agents.stop";
+    await recordEmergency(
+      input.organizationId,
+      stop ? EMERGENCY_STOP : EMERGENCY_RESUME,
+      `${stop ? "Stopped" : "Resumed"} by owner command (user ${input.userId}).`
+    );
+    return {
+      command: spec.id,
+      ok: true,
+      message: stop
+        ? "تم إيقاف الطوارئ: مفيش وكيل ولا عامل دائم هيستلم مهمة جديدة في مساحة العمل دي لحد ما تستأنف."
+        : "تم الاستئناف: الوكلاء والعمال الدائمون رجعوا يستلموا المهام.",
+      data: { stopped: stop },
+    };
+  }
+
+  if (spec.id === "agents.evolve" || spec.id === "agents.inspect") {
+    if (await isEmergencyStopped(input.organizationId)) {
+      return {
+        command: spec.id,
+        ok: false,
+        error: "emergency_stop",
+        message: "إيقاف الطوارئ شغّال، فما اتجدولش أي شيء. استأنف الأول.",
+      };
+    }
+    const evolve = spec.id === "agents.evolve";
+    const projectId = evolve ? await evolutionProjectId(input.organizationId) : null;
+    const task = await createTask({
+      organizationId: input.organizationId,
+      title: evolve ? `ZOOKA daily evolution ${dubaiDate()}` : "Platform readiness inspection",
+      instruction: evolve
+        ? "Run the native daily evolution cycle (collect, score, specify) for this workspace."
+        : "Inspect this workspace's agents, projects, tasks, schedules and executions.",
+      createdBy: `owner-command:${input.userId}`.slice(0, 64),
+      projectId,
+      payload: evolve
+        ? { tool: EVOLUTION_TOOL, projectId }
+        : { tool: "workspace_readiness_inspect", label: "Owner platform check" },
+    });
+    return {
+      command: spec.id,
+      ok: true,
+      message: evolve
+        ? `اتجدولت دورة التطوير لليوم ${dubaiDate()} على العامل الدائم (مهمة ${task.id}). المواصفة هتتحفظ في مشروع «ZOOKA Evolution».`
+        : `اتجدول فحص المنصة على العامل الدائم (مهمة ${task.id}). التقرير هيظهر في المهمة بالأدلة.`,
+      data: { taskId: task.id, projectId },
+    };
+  }
+
   if (spec.id === "integrations.status") {
     const status = await getLiveIntegrationStatus(input.organizationId, {
       googleConfigured: isGoogleDriveConfigured(),

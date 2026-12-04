@@ -1,4 +1,5 @@
 import { getWorkspaceContext } from "@/lib/auth/workspace";
+import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import { commandCatalogue, runCommand } from "@/lib/agent/commands";
 import { ChatbotError } from "@/lib/errors";
 
@@ -33,7 +34,7 @@ export async function GET() {
   );
 }
 
-export async function POST(request: Request) {
+async function POSTImpl(request: Request) {
   const context = await getWorkspaceContext();
   if (!context) {
     return new ChatbotError("forbidden:api").toResponse();
@@ -73,3 +74,6 @@ export async function POST(request: Request) {
     headers: { "cache-control": "no-store" },
   });
 }
+
+// Owner commands now write tasks, projects and decisions; run them inside the caller's tenant scope.
+export const POST = withRequestTenantHandler(POSTImpl);
