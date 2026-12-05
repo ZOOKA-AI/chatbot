@@ -132,7 +132,12 @@ describe("EXECUTABLE needs a live read AND a successful tool run", () => {
     const ledger = createExecutionLedger({
       log: () => undefined,
       onSuccess: ({ provider: providerId, tool, executionId }) =>
-        recordToolSuccess({ workspaceId, providerId, tool, executionId }),
+        recordToolSuccess({
+          workspaceId,
+          providerId: providerId ?? null,
+          tool,
+          executionId,
+        }),
     });
     const exampleTool = tool({
       inputSchema: z.object({ providerId: z.string() }),
