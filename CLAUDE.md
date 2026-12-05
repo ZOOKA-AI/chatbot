@@ -1,9 +1,9 @@
 # ZOOKA-AI: standing instructions for every agent
 
-Read this first, then read the [owner execution registry](docs/engineering/OWNER_EXECUTION_REGISTRY.md)
+Read the [owner execution registry](docs/registry/README.md), its [acceptance list](docs/registry/acceptance.json),
 and [issue #344](https://github.com/ZOOKA-AI/platform/issues/344) at the start of each session.
-The versioned registry tracks the owner's acceptance requirements. Issue #344 tracks live
-assignments, decisions, evidence and resume points. Keep secrets out of the repository.
+The versioned registry tracks acceptance requirements. Issue #344 tracks current assignments, evidence
+and resume points. Keep secrets out of the repository.
 
 ## Project
 - Product: ZOOKA-AI, an Arabic/English AI workspace (chat, agents, skills, studio, integrations).

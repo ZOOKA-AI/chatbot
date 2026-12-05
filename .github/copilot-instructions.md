@@ -12,7 +12,7 @@ memory, autonomous agents with per-run quota, a media/creative studio, real inte
 billing. Read `README.md` first; it separates what is implemented from what is not, and the
 `Known gaps` section is authoritative.
 
-Read the [owner execution registry](../docs/engineering/OWNER_EXECUTION_REGISTRY.md) and
+Read the [owner execution registry](../docs/registry/README.md) and
 [issue #344](https://github.com/ZOOKA-AI/platform/issues/344) before taking an existing assignment.
 Use the requirement ID and exact acceptance evidence when updating the checkpoint.
 
