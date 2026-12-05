@@ -3,12 +3,12 @@
   "issue": "https://github.com/ZOOKA-AI/platform/issues/344",
   "production": {
     "url": "https://zooka-ai.com",
-    "sha": "c651c43399ac8de94ebd69f9198e7f4a9653d42b",
-    "deployment": "dpl_6nmdEyTtk7smV5e7HkDj4eAGt7D4",
+    "sha": "50168fb22bde46cb17848a2df121fd6cda92e48a",
+    "deployment": "dpl_6HLWKnZwEN7seL4XGuc11kqUamvB",
     "evidence": [
-      "https://github.com/ZOOKA-AI/platform/pull/503",
-      "https://vercel.com/zooka-ai1/chatbot/6nmdEyTtk7smV5e7HkDj4eAGt7D4",
-      "https://zooka-ai.com/.well-known/security.txt"
+      "https://github.com/ZOOKA-AI/platform/pull/513",
+      "https://vercel.com/zooka-ai1/chatbot/6HLWKnZwEN7seL4XGuc11kqUamvB",
+      "https://zooka-ai.com/admin/sovereign"
     ]
   },
   "entries": [
@@ -264,6 +264,24 @@
       "evidence": [
         "https://docs.base44.com/"
       ]
+    },
+    {
+      "id": "CHK-SOVEREIGN-ENTRY",
+      "owner": "محرك الوكيل الأصلي ولوحة المالك",
+      "status": "TESTED",
+      "detail": "مُدير منصة أعلى تجريبي سجّل دخوله في بيئة معزولة وأصدر «الاستخدام»، واستلم HTTP 200 لعملية usage.status. رُفض المسؤول المفوّض. نُشر المدخل وتحقق تحويل الزائر إلى تسجيل الدخول.",
+      "next": "اختبر من حساب المالك في الإنتاج، وأكمل استعادة بيانات Solas وقبول الصوت والخلفية والمقارنة ضمن الميزانية.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/513",
+        "https://github.com/ZOOKA-AI/platform/pull/513#pullrequestreview-6199452541",
+        "https://zooka-ai.com/admin/sovereign"
+      ],
+      "requirementIds": [
+        "SOV-NATIVE",
+        "SOV-RELEASE"
+      ],
+      "sha": "50168fb22bde46cb17848a2df121fd6cda92e48a",
+      "change": 513
     }
   ]
 }

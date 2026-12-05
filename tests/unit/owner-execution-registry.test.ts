@@ -34,6 +34,8 @@ const history = load<{
     id: string;
     orders: string[];
     requirementIds: string[];
+    originalTitle: string;
+    originalAcceptance: string;
   }[];
   requirements: Requirement[];
 }>("history");
@@ -137,6 +139,8 @@ describe("owner execution registry", () => {
     for (const row of history.previousRequirements) {
       expect(row.orders.length, row.id).toBeGreaterThan(0);
       expect(row.requirementIds.length, row.id).toBeGreaterThan(0);
+      expect(row.originalTitle.trim(), row.id).not.toBe("");
+      expect(row.originalAcceptance.trim(), row.id).not.toBe("");
       for (const order of row.orders) {
         expect(orderIds.has(order), row.id).toBe(true);
       }

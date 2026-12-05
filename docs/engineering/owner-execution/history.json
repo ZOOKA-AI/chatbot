@@ -179,7 +179,9 @@
       "requirementIds": [
         "ARC-QLT-02"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Security closure: user-controlled outbound fetch through guardedFetch; credentials kept on their original origin",
+      "originalAcceptance": "tests/unit/outbound-guard.test.ts"
     },
     {
       "id": "REQ-002",
@@ -189,7 +191,9 @@
       "requirementIds": [
         "HIST-CODEQL-DISPOSITION"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "CodeQL alert decision reserved to the owner",
+      "originalAcceptance": "CodeQL dashboard shows no open unreviewed alert"
     },
     {
       "id": "REQ-003",
@@ -199,7 +203,9 @@
       "requirementIds": [
         "HIST-WORKSPACE-SURFACES"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Workspace 3.0: ten centers, chat on top, all 86 pages kept, /studio and /workspace/studio separate",
+      "originalAcceptance": "tests/e2e/unified-workspace-navigation.test.ts"
     },
     {
       "id": "REQ-004",
@@ -209,7 +215,9 @@
       "requirementIds": [
         "ARC-SKL-01"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Skills catalog with computed readiness",
+      "originalAcceptance": "lib/skills/ops-catalog.ts skillReadiness tests"
     },
     {
       "id": "REQ-005",
@@ -223,7 +231,9 @@
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/371",
         "https://github.com/ZOOKA-AI/platform/issues/370"
-      ]
+      ],
+      "originalTitle": "Skills Center and skill_run execution path",
+      "originalAcceptance": "Skills Center e2e + skill_run audit row"
     },
     {
       "id": "REQ-006",
@@ -236,7 +246,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/486"
-      ]
+      ],
+      "originalTitle": "Owner types 'افحص المنصة' on mobile; the agent picks skills and tools and returns an evidenced report",
+      "originalAcceptance": "Live owner run with execution ids and evidence"
     },
     {
       "id": "REQ-007",
@@ -247,7 +259,9 @@
       "requirementIds": [
         "ARC-SKL-02"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Integrate skill packages (both versioned packs) as real, versioned, sandbox-tested tools with independent review",
+      "originalAcceptance": "Each skill passes alone and combined, with execution traces, permissions and cost"
     },
     {
       "id": "REQ-008",
@@ -259,7 +273,9 @@
       "requirementIds": [
         "ADD-ADAPTIVE-MODELS"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Native model family ZOOKA AI 2.0/2.5/2.8/3.0 Ultra, Live, Agent: disclosed base models, versions move only on measured benchmark gain",
+      "originalAcceptance": "tests/unit/zooka-benchmark.test.ts + reproducible benchmark report per version"
     },
     {
       "id": "REQ-009",
@@ -273,7 +289,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/500"
-      ]
+      ],
+      "originalTitle": "Adaptive selector (model, thinking level, speed, environment, AUTO) priced from observed usage; reserve then settle; refund unused; no double charge",
+      "originalAcceptance": "Free and paid test accounts; concurrency and failure tests; settlement matches reservation"
     },
     {
       "id": "REQ-010",
@@ -285,7 +303,9 @@
         "ARC-ENG-01",
         "ARC-FIN-02"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Computer metering: customer credits held then settled; internal budget reservation",
+      "originalAcceptance": "lib/computer/metering tests"
     },
     {
       "id": "REQ-011",
@@ -298,7 +318,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7415595743"
-      ]
+      ],
+      "originalTitle": "One shared internal ledger for all internal lanes (50 USD/month, atomic admission lock)",
+      "originalAcceptance": "Ledger 0078 live with zooka_finance LOGIN; reservation test on production"
     },
     {
       "id": "REQ-012",
@@ -313,7 +335,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/471"
-      ]
+      ],
+      "originalTitle": "ZOOKA Live realtime Arabic voice with interruption, provider-confirmed close and real settlement",
+      "originalAcceptance": "Live call record with provider close event and settlement row"
     },
     {
       "id": "REQ-013",
@@ -326,7 +350,9 @@
         "ADD-OWNER-COMMAND",
         "SOV-NATIVE"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Owner control by text and voice from the admin chat (commands bound to Super Admin, audited)",
+      "originalAcceptance": "tests/unit/owner-native-commands.test.ts + audit rows on production"
     },
     {
       "id": "REQ-014",
@@ -336,7 +362,9 @@
       "requirementIds": [
         "ARC-HUB-03"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Emergency stop checked before every worker claim",
+      "originalAcceptance": "tests/unit/execution-worker.test.ts"
     },
     {
       "id": "REQ-015",
@@ -347,7 +375,9 @@
       "requirementIds": [
         "HIST-EVOLUTION-DUBAI"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Daily self-development cycle on native worker and Vercel cron (06:00 Dubai)",
+      "originalAcceptance": "First cron run produces 'ZOOKA Evolution — <date>' document; evidence in #344"
     },
     {
       "id": "REQ-016",
@@ -358,7 +388,9 @@
       "requirementIds": [
         "ADD-MARKETING-CYCLE"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Daily self-marketing and publishing on every authorized channel with real post links and daily report",
+      "originalAcceptance": "Post URLs from API or authorized browser + daily report from real data"
     },
     {
       "id": "REQ-017",
@@ -373,7 +405,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7367501906"
-      ]
+      ],
+      "originalTitle": "Agents assign, claim, report, review and repair without duplicate execution",
+      "originalAcceptance": "Task center records with independent reviewer identity"
     },
     {
       "id": "REQ-018",
@@ -384,7 +418,9 @@
         "ADD-AUTOMATION-SEVEN-DAYS",
         "SOV-CONTINUITY"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Move operations, marketing and self-development to ZOOKA native engines; survive closing external chats",
+      "originalAcceptance": "Worker and scheduler resume after external sessions close"
     },
     {
       "id": "REQ-019",
@@ -394,7 +430,9 @@
       "requirementIds": [
         "ADD-AUTOMATION-SEVEN-DAYS"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Seven consecutive days of ZOOKA independence with daily Dubai logs",
+      "originalAcceptance": "Seven daily records: tasks, results, failures, recovery, costs"
     },
     {
       "id": "REQ-020",
@@ -408,7 +446,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366260666"
-      ]
+      ],
+      "originalTitle": "Commercial go-live: paid subscriptions and real collection, existing subscriptions and prices preserved",
+      "originalAcceptance": "Stripe production webhook + entitlement check on production"
     },
     {
       "id": "REQ-021",
@@ -418,7 +458,9 @@
       "requirementIds": [
         "ARC-FIN-04"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Billing controlled rollout with kill switch",
+      "originalAcceptance": "billing rollout tests"
     },
     {
       "id": "REQ-022",
@@ -428,7 +470,9 @@
       "requirementIds": [
         "ADD-STUDIO-TIERS"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Studio image and video generation and editing with limited free quota and paid pro tier",
+      "originalAcceptance": "Downloadable outputs; quota, reservation and settlement tests"
     },
     {
       "id": "REQ-023",
@@ -438,7 +482,9 @@
       "requirementIds": [
         "ADD-DEVICE-CONNECTORS"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Phone and computer connectors for authorized control, diagnosis and repair (visible, stoppable session)",
+      "originalAcceptance": "Explicit consent, scoped permissions, audit log of a defensive repair"
     },
     {
       "id": "REQ-024",
@@ -449,7 +495,9 @@
       "requirementIds": [
         "ARC-QLT-02"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Protect ZOOKA, customers, data and accounts: isolation, auth, privacy checks; incident response",
+      "originalAcceptance": "Documented defensive checks; read-only incident surfaced to users"
     },
     {
       "id": "REQ-025",
@@ -469,7 +517,9 @@
         "https://github.com/ZOOKA-AI/platform/pull/477",
         "https://github.com/ZOOKA-AI/platform/pull/497",
         "https://github.com/ZOOKA-AI/platform/pull/499"
-      ]
+      ],
+      "originalTitle": "Arabic and English UX for beginners on phone, tablet and desktop; premium composer; no overlap",
+      "originalAcceptance": "Responsive acceptance at 5 widths, signed in, AR/EN, light/dark"
     },
     {
       "id": "REQ-026",
@@ -485,7 +535,9 @@
         "https://github.com/ZOOKA-AI/platform/pull/494",
         "https://github.com/ZOOKA-AI/platform/pull/496",
         "https://github.com/ZOOKA-AI/platform/pull/502"
-      ]
+      ],
+      "originalTitle": "One-click connect code: consent screen, signed state, Shopify HMAC, live token proof, no fake button",
+      "originalAcceptance": "tests/unit/app-connect.test.ts, tests/unit/connectors-directory.test.ts"
     },
     {
       "id": "REQ-027",
@@ -496,7 +548,9 @@
       "requirementIds": [
         "ADD-TRUST-APP-REVIEW"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Provider OAuth apps registered for every compatible connector",
+      "originalAcceptance": "Live connect, disconnect, reconnect on a real account per provider"
     },
     {
       "id": "REQ-028",
@@ -509,7 +563,9 @@
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/504",
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427334049"
-      ]
+      ],
+      "originalTitle": "Refresh expiring OAuth tokens; isolated Slack lifecycle test",
+      "originalAcceptance": "Lifecycle test on isolated PostgreSQL with RLS"
     },
     {
       "id": "REQ-029",
@@ -521,7 +577,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/498"
-      ]
+      ],
+      "originalTitle": "Shopify reads through GraphQL Admin API",
+      "originalAcceptance": "connector tests"
     },
     {
       "id": "REQ-030",
@@ -534,7 +592,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/495"
-      ]
+      ],
+      "originalTitle": "Smart connectors across OAuth, API, MCP and webhooks with real inventory and probes",
+      "originalAcceptance": "Probe results per connector in the directory"
     },
     {
       "id": "REQ-031",
@@ -545,7 +605,9 @@
         "ADD-FACTORY-DELIVERY",
         "ADD-FACTORY-SEARCH"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Universal digital factory: one command builds a site, store or app with preview and editable source; SEO/GEO checks",
+      "originalAcceptance": "User request to running source and preview, with evidence"
     },
     {
       "id": "REQ-032",
@@ -559,7 +621,9 @@
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/pull/503",
         "https://github.com/ZOOKA-AI/platform/pull/505"
-      ]
+      ],
+      "originalTitle": "Ecosystem and partners: verified opportunities, marketplace review of apps/skills/connectors",
+      "originalAcceptance": "Opportunity records with source and last check"
     },
     {
       "id": "REQ-033",
@@ -575,7 +639,9 @@
         "https://github.com/ZOOKA-AI/platform/pull/506",
         "https://github.com/ZOOKA-AI/platform/pull/507",
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
-      ]
+      ],
+      "originalTitle": "Trust and certification: provider verification records, domain reputation, SPF/DKIM/DMARC, security.txt",
+      "originalAcceptance": "Official provider decisions; domain checks re-runnable"
     },
     {
       "id": "REQ-034",
@@ -590,7 +656,9 @@
         "ARC-END-01",
         "ARC-DEL-01"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Implement the full architecture (orders 9 and 10) from infrastructure to UI",
+      "originalAcceptance": "Each architecture item mapped to a working feature with access and isolation tests"
     },
     {
       "id": "REQ-035",
@@ -602,7 +670,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7371699710"
-      ]
+      ],
+      "originalTitle": "Production free-tier agent 429 resolved",
+      "originalAcceptance": "Free-tier agent run on production returns within quota"
     },
     {
       "id": "REQ-036",
@@ -612,7 +682,9 @@
       "requirementIds": [
         "HIST-MEDIA-BINARY-PROOF"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Infrastructure: ffmpeg/ffprobe, Piper TTS, media diagnostics",
+      "originalAcceptance": "Live engine probes READY"
     },
     {
       "id": "REQ-037",
@@ -622,7 +694,9 @@
       "requirementIds": [
         "ARC-COR-02"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Knowledge acquisition phase",
+      "originalAcceptance": "Defined in a follow-up order"
     },
     {
       "id": "REQ-038",
@@ -632,7 +706,9 @@
       "requirementIds": [
         "HIST-RELEASE-TAG-1"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Release v1.0.0 after phases 1-3 pass live",
+      "originalAcceptance": "Tagged release on production SHA"
     },
     {
       "id": "REQ-039",
@@ -642,7 +718,9 @@
       "requirementIds": [
         "ADD-REGISTRY-DURABLE"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Unified master registry in the repo, read at the start of every session",
+      "originalAcceptance": "tests/unit/master-registry.test.ts"
     },
     {
       "id": "REQ-040",
@@ -652,7 +730,9 @@
       "requirementIds": [
         "ADD-AUTOMATION-INNOVATION"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Stable, maintainable architecture; remove real duplication without losing features",
+      "originalAcceptance": "Performance, cost and maintainability comparison before replacing technology"
     },
     {
       "id": "REQ-041",
@@ -663,7 +743,9 @@
         "ADD-AUTOMATION-INNOVATION",
         "ARC-EVO-01"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Proactive innovation and continuous improvement in performance, security and privacy",
+      "originalAcceptance": "Daily research log; tested change with independent review and rollback"
     },
     {
       "id": "REQ-042",
@@ -678,7 +760,9 @@
       "requirementIds": [
         "ADD-RELEASE-QUALIFY"
       ],
-      "sourceEvidence": []
+      "sourceEvidence": [],
+      "originalTitle": "Release only qualified updates: gate, CodeQL, preview, independent review, production SHA check",
+      "originalAcceptance": "Per-release evidence in #344"
     },
     {
       "id": "REQ-043",
@@ -691,7 +775,9 @@
       ],
       "sourceEvidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7273581328"
-      ]
+      ],
+      "originalTitle": "Customer sign-in flow tested as a normal user",
+      "originalAcceptance": "Signed-in acceptance runs (CI user created per run)"
     }
   ],
   "requirements": [
