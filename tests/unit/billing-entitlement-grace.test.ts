@@ -165,6 +165,13 @@ describe("getWorkspaceEntitlements reconciliation", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     clearStripeStateCache();
+    // The fixtures are relative to NOW; the code reads the real clock. Pin it,
+    // or these cases expire once the calendar passes the 3-day grace window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   afterEach(() => {
