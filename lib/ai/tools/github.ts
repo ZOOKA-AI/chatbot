@@ -45,7 +45,7 @@ type GhFailure = {
   acceptedScopes?: string;
 };
 
-type GhResult = { ok: true; data: unknown; status: number } | GhFailure;
+type GhResult = { ok: true; data: unknown; status: number; hasNextPage: boolean } | GhFailure;
 
 /**
  * The credential the GitHub card shows: the OAuth App connection first, then a token pasted on
@@ -148,9 +148,9 @@ async function gh(
     };
   }
   if (response.status === 204) {
-    return { ok: true, data: null, status: 204 };
+    return { ok: true, data: null, status: 204, hasNextPage: false };
   }
-  return { ok: true, data: await response.json(), status: response.status };
+  return { ok: true, data: await response.json(), status: response.status, hasNextPage: /rel="next"/.test(response.headers.get("link") ?? "") };
 }
 
 /** The shape every GitHub tool returns on failure: status, code, state and a reconnect link. */
@@ -295,33 +295,51 @@ export function createGitHubTools(organizationId: string, options: { chatId?: st
 
     listGitHubIssues: tool({
       description:
-        "List issues and pull requests of a repository (state: open, closed or all).",
+        "Read one bounded page of repository issue/PR metadata, not file contents, CI checks or logs. Continue with nextPage while hasMore; never infer a full repository audit from a page.",
       inputSchema: z.object({
         ...repoSchema,
         state: z.enum(["open", "closed", "all"]).optional(),
-        maxResults: z.number().int().min(1).max(30).optional(),
+        kind: z.enum(["issue", "pull_request", "all"]).optional(),
+        page: z.number().int().min(1).max(1000).optional(),
+        maxResults: z.number().int().min(1).max(100).optional(),
       }),
-      execute: async ({ owner, repo, state, maxResults }) => {
+      execute: async ({ owner, repo, state, kind, page, maxResults }) => {
+        const currentPage = page ?? 1;
+        const pageSize = maxResults ?? 30;
         const result = await gh(
           organizationId,
-          `/repos/${owner}/${repo}/issues?state=${state ?? "open"}&per_page=${maxResults ?? 15}`
+          `/repos/${owner}/${repo}/issues?state=${state ?? "open"}&per_page=${pageSize}&page=${currentPage}`
         );
-        if (!result.ok) {
-          return failed(result, returnTo);
-        }
-        const items = Array.isArray(result.data) ? result.data : [];
+        if (!result.ok) return failed(result, returnTo);
+        if (!Array.isArray(result.data)) return { error: "github_invalid_page", state: "NOT_VERIFIED", items: [] };
+        const fetched = result.data;
+        const rows = fetched.map((item) => {
+          const r = asRecord(item);
+          const isPullRequest = r.pull_request !== undefined;
+          return {
+            number: r.number,
+            title: str(r.title).slice(0, 200),
+            state: str(r.state),
+            kind: isPullRequest ? "pull_request" : "issue",
+            isPullRequest,
+            url: str(r.html_url),
+            author: str(asRecord(r.user).login),
+            updatedAt: str(r.updated_at),
+          };
+        }).filter((item) => !kind || kind === "all" || item.kind === kind);
         return {
-          items: items.map((item) => {
-            const r = asRecord(item);
-            return {
-              number: r.number,
-              title: str(r.title),
-              state: str(r.state),
-              isPullRequest: r.pull_request !== undefined,
-              author: str(asRecord(r.user).login),
-              updatedAt: str(r.updated_at),
-            };
-          }),
+          items: rows,
+          page: currentPage,
+          pageSize,
+          returnedCount: rows.length,
+          fetchedCount: fetched.length,
+          hasMore: result.hasNextPage,
+          nextPage: result.hasNextPage ? currentPage + 1 : null,
+          completeRepository: currentPage === 1 && !result.hasNextPage,
+          evidenceScope: "issue_and_pull_request_metadata_only",
+          inspectedFiles: false,
+          inspectedChecks: false,
+          inspectedLogs: false,
         };
       },
     }),
