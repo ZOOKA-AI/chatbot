@@ -28,6 +28,15 @@ const architecture = load<{ requirements: Requirement[] }>("architecture");
 const addenda = load<{ requirements: Requirement[] }>("addenda");
 const skills = load<{ requirements: Requirement[] }>("skills");
 const sovereign = load<{ requirements: Requirement[] }>("sovereign");
+const history = load<{
+  orders: { id: string; title: string; source: string }[];
+  previousRequirements: {
+    id: string;
+    orders: string[];
+    requirementIds: string[];
+  }[];
+  requirements: Requirement[];
+}>("history");
 const checkpoints = load<{
   issue: string;
   production: { url: string; sha: string; deployment: string };
@@ -46,6 +55,7 @@ const requirements = [
   ...addenda.requirements,
   ...skills.requirements,
   ...sovereign.requirements,
+  ...history.requirements,
 ];
 
 describe("owner execution registry", () => {
@@ -114,6 +124,24 @@ describe("owner execution registry", () => {
       }
       if (row.sha !== undefined) {
         expect(row.sha).toMatch(/^[a-f0-9]{40}$/);
+      }
+    }
+  });
+
+  test("resolves all previously indexed orders to the single acceptance registry", () => {
+    const orderIds = new Set(history.orders.map((order) => order.id));
+    const ids = new Set(requirements.map((row) => row.id));
+    expect(orderIds.size).toBe(history.orders.length);
+    expect(orderIds.size).toBeGreaterThanOrEqual(28);
+    expect(history.previousRequirements.length).toBeGreaterThanOrEqual(43);
+    for (const row of history.previousRequirements) {
+      expect(row.orders.length, row.id).toBeGreaterThan(0);
+      expect(row.requirementIds.length, row.id).toBeGreaterThan(0);
+      for (const order of row.orders) {
+        expect(orderIds.has(order), row.id).toBe(true);
+      }
+      for (const id of row.requirementIds) {
+        expect(ids.has(id), row.id).toBe(true);
       }
     }
   });
