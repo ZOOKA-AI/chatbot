@@ -79,12 +79,23 @@ export async function listVercelProjectsFor(
       error: `Vercel refused the project list (${response.status}).`,
     };
   }
-  const body = (await response.json().catch(() => ({}))) as { projects?: VercelProjectRow[] };
+  const body = (await response.json().catch(() => null)) as {
+    projects?: VercelProjectRow[];
+  } | null;
+  if (!Array.isArray(body?.projects)) {
+    return {
+      ok: false,
+      providerId: "vercel",
+      code: "provider_error",
+      httpStatus: response.status,
+      error: "Vercel did not return a project list.",
+    };
+  }
   return {
     ok: true,
     providerId: "vercel",
     httpStatus: response.status,
-    projects: (body.projects ?? []).slice(0, limit).map((p) => ({
+    projects: body.projects.slice(0, limit).map((p) => ({
       name: p.name ?? null,
       framework: p.framework ?? null,
       updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : null,
