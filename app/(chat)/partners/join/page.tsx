@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { dirOf, fontOf, getLang } from "@/lib/i18n";
+import { CONTACT_EMAIL } from "@/lib/legal-entity";
 
 export const metadata: Metadata = {
   title: "طلب شراكة | Partnership request",
@@ -12,6 +13,12 @@ export const metadata: Metadata = {
 export default async function PartnerJoinPage() {
   const lang = await getLang();
   const isAr = lang === "ar";
+  const subject = isAr ? "طلب شراكة مع زوكا" : "ZOOKA AI partnership request";
+  const body = isAr
+    ? "مرحبًا، أود مناقشة شراكة مع زوكا.\r\nالاسم:\r\nالشركة أو النشاط:\r\nفكرة التعاون:"
+    : "Hello, I would like to discuss a partnership with ZOOKA AI.\r\nName:\r\nCompany or business:\r\nCollaboration idea:";
+  const emailUrl = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const hasWhatsApp = /[0-9]/.test(process.env.SUPPORT_WHATSAPP_PHONE ?? "");
 
   const topics = isAr
     ? [
@@ -61,12 +68,22 @@ export default async function PartnerJoinPage() {
           <div className="mt-6 flex flex-wrap gap-3">
             <a
               className="bg-primary text-primary-foreground inline-flex min-h-11 items-center rounded-lg px-4 py-2 font-medium"
-              href="/wa"
-              rel="noreferrer"
-              target="_blank"
+              href={emailUrl}
             >
-              {isAr ? "أرسل الطلب على واتساب" : "Send the request on WhatsApp"}
+              {isAr ? "أرسل طلبًا بالبريد" : "Send a request by email"}
             </a>
+            {hasWhatsApp && (
+              <a
+                className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 font-medium"
+                href={`/wa?intent=partnership&lang=${lang}`}
+                rel="noreferrer"
+                target="_blank"
+              >
+                {isAr
+                  ? "أرسل الطلب على واتساب"
+                  : "Send the request on WhatsApp"}
+              </a>
+            )}
             <Link
               className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 font-medium"
               href="/contact"
