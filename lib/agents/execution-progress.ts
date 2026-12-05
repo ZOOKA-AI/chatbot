@@ -16,7 +16,7 @@ import "server-only";
  * `blocked`, `awaiting_approval`). Nothing is inferred from timing alone.
  */
 
-import { isTerminalStage, pollDelayMs, type ExecutionStage } from "./execution-stage";
+import type { ExecutionStage } from "./execution-stage";
 
 export { isTerminalStage, pollDelayMs } from "./execution-stage";
 export type { ExecutionStage } from "./execution-stage";
