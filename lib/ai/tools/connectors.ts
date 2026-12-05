@@ -46,12 +46,21 @@ function dedicatedToolsFor(providerId: string) {
  * Reads only: writes are declared but refused, so the agent can never spend,
  * publish or send on the strength of a chat message.
  */
-type VercelProjectRow = {
-  name?: string;
-  framework?: string | null;
-  updatedAt?: number;
-  targets?: { production?: { readyState?: string; url?: string; createdAt?: number } };
-};
+const vercelProjectListSchema = z.object({
+  projects: z.array(
+    z.object({
+      name: z.string().trim().min(1),
+      framework: z.string().nullish(),
+      updatedAt: z.number().int().nonnegative().max(8_640_000_000_000_000).nullish(),
+      targets: z.object({
+        production: z.object({
+          readyState: z.string().nullish(),
+          url: z.string().nullish(),
+        }).nullish(),
+      }).nullish(),
+    })
+  ),
+});
 
 /**
  * Vercel projects through the workspace's own credential only (no platform fallback: a tenant
@@ -79,10 +88,8 @@ export async function listVercelProjectsFor(
       error: `Vercel refused the project list (${response.status}).`,
     };
   }
-  const body = (await response.json().catch(() => null)) as {
-    projects?: VercelProjectRow[];
-  } | null;
-  if (!Array.isArray(body?.projects)) {
+  const body = vercelProjectListSchema.safeParse(await response.json().catch(() => null));
+  if (!body.success) {
     return {
       ok: false,
       providerId: "vercel",
@@ -95,10 +102,10 @@ export async function listVercelProjectsFor(
     ok: true,
     providerId: "vercel",
     httpStatus: response.status,
-    projects: body.projects.slice(0, limit).map((p) => ({
-      name: p.name ?? null,
+    projects: body.data.projects.slice(0, limit).map((p) => ({
+      name: p.name,
       framework: p.framework ?? null,
-      updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : null,
+      updatedAt: p.updatedAt == null ? null : new Date(p.updatedAt).toISOString(),
       production: p.targets?.production
         ? {
             state: p.targets.production.readyState ?? null,

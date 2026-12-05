@@ -67,8 +67,15 @@ describe("listVercelProjects", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it.each(["{}", "null", "<html>Service unavailable</html>"])(
-    "rejects a successful HTTP response without a project list: %s",
+  it.each([
+    "{}",
+    "null",
+    "<html>Service unavailable</html>",
+    '{"projects":[{}]}',
+    '{"projects":[null]}',
+    '{"projects":[{"name":"test","updatedAt":9000000000000000}]}',
+  ])(
+    "rejects a successful HTTP response without a valid project list: %s",
     async (body) => {
       resolveWorkspaceCredential.mockResolvedValue({ ok: true, token: "ws-token" });
       const { listVercelProjectsFor } = await import("@/lib/ai/tools/connectors");
