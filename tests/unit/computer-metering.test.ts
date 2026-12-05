@@ -17,7 +17,12 @@ const ok = (durationMs = 4000): ComputerRunResult => ({
 function deps(over: Partial<MeteringDeps> = {}) {
   const d = {
     holdCredits: vi.fn(async () => ({ ok: true as const, balance: 100 })),
-    settleHold: vi.fn(async () => ({})),
+    settleHold: vi.fn(async ({ used }: { used: number }) => ({
+      ok: true as const,
+      balance: 90,
+      duplicate: false,
+      credits: used,
+    })),
     reserveBudget: vi.fn(async () => ({ ok: true as const, reservationId: "res-1", usedMicroUsd: 0 })),
     closeBudget: vi.fn(async () => {}),
     recordCost: vi.fn(async () => {}),
@@ -71,8 +76,65 @@ describe("customer runs are paid from the customer's credits", () => {
     const used = vi.mocked(d.settleHold).mock.calls[0]![0]!.used;
     expect(used).toBeGreaterThanOrEqual(1);
     expect(used).toBeLessThanOrEqual(held);
-    expect(out).toMatchObject({ ok: true, billing: { mode: "credits", credits: used } });
+    expect(out).toMatchObject({
+      ok: true,
+      billing: { mode: "credits", status: "settled", credits: used },
+    });
     expect(d.recordCost).toHaveBeenCalledOnce();
+  });
+
+  it("reports the exact settled credits returned by the ledger", async () => {
+    const d = deps({
+      settleHold: vi.fn(async () => ({
+        ok: true as const,
+        balance: 100,
+        duplicate: false,
+        credits: 0,
+      })),
+    });
+
+    const out = await runMetered(input, async () => ok(), d, {
+      internal: false,
+      markup: 1,
+    });
+
+    expect(d.settleHold).toHaveBeenCalledWith(expect.objectContaining({ used: 1 }));
+    expect(out).toMatchObject({
+      ok: true,
+      billing: { mode: "credits", status: "settled", credits: 0 },
+    });
+  });
+
+  it.each([
+    {
+      label: "a rejected settlement",
+      settleHold: async () => ({ ok: false as const, balance: 90, reason: "unknown_hold" as const }),
+      status: "unconfirmed",
+    },
+    {
+      label: "a ledger error",
+      settleHold: async () => { throw new Error("ledger unavailable"); },
+      status: "unconfirmed",
+    },
+    {
+      label: "a previously settled hold",
+      settleHold: async () => ({ ok: true as const, balance: 90, duplicate: true, credits: 0 }),
+      status: "already_settled",
+    },
+  ])("keeps a completed run and makes no claim about the amount after $label", async ({ settleHold, status }) => {
+    const d = deps({ settleHold: vi.fn(settleHold) });
+    const result = ok();
+    const run = vi.fn(async () => result);
+
+    const out = await runMetered(input, run, d, { internal: false });
+
+    expect(out).toMatchObject({
+      ok: true,
+      result,
+      billing: { mode: "credits", status, credits: null },
+    });
+    expect(run).toHaveBeenCalledOnce();
+    expect(d.settleHold).toHaveBeenCalledOnce();
   });
 
   it("releases the whole hold when the platform failed, not the user's program", async () => {

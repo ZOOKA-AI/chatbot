@@ -1,4 +1,5 @@
 import { CREDITS_PER_USD } from "@/lib/saas/credit-packs";
+import type { LedgerResult } from "@/lib/saas/credits";
 import type { ComputerRunResult } from "@/lib/computer/runtime";
 
 /**
@@ -117,14 +118,23 @@ export type MeteringDeps = {
     holdKey: string;
     reference?: string | null;
   }): Promise<{ ok: true; balance: number; duplicate?: boolean } | { ok: false; balance: number; reason: string }>;
-  settleHold(input: { organizationId: string; holdKey: string; used: number }): Promise<unknown>;
+  settleHold(input: {
+    organizationId: string;
+    holdKey: string;
+    used: number;
+  }): Promise<LedgerResult>;
   reserveBudget(input: { organizationId: string; userId: string; microUsd: number; budgetMicroUsd: number }): Promise<BudgetReservation>;
   closeBudget(input: { organizationId: string; reservationId: string; microUsd: number }): Promise<void>;
   recordCost(input: { organizationId: string; userId: string; microUsd: number; credits: number }): Promise<void>;
 };
 
+type MeteredBilling =
+  | { mode: "internal"; status: "internal_budget"; credits: 0; costUsd: number }
+  | { mode: "credits"; status: "settled"; credits: number; costUsd: number }
+  | { mode: "credits"; status: "already_settled" | "unconfirmed"; credits: null; costUsd: number };
+
 export type MeteredOutcome =
-  | { ok: true; result: ComputerRunResult; billing: { mode: "credits" | "internal"; credits: number; costUsd: number } }
+  | { ok: true; result: ComputerRunResult; billing: MeteredBilling }
   | {
       ok: false;
       error: "insufficient_credits" | "computer_budget_exhausted" | "billing_unavailable" | "duplicate_run";
@@ -161,7 +171,12 @@ export async function runMetered(
       return {
         ok: true,
         result,
-        billing: { mode: "internal", credits: 0, costUsd: computerCostUsd(measuredWallMs(result, maxWallMs)) },
+        billing: {
+          mode: "internal",
+          status: "internal_budget",
+          credits: 0,
+          costUsd: computerCostUsd(measuredWallMs(result, maxWallMs)),
+        },
       };
     } finally {
       // Real compute is recorded even when the program failed; an unknown outcome keeps the worst case.
@@ -198,16 +213,25 @@ export async function runMetered(
   }
 
   let result: ComputerRunResult | null = null;
+  let costUsd = maxCostUsd;
   let used = maxCredits;
+  let settlement: LedgerResult | null = null;
   try {
     result = await run();
-    const costUsd = computerCostUsd(measuredWallMs(result, maxWallMs));
+    costUsd = computerCostUsd(measuredWallMs(result, maxWallMs));
     used = billable(result) ? Math.min(maxCredits, creditsForCost(costUsd, markup)) : 0;
-    return { ok: true, result, billing: { mode: "credits", credits: used, costUsd } };
   } finally {
     // An exception from the runner leaves the outcome unknown: the hold settles at the worst case
     // rather than giving away compute that may have run. Settling is idempotent by key.
-    await deps.settleHold({ organizationId: input.organizationId, holdKey, used });
+    try {
+      settlement = await deps.settleHold({
+        organizationId: input.organizationId,
+        holdKey,
+        used,
+      });
+    } catch {
+      // The run and its artifacts are still available if the ledger cannot confirm the charge.
+    }
     if (result && result.durationMs > 0) {
       await deps
         .recordCost({
@@ -219,4 +243,26 @@ export async function runMetered(
         .catch(() => {});
     }
   }
+
+  const billing = { mode: "credits", costUsd } as const;
+  if (!settlement?.ok) {
+    return {
+      ok: true,
+      result,
+      billing: { ...billing, status: "unconfirmed", credits: null },
+    };
+  }
+  if (settlement.duplicate) {
+    // A duplicate close returns zero new credits and leaves the original charge unknown here.
+    return {
+      ok: true,
+      result,
+      billing: { ...billing, status: "already_settled", credits: null },
+    };
+  }
+  return {
+    ok: true,
+    result,
+    billing: { ...billing, status: "settled", credits: settlement.credits },
+  };
 }

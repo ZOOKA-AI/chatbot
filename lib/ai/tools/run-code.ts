@@ -26,7 +26,7 @@ export function createRunCode({
 }) {
   return tool({
     description:
-      "Run a short Python or Node.js program in an isolated sandbox (no network unless domains are listed, 1 vCPU, up to 2 minutes). Input files appear under ./in/; to deliver a file, write it under ./out/ and it is returned to the user as a private download link. Use it to calculate, transform data, or produce a file. Requires the user's approval before it runs. Each run is paid from the workspace's ZOOKA Credits (held before it starts, settled to the measured cost).",
+      "Run a short Python or Node.js program in an isolated sandbox (no network unless domains are listed, 1 vCPU, up to 2 minutes). Input files appear under ./in/; to deliver a file, write it under ./out/ and it is returned to the user as a private download link. Use it to calculate, transform data, or produce a file. Requires the user's approval before it runs. Each customer run holds workspace ZOOKA Credits before execution and settles them to the measured cost. Report the returned billingStatus and quote creditsCharged only when it is a number.",
     inputSchema: z.object({
       language: z.enum(["python", "node"]),
       code: z.string().min(1).max(COMPUTER_LIMITS.maxCodeBytes),
@@ -88,16 +88,20 @@ export function createRunCode({
             metered.error === "insufficient_credits"
               ? "The workspace does not have enough ZOOKA Credits for this run. Nothing ran and nothing was charged. Tell the user how many credits are needed and that they can top up from Billing."
               : metered.error === "duplicate_run"
-                ? "This exact request was already submitted and is billed once under that earlier run. No additional run and no additional charge happened now. Do not claim a new result; tell the user to check the earlier output."
+                ? "This exact request was already submitted. Ask the user to check the earlier run for available execution and billing details."
                 : "The program did not run and nothing was charged. Tell the user honestly and do not invent results.",
         };
       }
       const { result, billing } = metered;
+      const billingEvidence = {
+        billingStatus: billing.status,
+        creditsCharged: billing.credits,
+      };
       if (!result.ok) {
         return {
           error: result.error,
           runId: result.runId,
-          creditsCharged: billing.credits,
+          ...billingEvidence,
           message:
             "The program did not run, so no output or file exists. Tell the user honestly and do not invent results.",
         };
@@ -123,7 +127,7 @@ export function createRunCode({
         files: delivered,
         skippedFiles: result.skipped,
         durationMs: result.durationMs,
-        creditsCharged: billing.credits,
+        ...billingEvidence,
         // ZOOKA Proof: a run that delivered a file must prove it; the first file is checked in the store.
         ...(delivered[0] ? { evidencePath: delivered[0].path } : {}),
         note:
