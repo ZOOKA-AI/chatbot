@@ -1,0 +1,269 @@
+{
+  "asOf": "2026-12-05",
+  "issue": "https://github.com/ZOOKA-AI/platform/issues/344",
+  "production": {
+    "url": "https://zooka-ai.com",
+    "sha": "c651c43399ac8de94ebd69f9198e7f4a9653d42b",
+    "deployment": "dpl_6nmdEyTtk7smV5e7HkDj4eAGt7D4",
+    "evidence": [
+      "https://github.com/ZOOKA-AI/platform/pull/503",
+      "https://vercel.com/zooka-ai1/chatbot/6nmdEyTtk7smV5e7HkDj4eAGt7D4",
+      "https://zooka-ai.com/.well-known/security.txt"
+    ]
+  },
+  "entries": [
+    {
+      "id": "CHK-LIVE-VOICE",
+      "owner": "تشغيل الصوت والفوترة",
+      "status": "BLOCKED",
+      "detail": "فحوص كود #471 ومراجعة رأسه المثبت نجحت. قبول الاستخدام الفعلي قائم.",
+      "next": "تحقق من قاعدة بيانات المالية الصحيحة وصلاحياتها ومن عامل المهلة على نفس سجل الاختبار. أجر مكالمة عربية حية مع مقاطعة صوتية وتأكيد إنهاء من المزود وتسوية الاستخدام. قبول المعمارية يتطلب كذلك 30 دقيقة ضمن الميزانية.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/471",
+        "https://github.com/ZOOKA-AI/platform/pull/471#issuecomment-7425564742"
+      ],
+      "sha": "dd455a3c9fdcfa0c89e110dc27a60570cedacdb7",
+      "change": 471,
+      "requirementIds": [
+        "ARC-LIV-01",
+        "ARC-LIV-05"
+      ]
+    },
+    {
+      "id": "CHK-SMART-CONNECT-RELEASE",
+      "owner": "عمليات الإصدار",
+      "status": "VERIFIED_PRODUCTION",
+      "detail": "تأكد ربط النطاق بالإصدار المتضمن إصلاح #495 ودليل المفاتيح #502، واستجابة الصفحات العامة. عزل إصلاح #495 اختبر بقاعدة معزولة.",
+      "next": "أضف فقط دليل قبول موصل حي عندما تثبته جلسة مخولة.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/495",
+        "https://github.com/ZOOKA-AI/platform/pull/502",
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
+      ],
+      "sha": "6538e223e7d233f1d302fb5389c2280e1c152993",
+      "change": 502,
+      "requirementIds": [
+        "ADD-OAUTH-CATALOG",
+        "ARC-DEL-01"
+      ]
+    },
+    {
+      "id": "CHK-MOBILE-CONNECTORS",
+      "owner": "واجهة الموصلات",
+      "status": "TESTED",
+      "detail": "أصلح تداخل تحديث الدليل وعودة تركيز لوحة المفاتيح. نجح اختبار تسجيل الدخول بالعربية على هاتف والإنجليزية على كمبيوتر في قاعدة معزولة.",
+      "next": "راجع بوابة الرأس الحالي. لا تؤهل بدء الجلسة لكل موصل Google على تفويض مشترك واسع قبل حل أثر الفصل والتجديد والنطاقات.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/497",
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427661900"
+      ],
+      "sha": "86017aaeebab4a779e7336f18794b499fb9fd0f4",
+      "change": 497,
+      "requirementIds": [
+        "ADD-UX-LAUNCHER",
+        "ADD-OAUTH-SCOPES"
+      ]
+    },
+    {
+      "id": "CHK-SHOPIFY",
+      "owner": "فريق التكاملات ومسؤول تطبيق المزود",
+      "status": "BLOCKED",
+      "detail": "تعافى السجل المولد ونجح 41 اختبارًا وتدقيق الأنواع محليًا.",
+      "next": "أعد فحص البوابة بعد استقرار main. تحقق من دورة Shopify الحية بعد إعداد تطبيقه. نسّق تعارض نصوص الدليل مع #506 ونقل التنفيذ مع #504.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/498",
+        "https://github.com/ZOOKA-AI/platform/pull/504",
+        "https://github.com/ZOOKA-AI/platform/pull/506"
+      ],
+      "sha": "39846245c2b844c98ad85665e5995ac28e47502b",
+      "change": 498,
+      "requirementIds": [
+        "ADD-OAUTH-CONSENT",
+        "ADD-TRUST-APP-REVIEW"
+      ]
+    },
+    {
+      "id": "CHK-COMPOSER",
+      "owner": "واجهة المحادثة",
+      "status": "TESTED",
+      "detail": "حافظ إصلاح البوابة على أسباب حجب النموذج بالعربية. نجحت 13 حالة مركزة وTypeScript.",
+      "next": "أعد فحوص الرأس بعد دمج الإصلاح المشترك للوقت وتحقق من المحادثة من جلسة حية قبل الترقية.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/499"
+      ],
+      "sha": "4fe99ba7d9a18ca349edbf6d488a1802fe9d2673",
+      "change": 499,
+      "requirementIds": [
+        "ADD-UX-COMPOSER",
+        "ARC-UX-01"
+      ]
+    },
+    {
+      "id": "CHK-ADAPTIVE",
+      "owner": "فريق النماذج والفوترة",
+      "status": "IN_PROGRESS",
+      "detail": "قيد الترشيح تحسين AUTO وحدّ مدخلات محاسبة الأرصدة.",
+      "next": "اربط عائلة النماذج والمستويات بالأدلة المرجعية لشروط القبول، ثم الحجز والتسوية لجميع المحركات دون تكرار نظام القياس.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/500",
+        "https://github.com/ZOOKA-AI/platform/pull/487"
+      ],
+      "sha": "13e2a3246793fcbd7da2ad2c23059c7ded7b26d7",
+      "change": 500,
+      "requirementIds": [
+        "ADD-ADAPTIVE-MODELS",
+        "ADD-ADAPTIVE-METERING"
+      ]
+    },
+    {
+      "id": "CHK-FACTORY-SEO",
+      "owner": "المصنع الرقمي والظهور",
+      "status": "TESTED",
+      "detail": "قُبل محليًا إخراج البيانات المنظمة لصفحات المدونة. فحص الإنتاج الحالي وجد 137 عنوانًا فريدًا في الخريطة وملف robots صالحًا.",
+      "next": "حدّث قاعدة طلب المدونة بعد الإصدار الحالي وأعد بوابة القبول. أثبت الفهرسة من حسابات Google Search Console وBing Webmaster المصرح بها.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/501",
+        "https://zooka-ai.com/sitemap.xml",
+        "https://zooka-ai.com/robots.txt"
+      ],
+      "sha": "4133dd21c9fe23be45e27a0c9a3c9d8a177d7bcf",
+      "change": 501,
+      "requirementIds": [
+        "ADD-FACTORY-SEARCH",
+        "ADD-DISCOVERY-SCHEMA",
+        "ADD-DISCOVERY-INDEX-PROVIDERS"
+      ]
+    },
+    {
+      "id": "CHK-PARTNER-TRUST",
+      "owner": "الشراكات والثقة وعمليات الإصدار",
+      "status": "VERIFIED_PRODUCTION",
+      "detail": "نُشر مركز الشركاء وملف الإبلاغ الأمني في إصدار الإنتاج c651c43. طابق الملف التزام الدمج واستجاب بـ200 على النطاقات الثلاثة.",
+      "next": "تابع انتهاء ملف الإفصاح والقبول المستقل لبقية جهات الاعتماد.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/503",
+        "https://github.com/ZOOKA-AI/platform/pull/503#pullrequestreview-6199250406",
+        "https://zooka-ai.com/.well-known/security.txt"
+      ],
+      "sha": "282541054509f74328688ee42f5c70decf2fc2ad",
+      "change": 503,
+      "requirementIds": [
+        "ADD-PARTNER-HUB",
+        "ADD-TRUST-PUBLIC-SURFACES"
+      ]
+    },
+    {
+      "id": "CHK-NOTION",
+      "owner": "فريق التكاملات ومسؤول تطبيق المزود",
+      "status": "BLOCKED",
+      "detail": "44 اختبارًا وTypeScript على مسودة التجديد والحالة بعد انتهاء التفويض. أُثبت حفظ تدوير الرمز المشفر في قاعدة معزولة.",
+      "next": "تحقق من سياسة قاعدة الهدف ومنحة Notion فعلية ومنع التعارض مع #498 قبل الدمج.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/504",
+        "https://github.com/ZOOKA-AI/platform/pull/498"
+      ],
+      "sha": "d4d11adf69a298175fd99d62cbfe963fb4fcc6a4",
+      "change": 504,
+      "requirementIds": [
+        "ADD-OAUTH-TOKEN",
+        "ADD-OAUTH-CONSENT"
+      ]
+    },
+    {
+      "id": "CHK-PARTNER-OPPORTUNITIES",
+      "owner": "الشراكات ولوحة المالك",
+      "status": "TESTED",
+      "detail": "اختُبر وصول مسؤول المنصة الأعلى لقائمة سبع فرص وروابطها الرسمية. التقديم والأهلية والقبول لم يُثبتوا في هذه الجولة.",
+      "next": "أكمل المراجعة والبوابة وقبول لوحة المالك. سجل التقديم والرد الرسمي دون إضافة تكلفة أو توقيع غير مخول.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/505"
+      ],
+      "sha": "f5b5543d170589df13e91e56aae374842443786e",
+      "change": 505,
+      "requirementIds": [
+        "ADD-PARTNER-OPPORTUNITIES",
+        "ADD-TRUST-ADMIN"
+      ]
+    },
+    {
+      "id": "CHK-PROVIDER-ONBOARDING",
+      "owner": "فريق أدلة المزودين",
+      "status": "TESTED",
+      "detail": "تحديث إرشادات LinkedIn وSnapchat وShopify واستنادها إلى المصادر الرسمية. نجح 26 اختبارًا وTypeScript.",
+      "next": "نسق نص Shopify مع #498، ثم تحقق من الإرشاد ودورة OAuth الرسمية بحساب مخول.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/506",
+        "https://github.com/ZOOKA-AI/platform/pull/498"
+      ],
+      "sha": "826d0e234f65f41c3553c68563ddf721262e0356",
+      "change": 506,
+      "requirementIds": [
+        "ADD-TRUST-APP-REVIEW",
+        "ADD-OAUTH-CATALOG"
+      ]
+    },
+    {
+      "id": "CHK-GOOGLE-PRIVACY",
+      "owner": "الخصوصية والتكاملات",
+      "status": "TESTED",
+      "detail": "قُبل إفصاح عربي وإنجليزي محليًا يطابق صلاحيات Calendar وGoogle Growth وسلوك الفصل وتخزين التجزئة.",
+      "next": "أكمل الإفصاح السابق للتفويض وتحقق من شروط معالجة البيانات عند مزود النماذج واختبر تطبيق OAuth بالأدلة المطلوبة.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/507",
+        "https://developers.google.com/workspace/workspace-api-user-data-developer-policy"
+      ],
+      "sha": "551e4e7e6fba2c395cf55471f829eb08c9194e55",
+      "change": 507,
+      "requirementIds": [
+        "ADD-TRUST-POLICIES",
+        "ADD-OAUTH-SCOPES"
+      ]
+    },
+    {
+      "id": "CHK-DOMAIN-TRUST",
+      "owner": "تشغيل النطاق والأمان",
+      "status": "IN_PROGRESS",
+      "detail": "تحقق HTTPS وHSTS ووجود SPF وDMARC. لم يثبت DNSSEC أو DKIM أو تصنيف Safe Browsing وSmartScreen على المصدر الرسمي.",
+      "next": "تحقق من DNSSEC وDKIM عبر الحسابين المعتمدين واحتفظ بإثبات رسمي للسمعة والتوقيع وحماية الويب.",
+      "evidence": [
+        "https://zooka-ai.com",
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
+      ],
+      "requirementIds": [
+        "ADD-TRUST-DOMAIN",
+        "ADD-TRUST-CLIENTS"
+      ]
+    },
+    {
+      "id": "CHK-NATIVE-AUTONOMY",
+      "owner": "المحركات الأصلية والأتمتة",
+      "status": "IN_PROGRESS",
+      "detail": "تغييرات مسار أمر المالك واستعادة التطوير اليومي ومؤشرات جاهزية الجدولة مدمجة.",
+      "next": "أثبت تشغيلًا أصليًا متصلًا سبعة أيام مع الاستعادة بعد إعادة تشغيل العامل واستقلاله عن المحادثات الخارجية.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/489",
+        "https://github.com/ZOOKA-AI/platform/pull/490",
+        "https://github.com/ZOOKA-AI/platform/pull/491"
+      ],
+      "requirementIds": [
+        "ARC-EVO-02",
+        "ADD-AUTOMATION-SEVEN-DAYS",
+        "SOV-CONTINUITY"
+      ]
+    },
+    {
+      "id": "CHK-SOLAS-EXPORT",
+      "owner": "مسؤول حساب Solas ونقل البيانات",
+      "status": "BLOCKED",
+      "requirementIds": [
+        "SOV-EXPORT",
+        "SOV-RESTORE"
+      ],
+      "detail": "قائمة التطبيقات في الاتصال المخول لم تطابق اسم Solas أو زوكا. توفر الواجهة الرسمية قراءة المحادثات والذاكرة بمعرّف وكيل محدد.",
+      "next": "اربط حساب Base44 الذي يملك Solas أو حدد رابط الوكيل الرسمي، ثم تحقق من نطاق التصدير والاستعادة الآمنة دون نقل مفاتيح.",
+      "evidence": [
+        "https://docs.base44.com/"
+      ]
+    }
+  ]
+}

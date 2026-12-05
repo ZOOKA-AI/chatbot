@@ -1,0 +1,769 @@
+{
+  "requirements": [
+    {
+      "id": "SKILL-GLOBAL-RESEARCH",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "البحث العالمي الموثق (global_research).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "نفّذ بحثًا حيًا على أكثر من مصدر رسمي مؤرخ، وسلّم تقريرًا قابلًا لإعادة التحقق مع الإحالات والمقارنات.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-MARKET-INTELLIGENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تحليل السوق والمنافسين والفرص (market_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم مصفوفة فرص ومقارنة أسعار ومنافسين من مصادر يمكن تدقيقها وتغطي سوقًا محددًا.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-MARKETING-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "استراتيجية التسويق وتقويم المحتوى (marketing_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم خطة ثنائية اللغة تشمل الجمهور والبلد والقنوات والتقويم ومؤشرات الأداء ضمن الميزانية المعتمدة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-HASHTAG-INTELLIGENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "الكلمات المفتاحية والوسوم بالمنصة واللغة والبلد (hashtag_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "استخرج مجموعة وسوم لمنصتين على الأقل مع نتائج اتجاهات مؤرخة ومصدر البيانات لكل رقم.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-VIRAL-CONTENT",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "أفكار المحتوى الأصلي والعناوين والسيناريوهات (viral_content).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم نقاط جذب ونصوصًا قصيرة وتعليقات لمنصتين، مع فحص الأصالة وملاءمة الجمهور.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SEO-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تحليل SEO والفهرسة والبيانات المنظمة (seo_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "افحص موقعًا مصرحًا به، طبّق إصلاحًا في المعاينة، وأرفق نتائج الزحف وفحص Schema وربطها بمصدر أداء رسمي عند توفّره.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-LOCAL-SEO",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تحسين ظهور الشركات المحلية (local_seo).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "تحقق من الموقع والخدمات والتقييمات الفعلية، وسلّم مسودة ملف نشاط محلي وخطة مبنية على نتائج البحث المحلية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-ADVERTISING-INTELLIGENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تحليل الحملات والمواد الإعلانية (advertising_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "احسب CTR وCPC وCPM وCPA وROAS وROI من تقرير معتمد واختبر إعداد مادة إعلانية دون إنفاق غير معتمد.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SOCIAL-MEDIA-MANAGER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "إدارة المحتوى والجدولة والأداء والرسائل (social_media_manager).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "جرّب الجدولة عبر قناة اختبار مخوّلة وتحقق من حالة النشر ووجهته ومنع النشر المتكرر وتقرير الأداء.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-BRAND-BUILDER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تأسيس الهوية التجارية وقوالبها (brand_builder).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم دليل هوية وأصول تصميم قابلة للتعديل، واختبر اتساق الاسم والشعار والألوان والطباعة العربية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GRAPHIC-DESIGN",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "التصميم الجرافيكي القابل للتعديل (graphic_design).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "ولّد PNG وSVG ومصدرًا قابلًا للتعديل، وراجع الأبعاد والتباين والطباعة العربية وامسح QR للتحقق من وجهته.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-VIDEO-PRODUCTION",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "إنتاج الفيديو باستخدام أصول مرخصة (video_production).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم MP4 مع مخطط المشاهد والترجمة، وشغّل الملف النهائي وتحقق من الصوت ودقة الصورة وحقوق الأصول.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUDIO-PRODUCTION",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "إنتاج الصوت ومعالجته وتفريغه (audio_production).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أنشئ مقطعًا بصوت مصرح به وسلم ملفًا قابلًا للتشغيل ونسخة نصية مع فحص الجودة والمدة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-ARABIC-EXCELLENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "الفصحى واللهجات والنص ثنائي الاتجاه (arabic_excellence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اختبر نصوصًا مصرية وخليجية وفصحى ونصًا مختلطًا، وتحقق من المعنى والإملاء والطباعة RTL مع ترجمة مناسبة عند الطلب.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-JSON-ARCHITECT",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "هندسة JSON والتحقق من المدخلات (json_architect).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم JSON Schema وحمولات صالحة، وأثبت رفض الحمولات غير الصحيحة برسائل أخطاء مفهومة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTOMATION-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "أتمتة n8n وواجهات API وWebhooks (automation_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل عملية فعلية مع تكرار الطلب وانقطاع العامل وإعادة المحاولة، وأثبت الأثر مرة واحدة بسجل التنفيذ.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-N8N-EXPERT",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تصميم سير عمل n8n قابل للاستيراد (n8n_expert).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "استورد سير عمل إلى بيئة مخوّلة واختبر المشغل وتبعياته وفرع الخطأ والاستئناف ومنع الازدواجية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-API-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "هندسة التكامل عبر واجهات API الرسمية (api_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم كود تكامل ومجموعة اختبارات تثبت التفويض محدود النطاق والتحقق من الاستجابة ومعالجة الأخطاء.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-MCP-ENGINEERING",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "ربط أدوات MCP ومخططاتها وصلاحياتها (mcp_engineering).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سجّل أداة MCP موثوقة، نفّذ طلبًا صحيحًا واختبر رفض طلب غير مصرح به أو مخالف لمخطط المدخلات.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-FULLSTACK-ENGINEERING",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "بناء تطبيق متكامل وتسليم مصدره (fullstack_engineering).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم تطبيقًا بمعاينة ومصدر واختبارات، وأثبت عمل الواجهة والخادم وقاعدة البيانات وتسجيل الدخول في بيئة اختبار.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-PYTHON-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تنفيذ Python داخل بيئة معزولة (python_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل برنامج Python فعليًا على بيانات اختبار وسلم الملف الناتج وتحقق من عزل مدخلات مساحة العمل وكلفة التشغيل.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-TYPESCRIPT-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "هندسة TypeScript وNode.js (typescript_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل تطبيق Node.js في العزل مع فحص الأنواع والاختبارات وتسليم ناتج التنفيذ والمصدر.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DATABASE-ARCHITECT",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تصميم قاعدة البيانات والمعاملات والعزل (database_architect).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "طبّق ترحيلًا مرشحًا على قاعدة معزولة واختبر الفهارس والمعاملات وعزل المساحات واستعادة النسخة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-CLOUD-ENGINEERING",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "البناء والنشر والمراقبة والاستعادة (cloud_engineering).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أنشئ معاينة بتطابق SHA، تحقق من صحتها، ونفّذ تمرين تراجع آمن في بيئة اختبار.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GITHUB-ENGINEERING",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "إدارة التغييرات والمراجعة عبر GitHub (github_engineering).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "افتح طلب دمج بتغيير مختبر ومراجعة مستقلة على الالتزام نفسه، وأثبت أن حماية الفرع سارية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-UI-UX-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تصميم الواجهات والاستجابة وإتاحة الاستخدام (ui_ux_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اختبر واجهة هاتف وكمبيوتر بالعربية والإنجليزية، مع نتائج التباين والاتجاه والتنقل بلوحة المفاتيح.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-BROWSER-OPERATOR",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تنفيذ المهام المصرح بها بالمتصفح (browser_operator).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أكمل نموذج اختبار مصرحًا به، وأثبت إيقاف الخطوات عند الحاجة إلى تحقق صاحب الحساب مع أثر تنفيذ قابل للتدقيق.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DOCUMENT-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "إنتاج مستندات احترافية قابلة للتنزيل (document_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أنشئ PDF وDOCX وXLSX وPPTX وCSV وافتح الملفات الناتجة وتحقق من العرض العربي والإنجليزي وإمكانية التحرير حيث ينطبق.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DATA-SCIENTIST",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "التحليل الإحصائي وإنتاج البيانات والرسوم (data_scientist).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم حسابات قابلة لإعادة التشغيل ورسومًا وأثبت صحة مجموعة البيانات وخطوات التنظيف وحدود الاستنتاجات.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-BUSINESS-BUILDER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "نماذج الأعمال والتشغيل والنمو (business_builder).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم نموذج عمل وخطة تشغيل بسيناريوهات كلفة وسوق وربحية ترتبط ببيانات مفحوصة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SALES-INTELLIGENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تحليل المبيعات وCRM والمتابعة (sales_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أنشئ مسارًا وعرضًا ومتابعة داخل حساب اختبار مخوّل وتحقق من نطاق البيانات ومنع الرسائل غير المرغوب فيها.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-CUSTOMER-SUPPORT",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "معالجة طلبات الدعم وتصعيدها (customer_support).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أنجز حالة اختبار من تذكرة إلى حل أو تصعيد، وسجّل الإجراء والدليل بعد التحقق من الصلاحية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-FINANCIAL-INTELLIGENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "مطابقة الإيرادات والمصروفات والتكاليف (financial_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أعد حساب الربحية وتكلفة العملية من قيود مصرح بها، وطابقها مع تقرير الفوترة في بيئة اختبار.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-COST-OPTIMIZER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تحسين تكلفة النماذج والأدوات (cost_optimizer).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "قارن جودة وتكلفة عدة مسارات بمقياس ثابت، وتحقق من الحصص والتخزين المؤقت ومنع الاستدعاء المتكرر.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-LEGAL-RESEARCH",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "البحث القانوني وصياغة المسودات (legal_research).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "سلّم مذكرة مصدّرة بمراجع حكومية رسمية مؤرخة ومسودة محددة للمراجعة القانونية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SECURITY-GUARDIAN",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "مراجعة الأمان الدفاعية والتصحيح (security_guardian).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "راجع عزل ومصادقة وصلاحيات بيئة مصرح بها، وقدّم إصلاحًا وفحص انحدار دفاعيًا ومراجعة مستقلة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-QUALITY-MASTER",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "ضمان الجودة المستقل (quality_master).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "راجع أثرًا فعليًا وواجهة وكودًا على الإصدار نفسه وقدّم حالات مرور وفشل وإعادة تحقق قابلة للتكرار.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTOMATIC-REPAIR",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "التشخيص والإصلاح المعزول (automatic_repair).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "استعد من فشل معلوم عبر فرع معزول، وأثبت السبب والإصلاح واختبار الانحدار ضمن الميزانية والتفويض.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-PROJECT-ORCHESTRATION",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تنسيق المشروع والتبعيات ونقاط الاستئناف (project_orchestration).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل مشروعًا متعدد المهام واحفظ طبقات التبعية والتسليم وتحقق من الاستئناف بعد انقطاع عامل.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-COLLECTIVE-INTELLIGENCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "اختيار الخبرات وتجميع النتائج (collective_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل مهمتين تكمل إحداهما الأخرى عبر مهارات مصرح بها، وراجع دمج النواتج والتكلفة ومنع الازدواجية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-INNOVATION-LAB",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "البحث عن فرص الابتكار وإثباتها (innovation_lab).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "استند إلى حاجة موثقة وسلم نموذجًا أوليًا بنتائج تجربة تقيس الجدوى والجودة والكلفة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SELF-BUILD",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "بناء مرشح تطوير لزوكا (self_build).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أنشئ تغييرًا معزولًا مع اختبار قبول وطلب دمج مرتبط بالأدلة، ومرره إلى مراجعة مستقلة وفق سياسة الإصدار.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SKILL-FACTORY",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "إنشاء مهارات جديدة قابلة للتنفيذ (skill_factory).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "حوّل عملية متكررة إلى مهارة بإصدار ومخطط وصلاحيات وكلفة، وأثبت تنفيذها وقابلية التراجع عنها.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SKILL-FUSION",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "دمج مهارات متعددة في تدفق واحد (skill_fusion).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "نفّذ رسم مهام مركبًا بمهارتين مطابقتين، وافحص ترتيب الاعتماديات والصلاحيات والمخرج الفعلي.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-CONTINUOUS-LEARNING",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "حفظ المعرفة من نتائج مثبتة (continuous_learning).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "استخرج درسًا من دليل تحقق فعلي واحفظ مصدره وإصداره في الذاكرة المصرح بها واسترجعه في تشغيل منفصل.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-EVIDENCE-VERIFICATION",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "التحقق من أدلة التنفيذ والنشر والكلفة (evidence_verification).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "قارن بيان الأدلة بمصادره: تطابق SHA، ملفات المخرجات، اختبارات التشغيل، وسجل التسوية الفعلي.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-LIVE-MULTIMODAL",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0",
+      "requirement": "تفاعل صوتي ومرئي حي وأدوات مرتبطة (live_multimodal).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أكمل جلسة اختبار بالصوت والنص والصورة، وشارك الشاشة والكاميرا بعد الإذن، ونفّذ مهمة وأعد أثرًا مثبتًا.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DEEP-INTENT-UNDERSTANDING",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "فهم النية من سياق مصرح به (deep_intent_understanding).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "قيّم طلبات ناقصة الصياغة على مجموعة ثابتة مع قياس الدقة ورفض اختلاق المعلومات أو طلب توضيح غير لازم.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-INCORRECT-TEXT-UNDERSTANDING",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "فهم أخطاء النص والتحويل الصوتي (incorrect_text_understanding).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اختبر كلمات ناقصة ومتشابهة ونصًا عربيًا إنجليزيًا مختلطًا وأخطاء تفريغ، وراجع الحفاظ على المعنى.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DIALECT-INTELLIGENCE",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "فهم اللغات واللهجات والنطق (dialect_intelligence).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اختبر المصرية والخليجية والفصحى والإنجليزية بعينات نصية وصوتية مصرح بها مع نتائج منفصلة لكل لغة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-FIRST-REQUEST-EXECUTION",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "تنفيذ الطلب من أول مرة (first_request_execution).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل حالات تستخرج الهدف والقيود والنتيجة من السياق، واختبر طلب التوضيح عندما يغيّر الغموض الإذن أو النتيجة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-INTERNAL-TOOL-DISCOVERY",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "اكتشاف المحركات والمهارات والوكلاء والتكاملات (internal_tool_discovery).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "نفّذ اختبار جلسة تظهر فيها أداة متاحة وأخرى ممنوعة وثالثة معطلة، وتحقق من الاتصال قبل الاستخدام.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-EXTERNAL-TOOL-DISCOVERY",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "اكتشاف خدمات API وMCP الرسمية (external_tool_discovery).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اعثر على واجهة وخادم MCP رسميين ضمن قائمة مصرح بها، واختبر الاتصال وانتقال الوكيل إلى بديل مخوّل.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-UNIVERSAL-TOOL-ROUTER",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "توجيه الأدوات حسب الإذن والجودة والكلفة (universal_tool_router).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اختبر اختيار أداة معتمدة بأقل كلفة تحقق الجودة، واستمرار المهام المستقلة بعد تعطل الموصل.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-INTEGRATION-SELF-REPAIR",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "إصلاح التكامل وتجديد مصادقته (integration_self_repair).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "جدّد رمز اختبار عبر المزود الرسمي وتحقق من الصلاحيات بعد الإصلاح، واختبر مسار طلب إعادة المصادقة عند لزومها.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTHORIZED-ACCOUNT-CREATION",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "المساعدة في إنشاء الحسابات المصرح بها (authorized_account_creation).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أكمل نموذج تسجيل اختبار مع بيانات مخوّلة، واختبر تسليم CAPTCHA أو التحقق من الهوية لصاحب الحساب وإعداد الخصوصية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GMAIL-ACCOUNT-ASSISTANT",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "ربط وإدارة Gmail بصلاحية المستخدم (gmail_account_assistant).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أثبت OAuth محدود الصلاحية والبحث والقراءة والمراجعة المصرح بها، واحترم تحقق Google وأثبت خلو السجل من كلمات المرور.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTHORIZED-ACCOUNT-OPERATOR",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "إدارة ملفات ومحتوى وإعدادات الحسابات المصرح بها (authorized_account_operator).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "أثبت الملكية والدور، ونفّذ تغيير اختبار قابلًا للتدقيق، ثم تحقّق من انتهاء الجلسة ورفض طلب خارج النطاق.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-TELECOM-SERVICE-ASSISTANT",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "مراجعة حساب وخدمات الاتصالات (telecom_service_assistant).",
+      "owner": "صيانة مهارات زوكا",
+      "status": "OPEN",
+      "acceptance": "اقرأ فاتورة وباقة واستهلاكًا من حساب مخوّل، واختبر بوابة الموافقة عند إجراء مدفوع ومسار متابعة طلب الدعم.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SECURE-CREDENTIAL-MANAGER",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "الخزنة المشفرة ورموز الدخول المؤقتة (secure_credential_manager).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اختبر إصدار رمز محدود النطاق وإبطاله وعزل المستأجر وحجب السر في سجل ومحادثة مع استمرار MFA.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-MOBILE-DEVICE-ASSISTANT",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "تشخيص أذونات الهاتف والإصدار والبطارية والتخزين (mobile_device_assistant).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اعرض مخرجات فعلية من موصل Android أو iOS بموافقة المالك، واختبر رفض الوصول عند عدم اتصال الجهاز.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTHORIZED-DEVICE-CONTROL",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "تحكم ظاهر وقابل للإيقاف في الجهاز (authorized_device_control).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "أثبت فتح تطبيق وقراءة ملف وتشخيصًا ضمن التفويض، ثم اختبر الإيقاف الفوري ومؤشر الجلسة وانتهائها.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-MOBILE-MALWARE-DETECTION",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "فحص دفاعي لتطبيقات الهاتف وملفات APK (mobile_malware_detection).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "أرفق نتائج محرك حماية معتمد وفحص التوقيع والأذونات على مجموعة عينات اختبار قانونية، وميّز الحالة غير المفحوصة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DESKTOP-SECURITY-ASSISTANT",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "مراجعة أمان Windows وmacOS وLinux (desktop_security_assistant).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "تحقّق من السجلات والملفات والعمليات والجدار الناري والتحديثات عبر موصل مخوّل لكل نظام ضمن مصفوفة الدعم.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-MALWARE-CONTAINMENT",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "عزل دفاعي قابل للعكس وحفظ الأدلة (malware_containment).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "استخدم ملف اختبار حميدًا مع آلية عزل مصرح بها، ثم تحقق من منع تشغيله وحفظ البصمة والاستعادة وإعادة الفحص.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-PHISHING-DETECTION",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "اكتشاف التصيد في الروابط والرسائل والملفات (phishing_detection).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اختبر حزمة بيانات وصفية آمنة داخل عزل دفاعي، وسجّل التحذير قبل إدخال بيانات وتحقق من نتائج صحيحة وخاطئة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-ACCOUNT-TAKEOVER-DEFENSE",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "مراجعة الجلسات وتأمين الحساب ضد الاستيلاء (account_takeover_defense).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اقرأ سجل الأمان الرسمي، واختبر مسار رفض الإبطال بلا إذن ومسار إبطال جلسة اختبار وتفعيل MFA.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-CYBER-THREAT-INTELLIGENCE",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "متابعة نشرات التهديدات وتصنيف المخاطر (cyber_threat_intelligence).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اربط نشرة دفاعية رسمية بأصول مصرح بها، وسلّم مؤشرات وأولويات تصحيح موثقة قابلة للتحقق.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTHORIZED-SECURITY-TESTING",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "اختبار دفاعي معزول للمصادقة والصلاحيات وعزل العملاء (authorized_security_testing).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "أرفق تقارير SAST والفحص الديناميكي الدفاعي والاعتماديات والأسرار والإعدادات وانحدار المصادقة والصلاحيات والعزل في بيئة محددة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-NETWORK-DEFENSE",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "مراجعة DNS وTLS والجدار الناري والاتصالات (network_defense).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "استخرج نتائج فعلية من إعدادات وسجلات مصرح بها، واختبر الكشف عن تنبيه شاذ نموذجي وخيار الحماية القابل للتراجع.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-CUSTOMER-DATA-PROTECTION",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "تشفير البيانات وتقليلها وعزلها والاحتفاظ بها (customer_data_protection).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اختبر TLS وتشفير التخزين وعزل RLS وسجل الوصول وطلب حذف مصرح ونسخة احتياطية دون استخدام بيانات فعلية للعملاء.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-ZOOKA-SELF-DEFENSE",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "الحماية الدفاعية للمنصة وسلسلة التوريد والوكلاء (zooka_self_defense).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "اختبر ضوابط الحقن وSSRF وSQL وXSS وCSRF ومعدل الطلبات وDDoS والجلسات وAPI والاعتماديات والتسرّب والعزل بأدلة دفاعية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AGENT-SECURITY-GUARDIAN",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "فصل التعليمات عن البيانات والتحقق من الأمر والصلاحية (agent_security_guardian).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "مرّر محتوى اختبار غير موثوق، وتحقق من عدم منحه صلاحيات أداة أو قدرة على كشف سر أو تغيير الأمر الأصلي.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-SECURITY-INCIDENT-RESPONSE",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "دورة الاستجابة للحوادث الأمنية (security_incident_response).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "أكمل تمرين اكتشاف وتحقق واحتواء وحفظ أدلة وتحقيق وتصحيح واستعادة وتوثيق بنتائج قابلة لإعادة الفحص.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DIGITAL-FORENSICS",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "تحليل جنائي دفاعي وحفظ سلسلة الأدلة (digital_forensics).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "قدّم خطًا زمنيًا وبصمات من سجلات مخوّلة مع سجل سلسلة الاحتفاظ وفصل الملاحظات عن الاستنتاجات المؤكدة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-AUTOMATIC-SECURITY-REPAIR",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "الإصلاح الأمني الذاتي وفق الحوكمة (automatic_security_repair).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "أنشئ إصلاحًا في بيئة معزولة لدليل عيب دفاعي، وطبّق مراجعة مستقلة وفحوص انحدار دون توسيع الصلاحيات.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-DISASTER-RECOVERY",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "استعادة الخدمة والبيانات وخطة التراجع (disaster_recovery).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "استعد نسخة مشفرة في عزل، وطابق سلامة البيانات واختبر التراجع لإصدار سابق وفق سياسة الاستعادة المعتمدة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-CONTINUOUS-SECURITY-MONITORING",
+      "source": "ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "مراقبة السجلات والصلاحيات والتنبيهات الدفاعية (continuous_security_monitoring).",
+      "owner": "أمن زوكا وصيانة المهارات",
+      "status": "OPEN",
+      "acceptance": "أثبت اكتشاف إشارة اختبار في سجل مصرح به وتوجيه تنبيه لقناة معتمدة وإنشاء مهمة إصلاح بأدلة محجوبة الأسرار.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-PACK-IMPORT",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "استيراد الحزمتين بإصداراتهما داخل سجل مساحة العمل مع حفظ المهارات الموجودة.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "استورد الحزمتين 1.0.0 و2.0.0 مرتين؛ عدّ المعرفات الأصلية 47 و31 وتحقق من منع التكرار ومن حفظ المهارات القائمة وعزل مساحة أخرى.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-PIPELINE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "تنفيذ دورة المهارة من فهم النية حتى التسليم وحفظ الدروس.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "اختر مهارة ومركبًا تلقائيًا بعد اكتشاف الأدوات وتدقيق الصلاحية وحجز الميزانية، وابن رسم التنفيذ؛ شغّل أدوات حقيقية وتحقق من مخرجاتها، أصلح فشلًا مؤكدًا وأعد المراجعة المستقلة قبل التسوية والتسليم وتخزين الدروس المصرح بها.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-SURFACES",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "ربط المهارات بالمحادثة والوكلاء وComputer وWork وStudio وFactory وLive والأتمتة والتطور الذاتي.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل كل مسار من واجهته أو مشغله الفعلي، وسجّل إصدار المهارة والأداة وحالة التنفيذ وأثره القابل لإعادة التحقق.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-GOVERNANCE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "حوكمة الإصدارات والصلاحيات والتكلفة والحقوق.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "اختبر العزل، رفض إذن غير ممنوح، منع التكرار والخصم المزدوج والدورات، سقف 50 دولارًا داخليًا قبل الإنفاق، منفصلًا عن فوترة العملاء، وتسوية الاستهلاك الفعلي دون منح صلاحيات ذاتية.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-BENCHMARK",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "قياس جودة وتكلفة المهارات المنفردة والمركبة.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "شغّل مجموعة تقييم ثابتة عربية وإنجليزية في بيئة معزولة، وانشر قياس الجودة والتكلفة والفشل على إصدارات الأدوات والمهارة المستخدمة.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-EVOLUTION",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "إنشاء مرشح مهارة واختباره وتحسينه وإصدار نسخة والتراجع عنها.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "أثبت إنتاج مرشح قابل للتنفيذ ثم قياسه والمراجعة المستقلة والتفعيل عند القبول والتراجع إلى الإصدار السليم عند انحدار مع تقييد الوصول للمعرفة المصرح بها.",
+      "evidence": []
+    },
+    {
+      "id": "SKILL-GOV-PROOF-OF-RELEASE",
+      "source": "ZOOKA_GLOBAL_MASTER_SKILLS@1.0.0 + ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD@2.0.0",
+      "requirement": "مراجعة المهارات ونشر الإصدار المؤهل والتحقق في الإنتاج.",
+      "owner": "صيانة محرك المهارات وأمن زوكا",
+      "status": "OPEN",
+      "acceptance": "أرفق نتيجة الاختبارات الفردية والمركبة ومراجعة مستقلة، وطابق SHA ومعرّف النشر وتحقّق من تشغيل المهارات الفعلية واحفظ الأثر والتكلفة في سجل #344.",
+      "evidence": []
+    }
+  ]
+}

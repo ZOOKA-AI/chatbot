@@ -1,0 +1,463 @@
+{
+  "requirements": [
+    {
+      "id": "ADD-RELEASE-QUALIFY",
+      "source": "ZOOKA_SOVEREIGN_FINAL_EXECUTION + ZOOKA_FINAL_EXECUTION_AND_PRODUCTION_CONTROL",
+      "requirement": "نفّذ وأصلح واختبر وراجع وادمج وانشر وفعّل عبر البوابات المعتمدة مع الحفاظ على أمان المنصة وحقوق العملاء والقدرات السليمة.",
+      "owner": "إدارة الإصدار",
+      "status": "IN_PROGRESS",
+      "acceptance": "طابق الالتزام المراجع والمختبر مع البناء المنشور على النطاق الحي، واختبر تفعيل الوظائف والفشل والتراجع واستقرار الإنتاج، واحفظ كل دليل في #344.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
+      ]
+    },
+    {
+      "id": "ADD-OWNER-COMMAND",
+      "source": "ZOOKA_OWNER_SOVEREIGN_CONTROL + ZOOKA_FINAL_EXECUTION_AND_PRODUCTION_CONTROL",
+      "requirement": "حساب المالك مركز قيادة بصلاحية Super Admin موثقة، يوجّه زوكا نصيًا وصوتيًا لتطوير وإصلاح وتشغيل وتعديل المحركات والنماذج والخدمات والمهارات ونشر المؤهل منها.",
+      "owner": "هندسة إدارة المنصة",
+      "status": "OPEN",
+      "acceptance": "نفّذ الأمر نفسه من النص والصوت داخل زوكا، وسجّل التوجيه إلى محرك التنفيذ والذاكرة والأتمتة والنتيجة. تحقّق باختبار دور عادي من رفض الأمر الإداري وتسجيل المحاولة.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-OWNER-OPS",
+      "source": "ZOOKA_FINAL_SOVEREIGN_EXECUTION + ZOOKA_OWNER_SOVEREIGN_CONTROL",
+      "requirement": "لوحة المالك تعرض النشاط اليومي والمنشورات والمقالات والصور والفيديو وأداء الحملات والإيراد والمصروف والربح الفعلي والمهارات الجديدة والإصلاحات، وتتيح إيقاف التشغيل وتوجيه التطوير والتسويق.",
+      "owner": "هندسة إدارة المنصة",
+      "status": "OPEN",
+      "acceptance": "طابق الأحداث والمجاميع مع سجلات فعلية، ونفّذ إيقافًا واستئنافًا من حساب المالك واختبر عدم قبول أمر مماثل من مستخدم غير مخوّل.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-MARKETING-CHANNELS",
+      "source": "ZOOKA_FINAL_SOVEREIGN_EXECUTION",
+      "requirement": "إدارة القنوات الرسمية المصرح بها يوميًا عبر API الرسمي أو المتصفح المسموح. تشمل Facebook وInstagram وTikTok وYouTube وLinkedIn وX وSnapchat وTelegram وThreads وPinterest وDiscord وGitHub وDEV والموقع والمدونة الرسمية.",
+      "owner": "تشغيل التسويق والتكاملات",
+      "status": "OPEN",
+      "acceptance": "ثبّت كل قناة بالحساب الرسمي ونطاق تفويضه واختبر نشر مادة معتمدة والتحقق من رابطها وسجلها. قِس منع التكرار والرسائل الجماعية واستعادة الاتصال بالوسيلة الرسمية.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-MARKETING-CYCLE",
+      "source": "ZOOKA_FINAL_SOVEREIGN_EXECUTION",
+      "requirement": "بحث السوق واحتياجات العملاء يوميًا، إنتاج محتوى أصلي متعدد اللغات وصور وفيديو وإعلانات ووسوم، تحديث الموقع والمدونة وتحليل التفاعل والحملات والتحويلات وحفظ المعرفة المثبتة.",
+      "owner": "تشغيل التسويق والتحليلات",
+      "status": "OPEN",
+      "acceptance": "سجّل دورة إنتاج ومراجعة لغوية واتساق العلامة ونشر معتمد وقياس نتيجة فعلية. افصل ميزانيات الإعلان والفوترة التجارية عن التشغيل الداخلي وامنع إنفاقًا غير معتمد.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-AUTOMATION-SCOPE",
+      "source": "9.0 و10.0 كما تُتابعان في #344 + ZOOKA_COMPLETE_MASTER_SCOPE",
+      "requirement": "استخدم منسق زوكا وعمالها الدائمين وجدولها القائم للتسليم بين الوكلاء ومعالجة الأخطاء واستئناف العمل من نقطة مثبتة، مع إبقاء الأتمتة القائمة وعدم إنشاء أتمتة منافسة.",
+      "owner": "هندسة المنسق والعمال",
+      "status": "OPEN",
+      "acceptance": "أثبت انتقال مهمة واحدة مع إقرار الاستلام والمراجعة وإرجاع العيب والإصلاح والتكلفة والنتيجة، واستعادتها بعد انقطاع العامل دون إعادة التنفيذ أو الخصم.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-AUTOMATION-SEVEN-DAYS",
+      "source": "ZOOKA_COMPLETE_MASTER_SCOPE + ZOOKA_CONTINUOUS_EXCELLENCE",
+      "requirement": "تشغيل زوكا وتسويقها وتطويرها الذاتي عبر محركاتها الأصلية سبعة أيام متتالية بعد إغلاق المحادثات الخارجية، مع جدولة التحسين والبحث والتراجع الآمن.",
+      "owner": "تشغيل الأتمتة الأصلية",
+      "status": "OPEN",
+      "acceptance": "سجّل لكل يوم دليل تشغيل مستقل ونتيجة تحقق ومراقبة الميزانية والإصدارات، وأثبت استمراره من دون جلسة وكيل خارجية مفتوحة.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-AUTOMATION-INNOVATION",
+      "source": "ZOOKA_CONTINUOUS_EXCELLENCE",
+      "requirement": "تحسين مبادر مبني على احتياجات المستخدمين والتقنيات الحديثة المستقرة، وقياس السرعة والكلفة وتجربة المستخدم والخصوصية وقابلية الصيانة قبل التغيير، مع حماية الوظائف العاملة.",
+      "owner": "هندسة المنتج والموثوقية",
+      "status": "OPEN",
+      "acceptance": "اعرض مقارنة قابلة لإعادة الإنتاج لبديلين على مهمة حقيقية، وسجّل قرار الاعتماد وقياسات ما قبل التغيير وبعده واختبار التراجع.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-DEVICE-CONNECTORS",
+      "source": "ZOOKA_COMPLETE_MASTER_SCOPE",
+      "requirement": "موصلات حقيقية للهاتف والكمبيوتر للتحكم والتشخيص والحماية والإصلاح المصرح مع احترام أذونات النظام وموافقة مالك الجهاز وإيقاف الجلسة.",
+      "owner": "هندسة تكاملات الأجهزة",
+      "status": "OPEN",
+      "acceptance": "نفّذ سيناريو تشخيص مسموحًا لكل منصة مدعومة، وأثبت ظهور مؤشر الجلسة والإيقاف ورفض الوصول دون إذن ومخرجات الفحص الفعلي.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-STUDIO-TIERS",
+      "source": "ZOOKA_COMPLETE_MASTER_SCOPE",
+      "requirement": "إنشاء وتعديل الصور والفيديو وتشغيل المخرجات بحصص مجانية محدودة وإمكانات مدفوعة معلنة، وتسليم ملفات أو معاينات قابلة للاستخدام.",
+      "owner": "هندسة الاستوديو والفوترة",
+      "status": "OPEN",
+      "acceptance": "نفّذ إنتاج صورة وفيديو وتعديلهما وتشغيلهما، وتحقّق ببيئة الاختبار من الحصة المجانية والحجز والتسوية للطبقة المدفوعة.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-UX-LAUNCHER",
+      "source": "تحسين تجربة زوكا من لقطات الهاتف + ZOOKA_PREMIUM_UI_UX",
+      "requirement": "وصول واضح إلى المشاريع والمساحات والمهام المجدولة والصور والبرمجة والمواقع والتخصيص والمهارات والموصلات مع بحث وتنقل ملائم للهاتف والكمبيوتر.",
+      "owner": "هندسة تجربة مساحة العمل",
+      "status": "IN_PROGRESS",
+      "acceptance": "اختبر المسارات الحقيقية بحساب عادي على الهاتف والكمبيوتر بالعربية والإنجليزية، واحفظ الإجراء المرتبط بكل اختصار وسلامة التنقل.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-UX-COMPOSER",
+      "source": "ZOOKA_PREMIUM_UI_UX",
+      "requirement": "صندوق كتابة أقصر، مهام جاهزة خارجه، اختيار النموذج ووضع الوكيل بوضوح، أيقونات وأزرار موحدة، وتفاصيل تقنية مخفية افتراضيًا مع الإبقاء على الكرة الذكية والهوية والإمكانات.",
+      "owner": "هندسة تجربة المحادثة",
+      "status": "IN_PROGRESS",
+      "acceptance": "تحقق من كل إجراء والتسميات وRTL وLTR والتباين والتركيز وعدم التداخل أو التمرير الأفقي على الهواتف والأجهزة اللوحية والكمبيوتر.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/499"
+      ]
+    },
+    {
+      "id": "ADD-UX-FIRST-REQUEST",
+      "source": "ZOOKA_CONTINUOUS_EXCELLENCE + ZOOKA_PREMIUM_UI_UX",
+      "requirement": "فهم مقصد المستخدم من أول طلب وإتاحة المسارات الأساسية للمبتدئ من دون إزالة وصول المستخدم المتقدم.",
+      "owner": "هندسة تجربة المستخدم",
+      "status": "OPEN",
+      "acceptance": "اختبر سيناريوهات مستخدم جديد بالعربية والإنجليزية تشمل نصًا غير مرتب ومهمة متصلة، وسجّل نجاح الانتقال والإنجاز الفعلي.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-OAUTH-CATALOG",
+      "source": "ZOOKA_ONE_CLICK_CONNECT + ZOOKA_ONE_CLICK_OAUTH",
+      "requirement": "دليل موحد للموصلات مع بحث وتصنيف وشعارات واتصال وفصل وإعادة اتصال وحالة حقيقية، وإعداد يدوي متقدم اختياري لا يحمّل المستخدم العادي مفاتيح API أو Tokens أو Client IDs أو Redirect URLs.",
+      "owner": "هندسة تجربة الموصلات",
+      "status": "IN_PROGRESS",
+      "acceptance": "عُدّ الموصلات حسب الجاهزية الفعلية، وتحقق أن الزر ينتقل إلى إجراء ممكن وأن الخدمة غير المهيأة تعرض سببها. اختبر العربية والإنجليزية على الهاتف والكمبيوتر.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/502",
+        "https://github.com/ZOOKA-AI/platform/pull/497"
+      ]
+    },
+    {
+      "id": "ADD-OAUTH-CONSENT",
+      "source": "ZOOKA_ONE_CLICK_CONNECT + ZOOKA_ONE_CLICK_OAUTH",
+      "requirement": "ابدأ التفويض الرسمي من أول ضغطة عندما يتوافر، باختيار حساب وموافقة وصلاحيات مفهومة، تجهيز تطبيقات المزود واعتمادها مركزيًا باستخدام الحسابات الموجودة أولًا.",
+      "owner": "هندسة OAuth واعتمادات المزودين",
+      "status": "IN_PROGRESS",
+      "acceptance": "أجرِ دورة كاملة بحساب اختبار حقيقي لكل موصل مهيأ، وسجّل الموافقة والحساب والصلاحيات والتحقق ثم الفصل وإعادة الاتصال. استخدم اختبارات العزل الموثقة من دون اعتبارها اعتمادًا فعليًا للمزود.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427334049"
+      ]
+    },
+    {
+      "id": "ADD-OAUTH-TOKEN",
+      "source": "ZOOKA_ONE_CLICK_CONNECT + ZOOKA_ONE_CLICK_OAUTH",
+      "requirement": "تشفير الرموز بعزل مساحة العمل، التحقق الآلي بعد الربط، التجديد حين يسمح المزود، وإصلاح الاتصال المنتهي أو طلب المصادقة عند ضرورتها فقط.",
+      "owner": "هندسة دورة رموز OAuth",
+      "status": "IN_PROGRESS",
+      "acceptance": "اختبر انتهاء الرمز وتدويره والرد المكرر وتزامن التجديد والفصل، وارفض قراءة الرمز والاتصال من مساحة أخرى. أثبت أن خطأ المزود لا يفسد الاتصال القديم السليم.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/504"
+      ]
+    },
+    {
+      "id": "ADD-OAUTH-SCOPES",
+      "source": "ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST + ZOOKA_ONE_CLICK_OAUTH",
+      "requirement": "اعتمد أقل صلاحيات تحقق وظيفة كل موصل أو أداة عبر OAuth وAPI وMCP. حافظ على الاتصالات المشتركة السليمة واعرض الإفصاح قبل التفويض، وافصل صلاحيات الكتابة عن القراءة عند الإمكان.",
+      "owner": "هندسة صلاحيات التكامل",
+      "status": "OPEN",
+      "acceptance": "افحص الصلاحيات في طلب الموافقة وتحقق أن تفعيل موصل Google منفرد لا يفصل موصلًا آخر، وأن الإرسال أو التعديل يتطلب المنح واعتماد الإجراء المناسبين.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-OAUTH-RUNTIME",
+      "source": "ZOOKA_ONE_CLICK_CONNECT + ZOOKA_CONTINUOUS_EXCELLENCE",
+      "requirement": "استخدم OAuth وAPI وMCP وWebhooks الرسمية، واعثر على الأدوات الجديدة المفيدة، وأتح الموصل المصرح في المحادثة والوكيل والأتمتة بناءً على مساحة العمل.",
+      "owner": "هندسة المحركات والتكاملات",
+      "status": "OPEN",
+      "acceptance": "نفّذ قراءة أو عملية مسموحة من كل مدخل فعلي وسجّل الأداة والصلاحية ونتيجة التدقيق. تحقق من عدم التسريب بين المستخدمين ومن رفض الأفعال غير المصرح بها.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-OAUTH-SANDBOX",
+      "source": "تعليمات بيئة المتصفح المدعومة وعدم تجاوز Sandbox",
+      "requirement": "أعد تهيئة Cloud Browser بالمسار المدعوم، واستخدم بديل المتصفح أو الموصل أو API الرسمي عند فشل cua_repl، مع إبقاء الحماية وعدم تكرار الاستدعاء الفاشل بلا تغيير.",
+      "owner": "هندسة بيئات الاختبار",
+      "status": "OPEN",
+      "acceptance": "وثّق أول فشل وتشخيصه والبديل الرسمي الذي يُنجز الاختبار المعطل، وتحقق من استمرار المسارات المستقلة ومن عدم تعطيل Sandbox أو تجاوز التحقق.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-ADAPTIVE-MODELS",
+      "source": "ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE + ZOOKA_COMPLETE_MASTER_SCOPE",
+      "requirement": "عائلة ZOOKA AI 2.0 و2.5 و2.8 و3.0 Ultra وZOOKA Live وZOOKA Agent وAUTO بأداء قابل للقياس وإفصاح عن النموذج الأساسي، مع مستويات Low وMedium وHigh وExtra High وUltra وAUTO الحقيقية المدعومة.",
+      "owner": "هندسة النماذج والتقييم",
+      "status": "IN_PROGRESS",
+      "acceptance": "اختبر كل ملف تعريف بمرجع benchmark قابل لإعادة الإنتاج يثبت الاختلاف العملي في الجودة والسرعة والتكلفة، وارفض الإعداد غير المدعوم بدل إنشاء اسم شكلي.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/487"
+      ]
+    },
+    {
+      "id": "ADD-ADAPTIVE-MODES",
+      "source": "ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE",
+      "requirement": "خيارات اقتصاد وعادي وسريع عند التوفر، وبيئات Chat وAgent وWork وCloud وComputer وBrowser وStudio وفق الصلاحيات والقدرات.",
+      "owner": "هندسة اختيار التنفيذ",
+      "status": "OPEN",
+      "acceptance": "نفّذ طلبًا موحدًا في كل نمط متاح وقارن السياسة المرجعة بالمحرك المستخدم فعليًا، وتحقق من التعامل مع اختيار غير متاح على المجاني والمدفوع.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-ADAPTIVE-METERING",
+      "source": "ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE",
+      "requirement": "قياس التكلفة الفعلية للنموذج والمدخلات والمخرجات والتفكير، الأدوات والتكاملات، مدة الكمبيوتر والمتصفح والصوت، الصور والفيديو، الوكلاء والمهام الخلفية، بما يتجاوز عد الرسائل والتشغيل.",
+      "owner": "هندسة القياس المالي",
+      "status": "OPEN",
+      "acceptance": "طابق عينات من كل محرك مع الاستهلاك الفعلي أو فاتورة المزود، واختبر مسار البيانات الناقصة مع حفظ أثر القياس.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-ADAPTIVE-LEDGER",
+      "source": "ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE + ZOOKA_FINAL_EXECUTION_AND_PRODUCTION_CONTROL",
+      "requirement": "أرصدة موحدة وحجز قبل التنفيذ وتسوية الفعلي ورد غير المستخدم ومنع الخصم المكرر، مع حماية استحقاقات المشتركين الحاليين وفصل الميزانية المشتركة عن فوترة العملاء.",
+      "owner": "هندسة الأرصدة والاستحقاقات",
+      "status": "IN_PROGRESS",
+      "acceptance": "شغّل معاملة اختبار للمجاني والمدفوع وطلبين متزامنين وإعادة محاولة بعد انقطاع الاستجابة. طابق رصيد بداية العملية والحجز والتسوية والإفراج مع سجل الحركة.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-ADAPTIVE-AUTO-ADMIN",
+      "source": "ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE",
+      "requirement": "AUTO يختار أقل كلفة تحقق هدف الجودة. اعرض الاستهلاك والرصيد ببساطة، وأتح للأدمن التحكم المصرح في النماذج والأسعار والحصص والتكاليف والهوامش والتفكير والسرعة.",
+      "owner": "هندسة التوجيه والفوترة",
+      "status": "IN_PROGRESS",
+      "acceptance": "أثبت اختيار AUTO واستخدامه لنموذج مؤهل أرخص في عدة مهام، وتحقق من تغييرات إدارة محكومة وحساب السعر المعلن، ومن عدم قدرة المستخدم العادي على تعديل السياسة.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/500"
+      ]
+    },
+    {
+      "id": "ADD-FACTORY-DOMAINS",
+      "source": "ZOOKA_UNIVERSAL_DIGITAL_FACTORY",
+      "requirement": "بحث النطاقات وتسجيلها بتفويض مالي، نطاقات فرعية ضمن الموارد المجانية، ربط الاستضافة وDNS وSSL وإعداد البريد التجاري.",
+      "owner": "هندسة المصنع والنطاقات",
+      "status": "OPEN",
+      "acceptance": "نفّذ تحقق توافر وربط نطاق فرعي مصرح، وأثبت سجلات DNS وشهادة HTTPS وتحقق البريد. اختبر الحجز ورفض شراء غير مفوض دون إجراء شراء حقيقي.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-FACTORY-DELIVERY",
+      "source": "ZOOKA_UNIVERSAL_DIGITAL_FACTORY",
+      "requirement": "إنشاء ونشر وصيانة وتحديث مواقع ومتاجر وتطبيقات من أمر واحد، مع روابط معاينة وملفات مصدر قابلة للتعديل وتسليم التغييرات والاستعادة.",
+      "owner": "هندسة المصنع والنشر",
+      "status": "OPEN",
+      "acceptance": "ابنِ مثالًا لكل نوع داخل مساحة معزولة، تحقق من رابط المعاينة والمصدر واستئنافه بعد تحديث آمن، وشغّل اختبار تراجع قابل للإعادة.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-FACTORY-SEARCH",
+      "source": "ZOOKA_UNIVERSAL_DIGITAL_FACTORY + ZOOKA_GLOBAL_AI_DISCOVERY",
+      "requirement": "تنفيذ SEO وLocal SEO وGEO وAEO، تحسين السرعة والأمان، التحقق من Schema.org وJSON-LD وSitemap.xml وRobots.txt، وربط Google Search Console وBing Webmaster وطلب الفهرسة وتتبعها رسميًا.",
+      "owner": "هندسة الفهرسة والمصنع",
+      "status": "IN_PROGRESS",
+      "acceptance": "افتح الأصول المنشورة وتحقق من قابلية الزحف والبنية والروابط والعناوين، وسجّل ملكية الموقع ونتيجة طلب الفهرسة حين تتاح القناة الرسمية.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/501"
+      ]
+    },
+    {
+      "id": "ADD-FACTORY-OPERATIONS",
+      "source": "ZOOKA_UNIVERSAL_DIGITAL_FACTORY",
+      "requirement": "بحث المنافسين والكلمات والوسوم، تحليل الأداء والزيارات والتحويلات وتحسين المحتوى متعدد الوسائط والحملات المصرح بها، وإنشاء APIs وأتمتة وملفات JSON وربط الخدمات.",
+      "owner": "هندسة المصنع وتحليلات الأعمال",
+      "status": "OPEN",
+      "acceptance": "شغّل مسار عمل حقيقي من الأداة القائمة وراجع النتيجة والمصدر المنشور والاستخدام الفعلي وتكلفة التشغيل والحقوق.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-FACTORY-SURFACES",
+      "source": "ZOOKA_UNIVERSAL_DIGITAL_FACTORY",
+      "requirement": "إتاحة المصنع من المحادثة والصوت والوكيل والاستوديو والأدمن مع توجيه واحد للنتيجة المطلوبة وإعادة استخدام المحركات والموارد القائمة.",
+      "owner": "هندسة المنتج والمصنع",
+      "status": "OPEN",
+      "acceptance": "نفذ طلب إنشاء واحدًا من كل مدخل مصرح وراجع إسناده لنفس المهمة والمخرجات والأثر، ثم اختبر انقطاعًا واستئنافًا دون إنشاء مشروع مكرر.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-PARTNER-HUB",
+      "source": "ZOOKA_GLOBAL_ECOSYSTEM_AND_PARTNERS + ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "مركز الشركاء والثقة والأمان والمطورين، مسار تقديم الشراكة والتكامل والمهارة، وسوق تطبيقات ومهارات وموصلات موثقة مع مراجعة الإصدارات والصلاحيات قبل القبول.",
+      "owner": "هندسة الشركاء وتجربة المنتج",
+      "status": "IN_PROGRESS",
+      "acceptance": "اختبر تقديمًا حقيقيًا بالعربية والإنجليزية، ومرور مكوّن تجريبي بالمراجعة والتوقيع والعزل واعتماد النشر، ورفض طلب غير مخوّل.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/503"
+      ]
+    },
+    {
+      "id": "ADD-PARTNER-OPPORTUNITIES",
+      "source": "ZOOKA_GLOBAL_ECOSYSTEM_AND_PARTNERS",
+      "requirement": "بحث دوري في برامج الشركات الناشئة والمنح والأرصدة والشراكات التقنية والتجارية والإحالات والرعاية والتسويق المشترك وتقاسم الإيراد والاستثمار والتوسع، مع ربط المصادر الرسمية.",
+      "owner": "تشغيل الشراكات وتطوير الأعمال",
+      "status": "IN_PROGRESS",
+      "acceptance": "تحقق من أهلية سبع فرص على الأقل عبر مصادرها الرسمية، واحفظ تاريخ التحقق وحالة كل فرصة والإجراء التالي. ميّز التقديم والقرار والإيراد المقبول عن الترشيح.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/505"
+      ]
+    },
+    {
+      "id": "ADD-PARTNER-APPLICATIONS",
+      "source": "ZOOKA_GLOBAL_ECOSYSTEM_AND_PARTNERS",
+      "requirement": "حزم تقديم وعروض ومستندات أمان وتقنية دقيقة، متابعة الطلبات والردود عبر القنوات الرسمية، وعقود وحصص ملكية فقط بموافقة المالك القانونية.",
+      "owner": "تشغيل الشراكات والمراجعة القانونية",
+      "status": "OPEN",
+      "acceptance": "طابق الحزمة مع الوثائق المنشورة، وسجّل الطلب المعتمد والرد الفعلي وتاريخه دون بيانات غير صحيحة. اختبر منع التوقيع أو الالتزام أو منح الحصص دون التفويض القانوني.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-PARTNER-REVENUE",
+      "source": "ZOOKA_GLOBAL_ECOSYSTEM_AND_PARTNERS",
+      "requirement": "إدارة العمولات والرعاية والاشتراكات وإيراد الشراكات وعرض الفرص والشركاء والإيراد والدعم المقبول في لوحة المالك، مع إفصاح صريح عن الرعاية وحماية حياد التوصيات والملكية والبيانات.",
+      "owner": "هندسة إيرادات الشراكات",
+      "status": "OPEN",
+      "acceptance": "طابق إيرادًا فعليًا أو حالة اختبار مع سجلات التسوية ولا تسمح بعرض مقبول بلا قرار. اختبر وسم الرعاية وعدم تأثير الدفع خفية في ترتيب التوصية.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-TRUST-APP-REVIEW",
+      "source": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION + ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "مراجعة التسجيلات القائمة وملكية النطاق والهوية وطلبات Google Developers وGoogle Cloud OAuth وMeta وFacebook وInstagram وWhatsApp Business وTikTok وSnapchat وX وLinkedIn وShopify Partners وNamecheap API وMicrosoft وApple وGitHub ومزودي زوكا، عبر وسائلهم الرسمية دون حسابات مكررة.",
+      "owner": "تشغيل الاعتمادات والتكاملات",
+      "status": "BLOCKED",
+      "acceptance": "احفظ لكل مزود التطبيق القائم والنطاق المطلوب والمراجعة الرسمية وتاريخها وأسباب الرفض والقرار. التقديم يبدأ عند توفر حساب المزود المخول وإثبات بيانات الشركة والصلاحيات.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-TRUST-DEMO-PROOF",
+      "source": "ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "أدلة OAuth وMeta وTikTok وMicrosoft Publisher وGitHub App عند الحاجة وباقي طلبات التحقق، بما فيها تسجيل موافقة وشرح تكامل مصور وأدلة أقل صلاحية وعزل المستأجر.",
+      "owner": "هندسة مراجعة المزودين",
+      "status": "OPEN",
+      "acceptance": "تحقق من الفيديو وخطوات موافقة حقيقية لحساب اختبار لكل صلاحية وشاهد الأدلة قبل التقديم. راقب الطلب لاحقًا دون ادعاء اعتماد قبل قرار رسمي.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-TRUST-POLICIES",
+      "source": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION + ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "Privacy Policy وTerms of Service وDPA وLimited Use وسياسة احتفاظ وحذف وإفصاح ملائمة للبيانات المستخدمة فعليًا وتشفير الرموز وعزل العملاء واعتماد الأفعال الحساسة.",
+      "owner": "تشغيل الامتثال وهندسة البيانات",
+      "status": "IN_PROGRESS",
+      "acceptance": "طابق النص المنشور مع مسارات الوصول والمعالجة والتخزين والحذف والأذونات، واختبر طلب حذف مصرح وموافقة حساسة ورفض الوصول خارج مساحة العمل.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/507"
+      ]
+    },
+    {
+      "id": "ADD-TRUST-AUDIT",
+      "source": "ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "تحديد جاهزية CASA وSOC 2 وISO 27001 وما يلزم رسميًا أو تعاقديًا وما هو اختياري، وتقديم الطلبات المجانية المخوّلة دون شراء تدقيق أو شهادة.",
+      "owner": "هندسة الضوابط والمراجعة القانونية",
+      "status": "OPEN",
+      "acceptance": "أرفق متطلبًا رسميًا لكل تدقيق وحدّد نطاق الأدلة والتكلفة المتبقية والقرار المسؤول. لا يُعد سجل الاستعداد شهادة صادرة.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-TRUST-DOMAIN",
+      "source": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION + ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "فحص سمعة النطاق وHTTPS وSSL وDNSSEC عند توفره، WAF وDDoS وSPF وDKIM وDMARC، سلامة الموقع والتنزيلات، Google Safe Browsing وMicrosoft SmartScreen، ومتابعة التحذيرات بالطرق الرسمية.",
+      "owner": "هندسة أمان النطاق والبريد",
+      "status": "IN_PROGRESS",
+      "acceptance": "افحص مؤشرات DNS والبريد والشهادة وسياسات الحافة وأدلة التصنيف الرسمية، وسجّل مكونات متحققة وما بقي غير مثبت، واختبر التصحيح عند ظهور تحذير فعلي.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
+      ]
+    },
+    {
+      "id": "ADD-TRUST-CLIENTS",
+      "source": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION",
+      "requirement": "توقيع تطبيقات الهاتف والكمبيوتر وسلامة ملفات التنزيل وفحص التوافق مع المتصفحات وأنظمة التشغيل.",
+      "owner": "هندسة تطبيقات الأجهزة",
+      "status": "OPEN",
+      "acceptance": "تحقق من توقيع الحزمة المنشورة وتجزئتها وتوافقها على مصفوفة الأنظمة المدعومة، وسجّل تحذير المتصفح أو النظام ودليل معالجته رسميًا عند حدوثه.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-TRUST-PUBLIC-SURFACES",
+      "source": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION + ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "Trust Center وStatus Page وDeveloper Portal وPartner Portal وsecurity.txt وسياسة الإفصاح المسؤول، مع مسار بلاغ أمني خاص.",
+      "owner": "هندسة الثقة العامة",
+      "status": "IN_PROGRESS",
+      "acceptance": "تحقق من المسارات على الالتزام الحي، واختبر استجابة security.txt ومطابقة البريد والسياسة وتاريخ الانتهاء. اربط حالة الخدمة بقياس فعلي وتحفظ واضح تجاه الأجزاء غير المراقبة.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/503"
+      ]
+    },
+    {
+      "id": "ADD-TRUST-ADMIN",
+      "source": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION + ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST",
+      "requirement": "سجل إداري لكل اعتماد يتتبع الإرسال والموافقة والصلاحيات والتجديد والمستندات والتكلفة المتبقية، مع مراقبة آلية للسمعة والانتهاء دون إيقاف العمل المستقل.",
+      "owner": "هندسة لوحة الامتثال",
+      "status": "OPEN",
+      "acceptance": "سجّل اعتماد اختبار مع تاريخ انتهاء وموعد تنبيه وتحديث قرار رسمي، واختبر قصر الاطلاع والتعديل على المخوّل وعدم تسريب معلومات الشركة أو مفاتيحها.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-DISCOVERY-IDENTITY",
+      "source": "ZOOKA_GLOBAL_AI_DISCOVERY",
+      "requirement": "هوية رسمية موحدة لزوكا تميزها عن العلامات المشابهة؛ صحح الأسعار والخدمات والمعلومات القديمة وأزل الإحصائيات والادعاءات غير المثبتة من الموقع وصفحات التعريف والتوثيق.",
+      "owner": "هندسة الهوية الرقمية والبحث",
+      "status": "IN_PROGRESS",
+      "acceptance": "قارن الصفحات والنصوص والبيانات المنظمة ومصادر الأسعار الرسمية، وتحقق من اتساق المعرّفات والروابط العامة وعدم ربط كيان العلامة بشخص أو علامة أخرى بلا دليل.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-DISCOVERY-SCHEMA",
+      "source": "ZOOKA_GLOBAL_AI_DISCOVERY",
+      "requirement": "بيانات Organization وSoftwareApplication وWebSite والـJSON-LD والـcanonical والإشارات اللغوية ومسارات Sitemap وRobots متسقة وقابلة للاستشهاد والفهرسة.",
+      "owner": "هندسة البيانات المنظمة",
+      "status": "IN_PROGRESS",
+      "acceptance": "تحقق آليًا من تحليل جميع الكيانات والروابط المرجعية وتفرّد المعرّفات وأن كل صفحة لغة تقدم المحتوى المعلن قبل فهرستها.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-DISCOVERY-INDEX-PROVIDERS",
+      "source": "ZOOKA_GLOBAL_AI_DISCOVERY",
+      "requirement": "ملكية وفهرسة عند Google Search Console وBing Webmaster Tools، مع صفحات تعريف وتوثيق رسمية قابلة للزحف.",
+      "owner": "تشغيل محركات البحث والقياس",
+      "status": "OPEN",
+      "acceptance": "احفظ تحقق الملكية وإرسال sitemap وحالة صفحات مختارة من واجهة كل مزود عند توفر اتصال رسمي مخوّل.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-DISCOVERY-MONITOR",
+      "source": "ZOOKA_GLOBAL_AI_DISCOVERY",
+      "requirement": "مراقبة دورية للظهور في Google وBing وChatGPT وGemini وClaude وPerplexity وغيرها ضمن التسويق والتطوير المستمر والميزانية المعتمدة.",
+      "owner": "تشغيل التسويق والبحث",
+      "status": "OPEN",
+      "acceptance": "أعد فحص استعلامات واضحة دوريًا، واحتفظ بتاريخ وأداة ومصدر كل ظهور أو استشهاد مثبت دون اختلاق ترتيب أو ضمان ترتيب مستقبلي.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-REGISTRY-DURABLE",
+      "source": "ZOOKA_UNIFIED_MASTER_REGISTRY",
+      "requirement": "سجل تنفيذ دائم في ZOOKA-AI/platform لجميع الأوامر والمخططات والحزم، بمعرّف فريد وحالة ومسؤول ومعيار قبول ودليل. ادمج المتكرر واحتفظ بكل قدرة، وأضف الأوامر الجديدة دون إسقاط ما سبق إلا بتفويض صريح.",
+      "owner": "هندسة السجل التنفيذي",
+      "status": "IN_PROGRESS",
+      "acceptance": "تحقق من فريدة المعرفات وصحة الحالات والأدلة ومطابقة الأوامر المتاحة. ضع مرجعًا صريحًا لكل مصدر خارجي أو مفقود يحتاج إحضارًا دون ادعاء تغطيته.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-REGISTRY-RESUME",
+      "source": "ZOOKA_UNIFIED_MASTER_REGISTRY",
+      "requirement": "اربط الوكلاء والأتمتة بـ#344 وسجل المستودع؛ اقرأ السجل عند بدء جلسة أو تشغيل، واستأنف آخر مهمة بلا تكرار المنجز أو اعتماد على ذاكرة المحادثة.",
+      "owner": "هندسة المنسق وعمليات الإصدار",
+      "status": "OPEN",
+      "acceptance": "أغلق جلسة وافتح أخرى ثم أثبت قراءة السجل واختيار بند مؤهل ونقطة الاستئناف وتحديث الدليل دون تنفيذ مكرر.",
+      "evidence": []
+    },
+    {
+      "id": "ADD-REGISTRY-CLOSURE",
+      "source": "ZOOKA_UNIFIED_MASTER_REGISTRY + ZOOKA_FINAL_EXECUTION_AND_PRODUCTION_CONTROL",
+      "requirement": "تظل المتابعة قائمة حتى اكتمال القبول المسجل والإصدار والتحقق واستقلال زوكا وتسليم التحكم للمالك، ضمن ميزانية التشغيل الداخلية المشتركة 50 دولارًا شهريًا وحقوق العملاء.",
+      "owner": "إدارة الإصدار والأتمتة",
+      "status": "OPEN",
+      "acceptance": "اختبر عجز الأتمتة عن الإغلاق مع وجود شرط مفتوح، ثم أثبت قبولًا موثقًا وتسليم التحكم وتشغيلًا مستقلًا، وراجع الحجز والتكلفة والتسوية وسجل التوقف المصرح.",
+      "evidence": []
+    }
+  ]
+}
