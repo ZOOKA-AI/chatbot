@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateMessage: vi.fn(),
   title: vi.fn(),
   model: vi.fn(),
+  reserve: vi.fn(),
   chat: vi.fn(),
   prior: vi.fn(),
   writes: [] as unknown[],
@@ -40,7 +41,7 @@ vi.mock("@/lib/db/queries", () => ({
   createStreamId: vi.fn(),
   deleteChatById: vi.fn(),
   trackWorkspaceUsage: vi.fn(),
-  reserveWorkspaceUsage: async () => ({ allowed: true, reservationId: "reservation-1", used: 0 }),
+  reserveWorkspaceUsage: mocks.reserve,
   settleWorkspaceUsageReservation: vi.fn(),
 }));
 vi.mock("@/lib/saas/entitlements", () => ({ getWorkspaceEntitlements: async () => ({ canUseAgentMode: false, plan: "free" }) }));
@@ -48,7 +49,7 @@ vi.mock("@/lib/saas/quota", () => ({ checkQuota: async () => ({ allowed: true })
 vi.mock("@/lib/ratelimit", () => ({ checkIpRateLimit: async () => {} }));
 vi.mock("@/lib/i18n", () => ({ getLang: async () => "en" }));
 vi.mock("@/lib/ai/models", () => ({
-  allowedModelIds: new Set(["chat-model"]),
+  allowedModelIds: new Set(["chat-model", "openai/gpt-4.1-mini"]),
   chatModels: [{ id: "chat-model" }],
   paidModelIds: new Set(),
   modelSupportsTools: () => false,
@@ -63,6 +64,7 @@ vi.mock("@/lib/ai/generate-chat-title", () => ({ generateChatTitle: mocks.title 
 vi.mock("@/lib/ai/private-image-messages", () => ({ resolvePrivateImageMessages: async (messages: unknown) => messages }));
 vi.mock("@/lib/ai/providers", () => ({
   GATEWAY_FALLBACK_MODEL: "openai/gpt-4.1-mini",
+  canServeExactModel: () => false,
   getLanguageModel: () => ({}),
   describeModelRoute: (id: string) => ({ provider: "test", expected: id }),
   modelIdentityLine: (id: string) => `model ${id}`,
@@ -110,12 +112,37 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({ id: "secret" });
   mocks.chat.mockResolvedValue(null);
   mocks.prior.mockResolvedValue([]);
+  mocks.reserve.mockResolvedValue({ allowed: true, reservationId: "reservation-1", used: 0 });
   mocks.title.mockResolvedValue(null);
   mocks.model.mockReturnValue({
     toUIMessageStream: () => (async function* () {})(),
     response: Promise.resolve({ modelId: "chat-model" }),
     totalUsage: Promise.resolve({ inputTokens: 1, outputTokens: 1 }),
   });
+});
+
+it("refuses an automatic turn before quota, title or model execution if no selectable model qualifies", async () => {
+  const { POST } = await import("@/app/(chat)/api/chat/route");
+  const response = await POST(post({ selectedChatModel: "route:auto", message: message() }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).cause).toMatch(/cost limit/);
+  expect(mocks.reserve).not.toHaveBeenCalled();
+  expect(mocks.saveMessages).not.toHaveBeenCalled();
+  expect(mocks.title).not.toHaveBeenCalled();
+  expect(mocks.model).not.toHaveBeenCalled();
+});
+
+it("reports recorded usage at catalog price without claiming a settled charge", async () => {
+  const { POST } = await import("@/app/(chat)/api/chat/route");
+  const response = await POST(post({ selectedChatModel: "openai/gpt-4.1-mini", message: message() }));
+  expect(response.status).toBe(200);
+  await response.text();
+  expect(mocks.writes).toContainEqual(expect.objectContaining({
+    type: "data-run-report",
+    data: expect.objectContaining({
+      routing: expect.objectContaining({ usageEstimateUsd: 0.000002, actualCostUsd: null }),
+    }),
+  }));
 });
 
 describe("chat POST secret handling", () => {

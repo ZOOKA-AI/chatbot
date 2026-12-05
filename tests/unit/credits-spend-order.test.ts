@@ -24,7 +24,7 @@ function allowanceShort(remaining: number) {
 }
 
 describe("chargeAllowanceThenCredits", () => {
-  test.each([-100, NaN, Infinity])("invalid usage %s cannot reach either balance", async (weighted) => {
+  test.each([-100, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1])("invalid usage %s cannot reach either balance", async (weighted) => {
     vi.stubEnv("CREDITS_PER_MILLION_WEIGHTED", "500");
     await expect(chargeAllowanceThenCredits({ organizationId: "org", weighted })).resolves.toEqual({
       ok: false,
