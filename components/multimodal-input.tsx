@@ -834,11 +834,14 @@ function modelBlockedReason(
   isArabic: boolean
 ): string | null {
   if (unavailable.has(modelId)) {
-    return isArabic ? "غير متاح حاليًا" : "Currently unavailable";
+    return isArabic
+      ? "البوابة لا تسمح بهذا النموذج"
+      : "Currently unavailable";
   }
-  return !canUseAgentMode && paidModelIds.has(modelId)
-    ? isArabic ? "يتطلب باقة مدفوعة" : "Requires a paid plan"
-    : null;
+  if (!canUseAgentMode && paidModelIds.has(modelId)) {
+    return isArabic ? "يحتاج خطة مدفوعة" : "Requires a paid plan";
+  }
+  return null;
 }
 
 function PureModelSelectorCompact({
