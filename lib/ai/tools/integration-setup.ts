@@ -1,13 +1,14 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { checkIntegrationReadiness } from "@/lib/integrations/readiness";
-import { getLiveIntegrationStatus } from "@/lib/integrations/live-status";
+import { resolveProviderId } from "@/lib/agent/connector-status";
 import { isGoogleDriveConfigured } from "@/lib/integrations/google-drive/server";
+import { getLiveIntegrationStatus } from "@/lib/integrations/live-status";
 import {
   getPlaybook,
   INTEGRATION_PLAYBOOKS,
 } from "@/lib/integrations/playbooks";
 import { INTEGRATION_PROVIDERS } from "@/lib/integrations/providers";
+import { checkIntegrationReadiness } from "@/lib/integrations/readiness";
 
 const CONNECT_BASE = "https://zooka-ai.com/settings/integrations";
 
@@ -20,7 +21,7 @@ export function createIntegrationSetupTools(organizationId: string) {
   return {
     listIntegrationCatalog: tool({
       description:
-        "List every integration the platform knows, with its catalog status, whether this workspace has a live verified connection, and whether a tenant can connect it self-serve.",
+        "List every integration, its catalog status, the current workspace connection badge and whether it can be set up self-serve. This catalog does not verify provider reads, writes or execution; use testConnectorConnection for live read evidence.",
       inputSchema: z.object({}),
       execute: async () => {
         // Cheap status read only: the eight live verifier calls belong to
@@ -30,6 +31,7 @@ export function createIntegrationSetupTools(organizationId: string) {
         });
         return {
           count: INTEGRATION_PROVIDERS.length,
+          liveReadChecked: false,
           integrations: INTEGRATION_PROVIDERS.map((provider) => {
             const playbook = getPlaybook(provider.id);
             return {
@@ -57,14 +59,17 @@ export function createIntegrationSetupTools(organizationId: string) {
           ),
       }),
       execute: async ({ providerId }) => {
-        const playbook = getPlaybook(providerId.trim());
+        const playbook = getPlaybook(resolveProviderId(providerId));
         if (!playbook) {
           return {
             error: `No playbook for "${providerId}".`,
             available: INTEGRATION_PLAYBOOKS.map((entry) => entry.providerId),
           };
         }
-        return { ...playbook, connectUrl: `${CONNECT_BASE}#${playbook.providerId}` };
+        return {
+          ...playbook,
+          connectUrl: `${CONNECT_BASE}#${playbook.providerId}`,
+        };
       },
     }),
 
@@ -75,7 +80,10 @@ export function createIntegrationSetupTools(organizationId: string) {
         providerId: z.string().describe("Integration id to verify."),
       }),
       execute: async ({ providerId }) => {
-        return checkIntegrationReadiness(organizationId, providerId.trim());
+        return checkIntegrationReadiness(
+          organizationId,
+          resolveProviderId(providerId)
+        );
       },
     }),
 
@@ -86,7 +94,7 @@ export function createIntegrationSetupTools(organizationId: string) {
         providerId: z.string().describe("Integration id to connect."),
       }),
       execute: async ({ providerId }) => {
-        const playbook = getPlaybook(providerId.trim());
+        const playbook = getPlaybook(resolveProviderId(providerId));
         if (!playbook) {
           return { error: `No playbook for "${providerId}".` };
         }
