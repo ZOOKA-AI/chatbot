@@ -1,7 +1,11 @@
 # ZOOKA-AI: standing instructions for every agent
 
-Read this first. It replaces repeated directives. Live task state, decisions and
-resume points live in issue **#344** (central registry), not here. **No secrets
+Read this first. It replaces repeated directives. **Every session and automated
+run starts by reading `docs/registry/acceptance.json` (all owner orders and
+acceptance requirements, ids, owners, status, evidence) and then issue #344**
+(live checkpoints). New orders are added there and never replace earlier ones
+unless the owner says so. Live task state, decisions and resume points live in
+issue **#344** (central registry), not here. **No secrets
 in this file or anywhere in the repository.**
 
 ## Project
