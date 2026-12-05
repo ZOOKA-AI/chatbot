@@ -1,0 +1,795 @@
+{
+  "version": 1,
+  "updated": "2026-12-05",
+  "registry_issue": "https://github.com/ZOOKA-AI/platform/issues/344",
+  "statuses": [
+    "DONE",
+    "IN_PROGRESS",
+    "BLOCKED",
+    "NOT_STARTED",
+    "NEEDS_VERIFICATION",
+    "ONGOING"
+  ],
+  "owners": [
+    "claude",
+    "codex",
+    "copilot",
+    "solas",
+    "owner"
+  ],
+  "constraints": [
+    "Shared internal budget: 50 USD per month across all internal work; customer billing and advertising are separate.",
+    "No purchases of credits, subscriptions, servers or paid services without the owner's specific approval.",
+    "No secret in chat, logs, GitHub, model context or exports; agents never type secrets into fields.",
+    "No fabricated completion evidence, fake model versions or false ownership claims.",
+    "No bypass of security checks, branch protection, CAPTCHA or MFA; no hidden remote control; no self-granted permissions.",
+    "No customer data used for training without consent; workspace isolation always enforced.",
+    "No destructive migrations, data loss or feature loss; no Royal Haroon credentials or workflows.",
+    "One executing owner per task, recorded in #344; the other agent reviews.",
+    "A new order adds to this registry and revokes nothing unless the owner says so explicitly.",
+    "The final completion message is sent only when every requirement here is DONE with evidence."
+  ],
+  "orders": [
+    {
+      "id": "ORD-001",
+      "title": "Standing phases (CLAUDE.md): security closure, Workspace 3.0, skills engine, knowledge, infrastructure, live acceptance, release v1.0.0",
+      "date": "2026-11-30",
+      "source": "CLAUDE.md"
+    },
+    {
+      "id": "ORD-002",
+      "title": "ZOOKA_ACCEPTANCE_REQUIRED: signed-in acceptance fails instead of skipping",
+      "date": "2026-11-30",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7273581328"
+    },
+    {
+      "id": "ORD-003",
+      "title": "ZOOKA_AI_MASTER_ENGINEERING_EXECUTION v4.0",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7365479358"
+    },
+    {
+      "id": "ORD-004",
+      "title": "ZOOKA_FINAL_BETA_CLOSURE v4.1",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7365871963"
+    },
+    {
+      "id": "ORD-005",
+      "title": "ZOOKA_AI_5_0_EXECUTION: commercial approval, public subscriptions after verified gates",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366170707"
+    },
+    {
+      "id": "ORD-006",
+      "title": "ZOOKA_COMMERCIAL_GO_LIVE: open paid subscriptions and real collection",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366260666"
+    },
+    {
+      "id": "ORD-007",
+      "title": "ZOOKA_MULTI_AGENT_ACCEPTANCE: agents task, claim, report, independent review",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7367501906"
+    },
+    {
+      "id": "ORD-008",
+      "title": "Order 9.0 (ZOOKA-9-P0-BASELINE)",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7371699710"
+    },
+    {
+      "id": "ORD-009",
+      "title": "ZOOKA_LIFT_FEATURE_FREEZE",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7375480895"
+    },
+    {
+      "id": "ORD-010",
+      "title": "ZOOKA_FINAL_OWNER_AUTHORIZATION: merge and deploy qualified work without repeated approvals",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7376882280"
+    },
+    {
+      "id": "ORD-011",
+      "title": "ZOOKA Live (voice) order",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7377647536"
+    },
+    {
+      "id": "ORD-012",
+      "title": "ZOOKA_FINAL_ACTIVATION_AND_LIVE_EXECUTION: shared internal budget 50 USD/month",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7377687808"
+    },
+    {
+      "id": "ORD-013",
+      "title": "Computer approved (16:01): customers pay from credits with margin, no double charge",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7377874575"
+    },
+    {
+      "id": "ORD-014",
+      "title": "ZOOKA_DUAL_ENGINEERING_CONTINUOUS_DELIVERY: Codex and Claude cross-review, customer login test",
+      "date": "2026-12-03",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7378892158"
+    },
+    {
+      "id": "ORD-015",
+      "title": "ZOOKA_FINAL_UI_POLISH",
+      "date": "2026-12-03",
+      "source": "owner chat (Claude session); work in #474-#477"
+    },
+    {
+      "id": "ORD-016",
+      "title": "Orders 9 and 10: ZOOKA_MASTER_COLLECTIVE_EXECUTION / ZOOKA_SOVEREIGN_FINAL_EXECUTION (architecture is the acceptance reference)",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7413069867"
+    },
+    {
+      "id": "ORD-017",
+      "title": "ZOOKA_FINAL_SOVEREIGN_EXECUTION",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7413546844"
+    },
+    {
+      "id": "ORD-018",
+      "title": "ZOOKA_NATIVE_MODEL_FAMILY",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7413755063"
+    },
+    {
+      "id": "ORD-019",
+      "title": "ZOOKA_OWNER_SOVEREIGN_CONTROL + skill packages ZOOKA_GLOBAL_MASTER_SKILLS 1.0.0 (48) and ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD 2.0.0 (30)",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7414025176"
+    },
+    {
+      "id": "ORD-020",
+      "title": "ZOOKA_FINAL_EXECUTION_AND_PRODUCTION_CONTROL: owner control by text and voice, self-development, self-marketing",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7414322853"
+    },
+    {
+      "id": "ORD-021",
+      "title": "ZOOKA_COMPLETE_MASTER_SCOPE + ZOOKA_CONTINUOUS_EXCELLENCE (18 acceptance criteria)",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7426168267"
+    },
+    {
+      "id": "ORD-022",
+      "title": "ZOOKA_PREMIUM_UI_UX",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427145251"
+    },
+    {
+      "id": "ORD-023",
+      "title": "ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427236445"
+    },
+    {
+      "id": "ORD-024",
+      "title": "ZOOKA_ONE_CLICK_OAUTH",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427334049"
+    },
+    {
+      "id": "ORD-025",
+      "title": "ZOOKA_UNIVERSAL_DIGITAL_FACTORY",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427403486"
+    },
+    {
+      "id": "ORD-026",
+      "title": "ZOOKA_GLOBAL_ECOSYSTEM_AND_PARTNERS",
+      "date": "2026-12-04",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427541160"
+    },
+    {
+      "id": "ORD-027",
+      "title": "ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION",
+      "date": "2026-12-05",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
+    },
+    {
+      "id": "ORD-028",
+      "title": "ZOOKA_UNIFIED_MASTER_REGISTRY: one permanent registry; new orders add, never replace",
+      "date": "2026-12-05",
+      "source": "owner chat 2026-12-05 04:57 Dubai"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Security closure: user-controlled outbound fetch through guardedFetch; credentials kept on their original origin",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "DONE",
+      "owner": "claude",
+      "test": "tests/unit/outbound-guard.test.ts",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/372 (329bc8d)",
+        "https://github.com/ZOOKA-AI/platform/pull/352 (52fc55e)"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "CodeQL alert decision reserved to the owner",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "BLOCKED",
+      "owner": "owner",
+      "test": "CodeQL dashboard shows no open unreviewed alert",
+      "evidence": [],
+      "blocker": "Owner decision (security decision reserved to owner)"
+    },
+    {
+      "id": "REQ-003",
+      "title": "Workspace 3.0: ten centers, chat on top, all 86 pages kept, /studio and /workspace/studio separate",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "DONE",
+      "owner": "claude",
+      "test": "tests/e2e/unified-workspace-navigation.test.ts",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/360 (1e053bc)"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "Skills catalog with computed readiness",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "DONE",
+      "owner": "claude",
+      "test": "lib/skills/ops-catalog.ts skillReadiness tests",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/369 (9e18ada)"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "Skills Center and skill_run execution path",
+      "orders": [
+        "ORD-001",
+        "ORD-019"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "copilot",
+      "test": "Skills Center e2e + skill_run audit row",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/371",
+        "https://github.com/ZOOKA-AI/platform/issues/370"
+      ]
+    },
+    {
+      "id": "REQ-006",
+      "title": "Owner types 'افحص المنصة' on mobile; the agent picks skills and tools and returns an evidenced report",
+      "orders": [
+        "ORD-001",
+        "ORD-020"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "Live owner run with execution ids and evidence",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/486"
+      ],
+      "blocker": "Live run on production by the owner not yet recorded"
+    },
+    {
+      "id": "REQ-007",
+      "title": "Integrate skill packages (48 + 30 skills) as real, versioned, sandbox-tested tools with independent review",
+      "orders": [
+        "ORD-019",
+        "ORD-021"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "Each skill passes alone and combined, with execution traces, permissions and cost",
+      "evidence": []
+    },
+    {
+      "id": "REQ-008",
+      "title": "Native model family ZOOKA AI 2.0/2.5/2.8/3.0 Ultra, Live, Agent: disclosed base models, versions move only on measured benchmark gain",
+      "orders": [
+        "ORD-018",
+        "ORD-021",
+        "ORD-023"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "tests/unit/zooka-benchmark.test.ts + reproducible benchmark report per version",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/487 (f494add) harness"
+      ],
+      "blocker": "No version accepted yet on the fixed benchmark"
+    },
+    {
+      "id": "REQ-009",
+      "title": "Adaptive selector (model, thinking level, speed, environment, AUTO) priced from observed usage; reserve then settle; refund unused; no double charge",
+      "orders": [
+        "ORD-023"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "Free and paid test accounts; concurrency and failure tests; settlement matches reservation",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/500"
+      ]
+    },
+    {
+      "id": "REQ-010",
+      "title": "Computer metering: customer credits held then settled; internal budget reservation",
+      "orders": [
+        "ORD-013",
+        "ORD-012"
+      ],
+      "status": "DONE",
+      "owner": "claude",
+      "test": "lib/computer/metering tests",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/470 (244d7e1)"
+      ]
+    },
+    {
+      "id": "REQ-011",
+      "title": "One shared internal ledger for all internal lanes (50 USD/month, atomic admission lock)",
+      "orders": [
+        "ORD-012"
+      ],
+      "status": "BLOCKED",
+      "owner": "solas",
+      "test": "Ledger 0078 live with zooka_finance LOGIN; reservation test on production",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7415595743"
+      ],
+      "blocker": "zooka_finance LOGIN role (assigned to Solas)"
+    },
+    {
+      "id": "REQ-012",
+      "title": "ZOOKA Live realtime Arabic voice with interruption, provider-confirmed close and real settlement",
+      "orders": [
+        "ORD-011",
+        "ORD-020",
+        "ORD-021"
+      ],
+      "status": "BLOCKED",
+      "owner": "codex",
+      "test": "Live call record with provider close event and settlement row",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/471"
+      ],
+      "blocker": "Depends on REQ-011"
+    },
+    {
+      "id": "REQ-013",
+      "title": "Owner control by text and voice from the admin chat (commands bound to Super Admin, audited)",
+      "orders": [
+        "ORD-019",
+        "ORD-020",
+        "ORD-021"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "tests/unit/owner-native-commands.test.ts + audit rows on production",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/485 (fe375b0)",
+        "https://github.com/ZOOKA-AI/platform/pull/486 (357b70e)"
+      ],
+      "blocker": "Voice path depends on REQ-012"
+    },
+    {
+      "id": "REQ-014",
+      "title": "Emergency stop checked before every worker claim",
+      "orders": [
+        "ORD-020"
+      ],
+      "status": "DONE",
+      "owner": "claude",
+      "test": "tests/unit/execution-worker.test.ts",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/486 (357b70e)"
+      ]
+    },
+    {
+      "id": "REQ-015",
+      "title": "Daily self-development cycle on native worker and Vercel cron (06:00 Dubai)",
+      "orders": [
+        "ORD-020",
+        "ORD-021"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "First cron run produces 'ZOOKA Evolution — <date>' document; evidence in #344",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/486 (357b70e)"
+      ],
+      "blocker": "First scheduled run 2026-12-05 06:00 Dubai not yet verified"
+    },
+    {
+      "id": "REQ-016",
+      "title": "Daily self-marketing and publishing on every authorized channel with real post links and daily report",
+      "orders": [
+        "ORD-020",
+        "ORD-021"
+      ],
+      "status": "BLOCKED",
+      "owner": "solas",
+      "test": "Post URLs from API or authorized browser + daily report from real data",
+      "evidence": [],
+      "blocker": "Channel OAuth requires owner clicks"
+    },
+    {
+      "id": "REQ-017",
+      "title": "Agents assign, claim, report, review and repair without duplicate execution",
+      "orders": [
+        "ORD-007",
+        "ORD-014",
+        "ORD-021"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "Task center records with independent reviewer identity",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7367501906"
+      ]
+    },
+    {
+      "id": "REQ-018",
+      "title": "Move operations, marketing and self-development to ZOOKA native engines; survive closing external chats",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "NOT_STARTED",
+      "owner": "claude",
+      "test": "Worker and scheduler resume after external sessions close",
+      "evidence": [],
+      "blocker": "Depends on REQ-015 and REQ-016"
+    },
+    {
+      "id": "REQ-019",
+      "title": "Seven consecutive days of ZOOKA independence with daily Dubai logs",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "NOT_STARTED",
+      "owner": "claude",
+      "test": "Seven daily records: tasks, results, failures, recovery, costs",
+      "evidence": [],
+      "blocker": "Starts only after REQ-018 is proven"
+    },
+    {
+      "id": "REQ-020",
+      "title": "Commercial go-live: paid subscriptions and real collection, existing subscriptions and prices preserved",
+      "orders": [
+        "ORD-005",
+        "ORD-006"
+      ],
+      "status": "NEEDS_VERIFICATION",
+      "owner": "codex",
+      "test": "Stripe production webhook + entitlement check on production",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366260666"
+      ]
+    },
+    {
+      "id": "REQ-021",
+      "title": "Billing controlled rollout with kill switch",
+      "orders": [
+        "ORD-006"
+      ],
+      "status": "DONE",
+      "owner": "codex",
+      "test": "billing rollout tests",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/452 (fa0bdff)"
+      ]
+    },
+    {
+      "id": "REQ-022",
+      "title": "Studio image and video generation and editing with limited free quota and paid pro tier",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "BLOCKED",
+      "owner": "solas",
+      "test": "Downloadable outputs; quota, reservation and settlement tests",
+      "evidence": [],
+      "blocker": "Paid video provider needs owner cost approval (#341); PAID_GENERATION_ENABLED=false"
+    },
+    {
+      "id": "REQ-023",
+      "title": "Phone and computer connectors for authorized control, diagnosis and repair (visible, stoppable session)",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "NOT_STARTED",
+      "owner": "claude",
+      "test": "Explicit consent, scoped permissions, audit log of a defensive repair",
+      "evidence": []
+    },
+    {
+      "id": "REQ-024",
+      "title": "Protect ZOOKA, customers, data and accounts: isolation, auth, privacy checks; incident response",
+      "orders": [
+        "ORD-019",
+        "ORD-021"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "Documented defensive checks; read-only incident surfaced to users",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/483 (ff6ed9e)"
+      ],
+      "blocker": "ALERT_WEBHOOK_URL pending (Solas)"
+    },
+    {
+      "id": "REQ-025",
+      "title": "Arabic and English UX for beginners on phone, tablet and desktop; premium composer; no overlap",
+      "orders": [
+        "ORD-015",
+        "ORD-021",
+        "ORD-022"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "copilot",
+      "test": "Responsive acceptance at 5 widths, signed in, AR/EN, light/dark",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/474",
+        "https://github.com/ZOOKA-AI/platform/pull/475",
+        "https://github.com/ZOOKA-AI/platform/pull/476",
+        "https://github.com/ZOOKA-AI/platform/pull/477",
+        "https://github.com/ZOOKA-AI/platform/pull/497",
+        "https://github.com/ZOOKA-AI/platform/pull/499"
+      ]
+    },
+    {
+      "id": "REQ-026",
+      "title": "One-click connect code: consent screen, signed state, Shopify HMAC, live token proof, no fake button",
+      "orders": [
+        "ORD-024",
+        "ORD-021"
+      ],
+      "status": "DONE",
+      "owner": "claude",
+      "test": "tests/unit/app-connect.test.ts, tests/unit/connectors-directory.test.ts",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/492",
+        "https://github.com/ZOOKA-AI/platform/pull/494",
+        "https://github.com/ZOOKA-AI/platform/pull/496",
+        "https://github.com/ZOOKA-AI/platform/pull/502"
+      ]
+    },
+    {
+      "id": "REQ-027",
+      "title": "Provider OAuth apps registered for every compatible connector",
+      "orders": [
+        "ORD-024",
+        "ORD-027"
+      ],
+      "status": "BLOCKED",
+      "owner": "claude",
+      "test": "Live connect, disconnect, reconnect on a real account per provider",
+      "evidence": [
+        "Shopify app ZOOKA AI created, SHOPIFY_CLIENT_ID set"
+      ],
+      "blocker": "Shopify secret paste by owner; Slack/Notion sign-in; LinkedIn company page; X developer cost approval"
+    },
+    {
+      "id": "REQ-028",
+      "title": "Refresh expiring OAuth tokens; isolated Slack lifecycle test",
+      "orders": [
+        "ORD-024"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "Lifecycle test on isolated PostgreSQL with RLS",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/504",
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427334049"
+      ]
+    },
+    {
+      "id": "REQ-029",
+      "title": "Shopify reads through GraphQL Admin API",
+      "orders": [
+        "ORD-024"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "connector tests",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/498"
+      ]
+    },
+    {
+      "id": "REQ-030",
+      "title": "Smart connectors across OAuth, API, MCP and webhooks with real inventory and probes",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "Probe results per connector in the directory",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/495"
+      ]
+    },
+    {
+      "id": "REQ-031",
+      "title": "Universal digital factory: one command builds a site, store or app with preview and editable source; SEO/GEO checks",
+      "orders": [
+        "ORD-025"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "User request to running source and preview, with evidence",
+      "evidence": []
+    },
+    {
+      "id": "REQ-032",
+      "title": "Ecosystem and partners: verified opportunities, marketplace review of apps/skills/connectors",
+      "orders": [
+        "ORD-026"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "Opportunity records with source and last check",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/503",
+        "https://github.com/ZOOKA-AI/platform/pull/505"
+      ]
+    },
+    {
+      "id": "REQ-033",
+      "title": "Trust and certification: provider verification records, domain reputation, SPF/DKIM/DMARC, security.txt",
+      "orders": [
+        "ORD-027"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "Official provider decisions; domain checks re-runnable",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/503",
+        "https://github.com/ZOOKA-AI/platform/pull/506",
+        "https://github.com/ZOOKA-AI/platform/pull/507",
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268"
+      ]
+    },
+    {
+      "id": "REQ-034",
+      "title": "Implement the full architecture (orders 9 and 10) from infrastructure to UI",
+      "orders": [
+        "ORD-008",
+        "ORD-016",
+        "ORD-021",
+        "ORD-003",
+        "ORD-017"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "Each architecture item mapped to a working feature with access and isolation tests",
+      "evidence": []
+    },
+    {
+      "id": "REQ-035",
+      "title": "Production free-tier agent 429 resolved",
+      "orders": [
+        "ORD-008"
+      ],
+      "status": "NEEDS_VERIFICATION",
+      "owner": "claude",
+      "test": "Free-tier agent run on production returns within quota",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7371699710"
+      ]
+    },
+    {
+      "id": "REQ-036",
+      "title": "Infrastructure: ffmpeg/ffprobe, Piper TTS, media diagnostics",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "NEEDS_VERIFICATION",
+      "owner": "solas",
+      "test": "Live engine probes READY",
+      "evidence": [
+        "#338",
+        "#339",
+        "#342"
+      ]
+    },
+    {
+      "id": "REQ-037",
+      "title": "Knowledge acquisition phase",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "NOT_STARTED",
+      "owner": "claude",
+      "test": "Defined in a follow-up order",
+      "evidence": []
+    },
+    {
+      "id": "REQ-038",
+      "title": "Release v1.0.0 after phases 1-3 pass live",
+      "orders": [
+        "ORD-001"
+      ],
+      "status": "NOT_STARTED",
+      "owner": "claude",
+      "test": "Tagged release on production SHA",
+      "evidence": [],
+      "blocker": "Depends on REQ-005, REQ-006"
+    },
+    {
+      "id": "REQ-039",
+      "title": "Unified master registry in the repo, read at the start of every session",
+      "orders": [
+        "ORD-028"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "claude",
+      "test": "tests/unit/master-registry.test.ts",
+      "evidence": []
+    },
+    {
+      "id": "REQ-040",
+      "title": "Stable, maintainable architecture; remove real duplication without losing features",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "ONGOING",
+      "owner": "claude",
+      "test": "Performance, cost and maintainability comparison before replacing technology",
+      "evidence": []
+    },
+    {
+      "id": "REQ-041",
+      "title": "Proactive innovation and continuous improvement in performance, security and privacy",
+      "orders": [
+        "ORD-021"
+      ],
+      "status": "ONGOING",
+      "owner": "claude",
+      "test": "Daily research log; tested change with independent review and rollback",
+      "evidence": []
+    },
+    {
+      "id": "REQ-042",
+      "title": "Release only qualified updates: gate, CodeQL, preview, independent review, production SHA check",
+      "orders": [
+        "ORD-010",
+        "ORD-021",
+        "ORD-003",
+        "ORD-004",
+        "ORD-009",
+        "ORD-017"
+      ],
+      "status": "ONGOING",
+      "owner": "claude",
+      "test": "Per-release evidence in #344",
+      "evidence": []
+    },
+    {
+      "id": "REQ-043",
+      "title": "Customer sign-in flow tested as a normal user",
+      "orders": [
+        "ORD-014",
+        "ORD-002"
+      ],
+      "status": "IN_PROGRESS",
+      "owner": "codex",
+      "test": "Signed-in acceptance runs (CI user created per run)",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7273581328"
+      ]
+    }
+  ]
+}
