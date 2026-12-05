@@ -45,6 +45,7 @@ describe("public partner and trust pages", () => {
         "/contact",
         "/privacy",
         "/terms",
+        "/.well-known/security.txt",
         "https://github.com/ZOOKA-AI/platform/blob/main/SECURITY.md",
       ]) {
         expect(markup).toContain(`href="${href}"`);
@@ -124,5 +125,28 @@ describe("public partner and trust pages", () => {
     const markup = renderToStaticMarkup(await PartnerJoinPage());
     expect(markup).toContain("Send a request by email");
     expect(markup).not.toContain("/wa?intent=partnership");
+  });
+
+  it("publishes the official security disclosure contact and policy", () => {
+    const fields = Object.fromEntries(
+      readFileSync("public/.well-known/security.txt", "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => {
+          const colon = line.indexOf(":");
+          return [line.slice(0, colon), line.slice(colon + 1).trim()];
+        })
+    );
+    const policy = readFileSync("SECURITY.md", "utf8");
+    expect(fields.Contact).toBe("mailto:security@zooka-ai.com");
+    expect(policy).toContain(fields.Contact.replace("mailto:", "Email: "));
+    expect(fields.Canonical).toBe(
+      "https://zooka-ai.com/.well-known/security.txt"
+    );
+    expect(fields.Policy).toBe(
+      "https://github.com/ZOOKA-AI/platform/blob/main/SECURITY.md"
+    );
+    expect(fields["Preferred-Languages"]).toBe("ar, en");
+    expect(Number.isNaN(Date.parse(fields.Expires))).toBe(false);
   });
 });

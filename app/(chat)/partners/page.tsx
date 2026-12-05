@@ -123,6 +123,12 @@ export default async function PartnersPage() {
             >
               {isAr ? "سياسة الأمان" : "Security policy"}
             </a>
+            <a
+              className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+              href="/.well-known/security.txt"
+            >
+              {isAr ? "ملف التواصل الأمني" : "Security contact file"}
+            </a>
             <Link
               className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
               href="/privacy"
