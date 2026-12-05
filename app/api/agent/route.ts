@@ -1,5 +1,8 @@
+import { agentExportKeyPattern, withAgentExportReplay } from "@/lib/db/agent-export-replay";
+import { createExportDocument, exportDocumentInput } from "@/lib/ai/tools/export-document";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
+import { isPlatformStopped } from "@/lib/platform/emergency-stop";
 import {
   appendAgentMessage,
   getAgentHistory,
@@ -62,6 +65,16 @@ async function POSTImpl(request: Request) {
     return new ChatbotError("unauthorized:chat").toResponse();
   }
 
+  // The emergency stop has to stop something, or the command center button is theatre. Checked
+  // before any model call or spend, and the reason travels to the caller so the UI can say why.
+  const stop = await isPlatformStopped();
+  if (stop.stopped) {
+    return Response.json(
+      { error: "platform_paused", reason: stop.state.reason ?? null },
+      { status: 503, headers: { "cache-control": "no-store" } }
+    );
+  }
+
   if (!WEBHOOK_KEY) {
     return Response.json(
       { error: "agent_not_configured" },
@@ -69,9 +82,13 @@ async function POSTImpl(request: Request) {
     );
   }
 
-  let payload: { message?: unknown };
+  let payload: { message?: unknown; exportFormat?: unknown };
   try {
-    payload = (await request.json()) as { message?: unknown };
+    const incoming: unknown = await request.json();
+    if (typeof incoming !== "object" || incoming === null || Array.isArray(incoming)) {
+      throw new Error("invalid_agent_request");
+    }
+    payload = incoming;
   } catch {
     return new ChatbotError("bad_request:api").toResponse();
   }
@@ -81,6 +98,32 @@ async function POSTImpl(request: Request) {
     return new ChatbotError("bad_request:api").toResponse();
   }
 
+  const { exportFormat } = payload;
+  if (exportFormat !== undefined && exportFormat !== "pdf" && exportFormat !== "docx" && exportFormat !== "xlsx") {
+    return new ChatbotError("bad_request:api").toResponse();
+  }
+
+  const key = request.headers.get("idempotency-key");
+  if (exportFormat && key !== null) {
+    if (!agentExportKeyPattern.test(key)) {
+      return new ChatbotError("bad_request:api").toResponse();
+    }
+    return withAgentExportReplay({
+      organizationId: context.organizationId,
+      userId: context.user.id,
+      key,
+      message,
+      format: exportFormat,
+    }, () => executeAgent(context, message, exportFormat));
+  }
+  return executeAgent(context, message, exportFormat);
+}
+
+async function executeAgent(
+  context: NonNullable<Awaited<ReturnType<typeof getWorkspaceContext>>>,
+  message: string,
+  exportFormat?: "pdf" | "docx" | "xlsx"
+) {
   // Same entitlement source as the usage and billing pages.
   const entitlements = await getWorkspaceEntitlements(context.organizationId);
   const plan = entitlements.plan;
@@ -134,6 +177,14 @@ async function POSTImpl(request: Request) {
     }
   };
 
+  if (exportFormat && !entitlements.canUseAgentMode) {
+    await releaseReservation();
+    return Response.json(
+      { error: "export_upgrade_required" },
+      { status: 403, headers: { "cache-control": "no-store" } }
+    );
+  }
+
   // The n8n agent has no search tool, so fresh information is fetched here
   // and passed in as untrusted context. Search failures never block the task.
   let sources: WebSource[] = [];
@@ -171,7 +222,12 @@ async function POSTImpl(request: Request) {
       },
       body: JSON.stringify({
         userId: agentUserId,
-        message: groundedMessage(message, sources),
+        message: groundedMessage(
+          exportFormat
+            ? `${message}\n\nPrepare the actual document content in the user's language. Return only a JSON object with title, optional direction (rtl or ltr), and blocks. Use blocks with types heading (text), paragraph (text), bullets (items), or table (headers and rows of strings). For spreadsheets use a table. Do not generate a download URL.`
+            : message,
+          sources
+        ),
         history,
       }),
       signal: AbortSignal.timeout(50_000),
@@ -195,7 +251,11 @@ async function POSTImpl(request: Request) {
 
   let data: AgentResponse;
   try {
-    data = (await upstream.json()) as AgentResponse;
+    const incoming: unknown = await upstream.json();
+    if (typeof incoming !== "object" || incoming === null || Array.isArray(incoming)) {
+      throw new Error("invalid_agent_response");
+    }
+    data = incoming;
   } catch {
     await releaseReservation();
     return Response.json(
@@ -204,13 +264,40 @@ async function POSTImpl(request: Request) {
     );
   }
 
-  const reply = (data.reply ?? "").trim();
+  let reply = typeof data.reply === "string" ? data.reply.trim() : "";
   if (!reply) {
     await releaseReservation();
     return Response.json(
       { error: "agent_empty_reply" },
       { status: 502, headers: { "cache-control": "no-store" } }
     );
+  }
+
+  if (exportFormat) {
+    try {
+      const json = reply.replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, "");
+      const value: unknown = JSON.parse(json);
+      const document = exportDocumentInput.parse({
+        ...(typeof value === "object" && value !== null ? value : {}),
+        format: exportFormat,
+      });
+      const result = await createExportDocument({
+        organizationId: context.organizationId,
+        userId: context.user.id,
+        authorizedAgentRun: true,
+      }).execute?.(document, { toolCallId: "agent-export", messages: [] });
+
+      if (!result || typeof result !== "object" || !("path" in result) || !result.path) {
+        throw new Error("agent_export_failed");
+      }
+      reply = `[تنزيل ${exportFormat.toUpperCase()}](${result.path})`;
+    } catch {
+      await releaseReservation();
+      return Response.json(
+        { error: "agent_export_failed" },
+        { status: 502, headers: { "cache-control": "no-store" } }
+      );
+    }
   }
 
   try {

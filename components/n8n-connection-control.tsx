@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ConfirmDestructiveAction } from "@/components/confirm-destructive-action";
 import { Button } from "@/components/ui/button";
 
 export function N8nConnectionControl({ lang }: { lang: "ar" | "en" }) {
@@ -103,9 +104,22 @@ export function N8nConnectionControl({ lang }: { lang: "ar" | "en" }) {
             </span>{" "}
             <span className="break-all font-mono text-xs">{savedUrl}</span>
           </p>
-          <Button disabled={busy} onClick={disconnect} size="sm" variant="outline">
-            {isArabic ? "فصل" : "Disconnect"}
-          </Button>
+          <ConfirmDestructiveAction
+            confirmLabel={isArabic ? "فصل" : "Disconnect"}
+            description={
+              isArabic
+                ? "سيُزال اتصال سيرفر n8n من مساحة العمل."
+                : "The n8n server connection will be removed from this workspace."
+            }
+            disabled={busy}
+            lang={lang}
+            onConfirm={() => void disconnect()}
+            title={isArabic ? "فصل سيرفر n8n؟" : "Disconnect n8n server?"}
+          >
+            <Button disabled={busy} size="sm" variant="destructive">
+              {isArabic ? "فصل" : "Disconnect"}
+            </Button>
+          </ConfirmDestructiveAction>
         </div>
       ) : (
         <div className="flex flex-col gap-2">

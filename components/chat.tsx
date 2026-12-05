@@ -33,6 +33,7 @@ import { rememberLastUserMessage, restorePendingTask, takePendingTask } from "@/
 import { modelSupportsTools } from "@/lib/ai/models";
 import { templateChatPrompt } from "@/lib/studio";
 import type { Vote } from "@/lib/db/schema";
+import { WRITE_RETRY_CODE, WRITE_RETRY_MESSAGE } from "@/lib/db/write-retry-message";
 import { ChatbotError } from "@/lib/errors";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { fetcher, fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
@@ -243,7 +244,9 @@ export function Chat({
       captureException(new Error("Chat stream failed"), {
         tags: { area: "chat-stream" },
       });
-      if (error instanceof ChatbotError && error.type === "payment_required") {
+      if (error.message === WRITE_RETRY_CODE || error.cause === WRITE_RETRY_CODE) {
+        toast({ type: "error", description: WRITE_RETRY_MESSAGE[lang] });
+      } else if (error instanceof ChatbotError && error.type === "payment_required") {
         guestQuota.markExhausted();
         setShowPaywall(true);
       } else if (
@@ -452,6 +455,9 @@ export function Chat({
           isWorkAssistant={isWorkAssistant}
           lang={lang}
           messages={messages}
+          onRetryDraft={(draft) =>
+            setInput((current) => current.trim() ? `${current}\n\n${draft}` : draft)
+          }
           onSelectWorkPrompt={setInput}
           responseStopped={responseStopped}
           regenerate={regenerate}
@@ -461,7 +467,7 @@ export function Chat({
           votes={votes}
         />
 
-        <div className="sticky bottom-0 z-1 mx-auto flex w-full max-w-4xl shrink-0 gap-2 border-t-0 bg-transparent px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-4 md:pb-4">
+        <div className="sticky bottom-0 z-1 mx-auto flex w-full max-w-4xl shrink-0 gap-2 border-t-0 bg-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:px-4 md:pb-4">
           {!isReadonly && (
             <MultimodalInput
               agentMode={agentMode}

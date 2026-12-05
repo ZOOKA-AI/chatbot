@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 
+// Exercise approved-policy spend controls without changing the deployed owner decision.
+vi.mock("@/lib/policy/owner-registry", () => ({
+  paidGenerationDecision: () => "approved",
+}));
+
+
 // The outbound guard resolves every hostname before it fetches, because a DNS answer is what an
 // operator does not control. These suites use reserved .test names that cannot resolve, so the
 // resolver is stubbed to a public address: the guard's checks still run, only DNS becomes

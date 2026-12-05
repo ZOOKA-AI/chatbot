@@ -1,3 +1,5 @@
+import { paidGenerationDecision } from "../policy/owner-registry";
+
 /**
  * The one switch that decides whether billable engines may run.
  *
@@ -11,9 +13,10 @@ export type Env = Record<string, string | undefined>;
 
 export const DEFAULT_SPEND_CAP_USD = 0.5;
 
-/** Paid generation is off unless an operator turns it on. One switch, one meaning. */
+/** Provider spend requires both owner policy approval and an explicit deployment opt-in. */
 export function paidGenerationEnabled(env: Env = process.env): boolean {
-  return env.PAID_GENERATION_ENABLED === "true" || env.STUDIO_ALLOW_PAID_PROVIDERS === "1";
+  return paidGenerationDecision() === "approved" &&
+    (env.PAID_GENERATION_ENABLED === "true" || env.STUDIO_ALLOW_PAID_PROVIDERS === "1");
 }
 
 export function spendCapUsd(env: Env = process.env): number {

@@ -1,3 +1,10 @@
+import { pgError } from "@/lib/db/errors";
+import { reportReadOnlyWrite } from "@/lib/db/write-incident";
+import { WRITE_RETRY_CODE, WRITE_RETRY_MESSAGE } from "@/lib/db/write-retry-message";
+import { createRunCode } from "@/lib/ai/tools/run-code";
+import { computerEnabled } from "@/lib/computer/runtime";
+import { githubCommitExists } from "@/lib/ai/tools/github";
+import { verifyProof, vercelBlobHead } from "@/lib/proof/verify";
 import { geolocation, ipAddress } from "@vercel/functions";
 import { withRequestTenantHandler } from "@/lib/db/request-tenant";
 import {
@@ -21,7 +28,6 @@ import type { UserType } from "@/app/(auth)/auth";
 import {
   hasApprovedGoogleDriveCall,
   hasPendingToolApproval,
-  hasUnverifiedApprovedGoogleDriveCall,
   isAgentAccessAuthorized,
 } from "@/lib/ai/agent-access";
 import { agentModeErrorResponse } from "@/lib/ai/agent-mode-errors";
@@ -53,7 +59,8 @@ import {
   modelIdentityLine,
 } from "@/lib/ai/providers";
 import { createExecutionLedger } from "@/lib/ai/execution-ledger";
-import { recordToolSuccess } from "@/lib/integrations/executable";
+import { recordToolExecution, recordToolSuccess } from "@/lib/integrations/executable";
+import { recordChatFailure } from "@/lib/saas/chat-failure";
 import type { RunReport } from "@/lib/ai/execution-status";
 import { unavailableModelIds } from "@/lib/ai/model-availability";
 import { createDocument } from "@/lib/ai/tools/create-document";
@@ -61,6 +68,7 @@ import { createN8nTools } from "@/lib/ai/tools/n8n";
 import { createCommanderTools } from "@/lib/ai/tools/commander";
 import { createLaunchTools } from "@/lib/ai/tools/launch";
 import { createBrowserTools } from "@/lib/ai/tools/browser";
+import { createExportDocument } from "@/lib/ai/tools/export-document";
 import { getWeather } from "@/lib/ai/tools/get-weather";
 import { createGoogleDriveTools } from "@/lib/ai/tools/google-drive";
 import { createCalendarTools } from "@/lib/ai/tools/google-calendar";
@@ -83,6 +91,7 @@ import { createPlatformTools } from "@/lib/ai/tools/platform";
 import { agentModeLevel, enforceApprovals } from "@/lib/agent/permissions";
 import { focusToolNames } from "@/lib/ai/tools/focus";
 import { progressGuard } from "@/lib/ai/agent/progress-guard";
+import { recoverUnknownTool } from "@/lib/ai/agent/unknown-tool-recovery";
 import { createGenerateImage } from "@/lib/ai/tools/generate-image";
 import {
   createCancelVideoGeneration,
@@ -126,16 +135,23 @@ import { classifyTurn } from "@/lib/saas/turn-usage";
 import { runAfterResponseInTenant } from "@/lib/db/tenant-client";
 import type { ChatMessage } from "@/lib/types";
 import { convertToUIMessages, generateUUID } from "@/lib/utils";
+import { rebuildApprovalHistory } from "@/lib/ai/approval-history";
 import { type PostRequestBody, postRequestBodySchema } from "./schema";
 import { uuidSchema as idSchema } from "@/lib/validation/chat";
 import { CHAT_TEXT_TOO_LONG } from "@/lib/chat-input-limit";
 
-/** Hard ceiling for one assistant turn (Vercel Pro allows 300s). */
-// Must stay below `maxDuration` on the line above, or the platform kills the
-// function before this timer can fire and the client gets a bare disconnect with
-// no explanation. At 240s inside a 60s route the graceful "this ran long, say
-// continue" message could never be sent.
-const RESPONSE_TIMEOUT_MS = 55_000;
+/**
+ * Hard ceiling for one assistant turn.
+ *
+ * This timer is what turns a long agent run into an explanation the user can act
+ * on ("say continue and I pick up from here") instead of a dead stream. It only
+ * works if it fires strictly inside the route budget: while the budget was 60 s
+ * and the timer 55 s, any real agent turn (several tool calls, a document build)
+ * was killed by the platform first, the client saw a bare disconnect, and the
+ * composer offered "retry" with no cause. The team plan is Vercel Pro, so the
+ * route budget is 300 s; the timer sits below it with room to write the message.
+ */
+const RESPONSE_TIMEOUT_MS = 285_000;
 
 /** The read-only connector health tools, offered outside Agent mode (no content, no writes). */
 const CONNECTOR_STATUS_TOOL_NAMES = ["listConnectorMatrix", "testConnectorConnection", "describeConnector"] as const;
@@ -145,7 +161,8 @@ function pickConnectorStatusTools<T extends Record<string, unknown>>(all: T): Pa
   ) as Partial<T>;
 }
 
-export const maxDuration = 60;
+/** Vercel Pro allows 300 s. Keep in step with RESPONSE_TIMEOUT_MS below. */
+export const maxDuration = 300;
 
 function getStreamContext() {
   try {
@@ -367,12 +384,16 @@ async function POSTImpl(request: Request) {
         ? billing.subscription.plan
         : "free";
     const plan = workspacePlans[effectivePlan];
+    // The hourly cap follows the same plan source as every other limit: a paid subscription,
+    // the launch program or owner testing. It read the Stripe subscription alone, so an
+    // owner-testing or launch account had Pro features with the free 10-per-hour cap.
+    const hourlyPlan = entitlements.plan === "free" ? effectivePlan : entitlements.plan;
     const hourlyLimit =
       userType === "guest"
         ? entitlementsByUserType.guest.maxMessagesPerHour
-        : effectivePlan === "business"
+        : hourlyPlan === "business"
           ? 100
-          : effectivePlan === "pro"
+          : hourlyPlan === "pro"
             ? 40
             : entitlementsByUserType.regular.maxMessagesPerHour;
 
@@ -458,10 +479,9 @@ async function POSTImpl(request: Request) {
       });
     }
 
-    if (
-      isToolApprovalFlow &&
-      (!chat || hasUnverifiedApprovedGoogleDriveCall(messages, messagesFromDb))
-    ) {
+    // Only the chat's owner answers its approval prompts, inside this workspace
+    // (messagesFromDb above is read for the caller's workspace).
+    if (isToolApprovalFlow && (!chat || chat.userId !== session.user.id)) {
       return new ChatbotError("forbidden:chat").toResponse();
     }
 
@@ -532,9 +552,23 @@ async function POSTImpl(request: Request) {
       );
     }
 
-    const uiMessages = isToolApprovalFlow
-      ? (messages as ChatMessage[])
-      : [...convertToUIMessages(messagesFromDb), message as ChatMessage];
+    // Full-history requests (approval answers, or a new turn in a chat that has
+    // answered approvals): the history is rebuilt from the database; the client
+    // contributes only approve/deny decisions on stored, still-pending requests
+    // and a new trailing user message. See lib/ai/approval-history.ts.
+    let uiMessages: ChatMessage[];
+    if (isToolApprovalFlow) {
+      const rebuilt = rebuildApprovalHistory(messages, messagesFromDb, (rows) =>
+        convertToUIMessages(rows as DBMessage[]),
+      );
+      if (!rebuilt.ok) {
+        console.warn(JSON.stringify({ event: "approval_rejected", chatId: id, reason: rebuilt.reason }));
+        return new ChatbotError("forbidden:chat").toResponse();
+      }
+      uiMessages = rebuilt.messages as ChatMessage[];
+    } else {
+      uiMessages = [...convertToUIMessages(messagesFromDb), message as ChatMessage];
+    }
 
     const { longitude, latitude, city, country } = geolocation(request);
     const gmailTools = agentAccessAuthorized
@@ -687,6 +721,15 @@ async function POSTImpl(request: Request) {
       modelFailed = true;
       modelErrorText = describeModelProviderFailure(error, lang);
       logModelProviderFailure(error, selectedChatModel, "chat");
+      // The deployment log rotates and the row used to say only "chat_failed". The cause is now
+      // kept with the turn, classified and sanitised, so a retry can be explained later.
+      void recordChatFailure({
+        chatId: typeof id === "string" ? id : null,
+        userId: session.user.id,
+        workspaceId: workspaceContext.organizationId,
+        model: selectedChatModel,
+        error,
+      });
       if (
         error instanceof Error &&
         error.message?.includes(
@@ -763,6 +806,7 @@ async function POSTImpl(request: Request) {
       return agentModeErrorResponse("quota", lang);
     }
 
+    let replySaveFailed = false;
     const stream = createUIMessageStream({
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
@@ -773,6 +817,14 @@ async function POSTImpl(request: Request) {
         // is what the chat shows - not the model's account of what it did.
         const ledger = createExecutionLedger({
           context: { chatId: id, userId: session.user.id, workspaceId: workspaceContext.organizationId },
+          // ZOOKA Proof: a returned file is checked in the store, inside this workspace only.
+          verifyProof: (proof) =>
+            verifyProof(proof, {
+              organizationId: workspaceContext.organizationId,
+              head: vercelBlobHead(),
+              commit: (owner, repo, sha) =>
+                githubCommitExists(workspaceContext.organizationId, owner, repo, sha),
+            }),
           // A successful real tool run is what makes a connector EXECUTABLE in Smart Connect.
           onSuccess: (entry) =>
             recordToolSuccess({
@@ -782,6 +834,23 @@ async function POSTImpl(request: Request) {
               tool: entry.tool,
               executionId: entry.executionId,
             }),
+          // One row per call, success or failure. The success callback above is throttled to one
+          // per provider per 10 minutes, so it cannot answer "what did the agent actually run".
+          onExecution: (entry) => {
+            void recordToolExecution({
+              workspaceId: workspaceContext.organizationId,
+              providerId: entry.provider ?? null,
+              userId: session.user.id,
+              tool: entry.tool,
+              // The ledger always sets this on a wrapped call; the fallback keeps the type honest.
+              executionId: entry.executionId ?? `${entry.toolCallId}:${entry.tool}`,
+              status: entry.status,
+              durationMs: entry.durationMs,
+              errorCode: entry.errorCode ?? null,
+              approved: entry.approved,
+              attempts: entry.attempts,
+            });
+          },
         });
         // Every tool that acts outside ZOOKA (mail, posts, messages, invites, workflow runs,
         // commits) waits for the user's approval of that one call; a model-supplied
@@ -805,6 +874,23 @@ async function POSTImpl(request: Request) {
             ),
           }),
           getWeather,
+          // Produces a real .docx/.pdf/.xlsx from finished work and stores it under the
+          // workspace prefix; the URL it returns is the only proof a file exists.
+          // ZOOKA Computer: offered only while the owner has switched it on (usage-billed).
+          // Gated like the other billed agent tools: the workspace must be entitled to agent runs
+          // this turn (agent_run reservation), not only have the feature switched on.
+          ...(computerEnabled() && agentAccessAuthorized
+            ? {
+                runCode: createRunCode({
+                  organizationId: workspaceContext.organizationId,
+                  userId: session.user.id,
+                }),
+              }
+            : {}),
+          exportDocument: createExportDocument({
+            organizationId: workspaceContext.organizationId,
+            userId: session.user.id,
+          }),
           createDocument: createDocument({ session, dataStream }),
           updateDocument: updateDocument({ session, dataStream }),
           requestSuggestions: requestSuggestions({ session, dataStream }),
@@ -902,7 +988,7 @@ async function POSTImpl(request: Request) {
               : "Web search is not configured for this deployment. Do not claim to have searched the web; tell the user that an administrator must configure TAVILY_API_KEY."
           } ${
             agentAccessAuthorized
-              ? "You are in Agent mode. Do not write a plan, your reasoning or notes about earlier turns in the reply: call the right tool directly, then answer from its result with what actually succeeded and what remains. When the request can be done with a tool, do it instead of asking for clarification. Tool routing (use these, not runConnectorRead, for these providers): GitHub repositories listGitHubRepos; Calendar events listCalendarEvents; Google Drive file names listGoogleDriveFiles (searchGoogleDrive only to find a name); Vercel projects listVercelProjects; Gmail account address getGmailAccount (searchGmail reads mail, only when the user asks about messages); n8n workflows listN8nWorkflows; connection health for any provider testConnectorConnection. Multi-step tasks: when a goal needs two or more tool steps, call showTaskProgress first with every step 'pending', run the reads yourself without asking, call each write through its own tool (the chat shows the user Approve/Deny; never ask for approval in text), call showTaskProgress again as steps finish (status 'done' with the executionId the tool returned, 'failed' with the reason, 'needs_approval' while a write waits), and keep going after an approval from where you stopped without asking the user to repeat the request. If a step fails, say so and continue with the steps that do not depend on it. End with the result and the executionIds. Report tool errors honestly, distinguish verified results from assumptions, and cite sources returned by tools. Google Drive is read-only and Gmail supports search, read and send, all only when a tool returns data; never claim a mail was sent unless sendGmailMessage returns an id; GitHub supports reading repositories and issues, and writing only after the user approves each action (issues, comments, commits to a non-default branch, and pull requests); never merge and never claim a GitHub write happened unless the tool returns a url; Notion and Shopify are unavailable. Never claim to have accessed data unless a tool confirms it. ZOOKA platform sections: call readPlatformSections to see which sections you can read or act on; read projects, agents, skills, scheduled tasks, usage, approvals and integration health with the list/read tools; createWorkspaceProject creates a project after the user approves the call in the chat; call it directly when asked, the chat shows Approve and Deny buttons, so do not ask for confirmation in text first. To check a connector (GitHub, n8n, Vercel, Supabase, Gmail, Google Drive, Google Ads...) call testConnectorConnection; only state VERIFIED means it works, and when it returns reauthorizeUrl tell the user to use the reconnect button. Do not say tool execution or browser control is unavailable when the tools listed for this reply include them; if a tool you need is missing, name it and say NOT AVAILABLE for this request."
+              ? "You are in Agent mode. Do not write a plan, your reasoning or notes about earlier turns in the reply: call the right tool directly, then answer from its result with what actually succeeded and what remains. When the request can be done with a tool, do it instead of asking for clarification. Tool routing (use these, not runConnectorRead, for these providers): GitHub repositories listGitHubRepos; Calendar events listCalendarEvents; Google Drive file names listGoogleDriveFiles (searchGoogleDrive only to find a name); Vercel projects listVercelProjects; Gmail account address getGmailAccount (searchGmail reads mail, only when the user asks about messages); n8n workflows listN8nWorkflows; connection health for any provider testConnectorConnection. Multi-step tasks: when a goal needs two or more tool steps, call showTaskProgress first with every step 'pending', run the reads yourself without asking, call each write through its own tool (the chat shows the user Approve/Deny; never ask for approval in text), call showTaskProgress again as steps finish (status 'done' with the executionId the tool returned, 'failed' with the reason, 'needs_approval' while a write waits), and keep going after an approval from where you stopped without asking the user to repeat the request. If a step fails, say so and continue with the steps that do not depend on it. End with the result and the executionIds. Report tool errors honestly, distinguish verified results from assumptions, and cite sources returned by tools. Google Drive is read-only and Gmail supports search, read and send, all only when a tool returns data; never claim a mail was sent unless sendGmailMessage returns an id; GitHub supports reading repositories and issues, and writing only after the user approves each action (issues, comments, commits to a non-default branch, and pull requests); never merge and never claim a GitHub write happened unless the tool returns a url. For declarative connectors such as Notion and Shopify, use describeConnector to discover supported reads and runConnectorRead for the requested operation. Report missing credentials or permissions as blockers. Never claim to have accessed data unless a tool confirms it. ZOOKA platform sections: call readPlatformSections to see which sections you can read or act on; read projects, agents, skills, scheduled tasks, usage, approvals and integration health with the list/read tools; createWorkspaceProject creates a project after the user approves the call in the chat; call it directly when asked, the chat shows Approve and Deny buttons, so do not ask for confirmation in text first. To check a connector (GitHub, n8n, Vercel, Supabase, Gmail, Google Drive, Google Ads...) call testConnectorConnection; only state VERIFIED means it works, and when it returns reauthorizeUrl tell the user to use the reconnect button. Do not say tool execution or browser control is unavailable when the tools listed for this reply include them; if a tool you need is missing, name it and say NOT AVAILABLE for this request."
               : platformToolsEnabled
                 ? `ZOOKA workspace tools are available in this chat: call readPlatformSections, listWorkspaceProjects, listWorkspaceAgents, listScheduledTasks, readWorkspaceUsage and the other list/read tools to answer about this workspace from real data, and createWorkspaceProject to create a project. When the user asks for a project, call createWorkspaceProject directly: the chat shows the user Approve and Deny buttons for that call, so do not ask for confirmation in text first. Never say you cannot access the user's projects or platform data while these tools are listed. ${
                     connectorStatusEnabled
@@ -928,22 +1014,17 @@ async function POSTImpl(request: Request) {
           // When a multi-connector task has been narrowed, the next step is forced to
           // call a real connector tool instead of the progress tool, so the work cannot
           // depend on the model remembering to continue.
-          prepareStep:
-            agentAccessAuthorized && focusedToolNames
-              ? (options) => {
-                  const forced = progressGuard(
-                    (options?.steps ?? []) as ReadonlyArray<{
-                      toolCalls?: ReadonlyArray<{ toolName?: string }>;
-                      toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
-                    }>,
-                    focusedToolNames
-                  );
-                  if (!forced) return {};
-                  return forced.activeTools
-                    ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
-                    : { toolChoice: forced.toolChoice };
-                }
-              : undefined,
+          prepareStep: ({ steps }) => {
+            const recovery = recoverUnknownTool(steps);
+            if (recovery) return recovery;
+            if (!agentAccessAuthorized || !focusedToolNames) return {};
+
+            const forced = progressGuard(steps, focusedToolNames);
+            if (!forced) return {};
+            return forced.activeTools
+              ? { activeTools: forced.activeTools as (keyof typeof tools)[], toolChoice: forced.toolChoice }
+              : { toolChoice: forced.toolChoice };
+          },
           // Agent runs: text in a step that ends in a tool call is the model's working notes and is
           // dropped on the server; tool cards and the final answer still stream.
           experimental_transform: agentAccessAuthorized ? () => holdToolStepText<TextStreamPart<ToolSet>>() : undefined,
@@ -1171,12 +1252,21 @@ async function POSTImpl(request: Request) {
             await settleReservation(chatReservation, "void");
             await settleReservation(agentReservation, "void");
           },
-        ),
+        ).catch(async (error: unknown) => {
+          if (!(await reportReadOnlyWrite(error, "chat"))) throw error;
+          replySaveFailed = true;
+        }),
       onError: handleModelError,
     });
 
     return createUIMessageStreamResponse({
-      stream,
+      stream: stream.pipeThrough(new TransformStream({
+        flush(controller) {
+          if (replySaveFailed) {
+            controller.enqueue({ type: "error", errorText: WRITE_RETRY_CODE });
+          }
+        },
+      })),
       async consumeSseStream({ stream: sseStream }) {
         if (!process.env.REDIS_URL) {
           return;
@@ -1201,6 +1291,7 @@ async function POSTImpl(request: Request) {
       },
     });
   } catch (error) {
+    if (pgError(error).code === "25006") throw error;
     const vercelId = request.headers.get("x-vercel-id");
 
     if (error instanceof ChatbotError) {
@@ -1264,5 +1355,16 @@ async function DELETEImpl(request: Request) {
 }
 
 // Tenant-scoped wrappers: query work runs inside the caller's tenant transaction.
-export const POST = withRequestTenantHandler(POSTImpl);
+const postWithTenant = withRequestTenantHandler(POSTImpl);
+export async function POST(request: Request) {
+  try {
+    return await postWithTenant(request);
+  } catch (error) {
+    if (!(await reportReadOnlyWrite(error, "chat"))) throw error;
+    return Response.json(
+      { code: "offline:chat", message: WRITE_RETRY_MESSAGE[await getLang()], cause: WRITE_RETRY_CODE },
+      { status: 503, headers: { "Retry-After": "30" } }
+    );
+  }
+}
 export const DELETE = withRequestTenantHandler(DELETEImpl);

@@ -39,6 +39,10 @@ async function IntegrationsPage({
     github?: string;
     vercel?: string;
     x?: string;
+    shopify?: string;
+    slack?: string;
+    notion?: string;
+    advanced?: string;
   }>;
 }) {
   const context = await getWorkspaceContext();
@@ -53,12 +57,20 @@ async function IntegrationsPage({
   const connectorDetails = await getConnectorDetails(context.organizationId).catch(
     () => new Map<string, never>()
   );
-  const { googleDrive, github, vercel, x } = await searchParams;
+  const { googleDrive, github, vercel, x, shopify, slack, notion, advanced } =
+    await searchParams;
+  // The full settings and step-by-step guides stay available, folded under the directory.
+  const advancedOpen = Boolean(
+    advanced || googleDrive || github || vercel || x || shopify || slack || notion
+  );
   const oauthFeedback = (() => {
     const entries: [string, string | undefined][] = [
       ["GitHub", github],
       ["Vercel", vercel],
       ["X", x],
+      ["Shopify", shopify],
+      ["Slack", slack],
+      ["Notion", notion],
     ];
     const active = entries.find(([, value]) => value);
     if (!active) {
@@ -85,6 +97,10 @@ async function IntegrationsPage({
       storage_failed: {
         ar: `تعذّر حفظ رموز ${label} بأمان.`,
         en: `Could not store the ${label} tokens securely.`,
+      },
+      shop_required: {
+        ar: `اكتب اسم متجرك (مثل mystore.myshopify.com) ثم اضغط ربط.`,
+        en: `Type your store name (like mystore.myshopify.com), then press Connect.`,
       },
       error: {
         ar: `لم يكتمل ربط ${label}.`,
@@ -144,12 +160,12 @@ async function IntegrationsPage({
     >
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">
-          {isArabic ? "التكاملات" : "Integrations"}
+          {isArabic ? "الموصلات" : "Connectors"}
         </h1>
         <p className="text-muted-foreground text-sm">
           {isArabic
-            ? "يستخدم الوكيل Google Drive للقراءة، وGmail للبحث والقراءة والإرسال عند تفعيل الاتصال في مساحة العمل. لا تتوفر تكاملات Notion وShopify."
-            : "The Agent can use Google Drive read-only, and Gmail to search, read and send, when connected to this workspace. Notion and Shopify are unavailable."}
+            ? "اربط أدواتك بضغطة: اختر الخدمة، وافق على صفحتها الرسمية، وارجع متصلاً. الحالة تُقاس بفحص حي، ولا يظهر «متصل» قبل أن يعمل الاتصال فعلاً."
+            : "Connect your tools in one click: pick the service, approve on its own page, and come back connected. Status comes from a live check; nothing shows as connected until it works."}
         </p>
       </header>
 
@@ -159,7 +175,7 @@ async function IntegrationsPage({
           className="rounded-md border px-4 py-3 text-sm"
           data-testid="google-drive-callback-feedback"
           role={
-            googleDrive === "error" || googleDrive === "unavailable"
+            googleDrive === "error" || googleDrive === "unavailable" || googleDrive === "retry"
               ? "alert"
               : "status"
           }
@@ -185,16 +201,18 @@ async function IntegrationsPage({
         data-testid="smart-connect-section"
       >
         <div className="flex flex-col gap-1">
-          <h2 className="font-semibold text-lg">{isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}</h2>
-          <p className="text-muted-foreground text-sm">
-            {isArabic
-              ? "زر ربط واحد لكل خدمة: نختار طريقة الاتصال المناسبة، ونعرض الصلاحيات قبل الموافقة، ونتحقق بقراءة حية آمنة."
-              : "One Connect button per service: we pick the right way to connect, show the permissions before you approve, and verify with a safe live read."}
-          </p>
+          <h2 className="sr-only">{isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}</h2>
         </div>
-        <SmartConnectCenter />
+        <SmartConnectCenter lang={lang} />
       </section>
 
+      <details className="group rounded-xl border" open={advancedOpen}>
+        <summary className="cursor-pointer select-none px-4 py-3 font-medium text-sm">
+          {isArabic
+            ? "إعدادات متقدمة وأدلة الربط خطوة بخطوة"
+            : "Advanced settings and step-by-step guides"}
+        </summary>
+        <div className="flex flex-col gap-6 p-3 sm:p-4">
       <section
         aria-label={isArabic ? "حالة التكاملات" : "Integration status"}
         className="grid gap-4"
@@ -789,6 +807,8 @@ async function IntegrationsPage({
           </div>
         ))}
       </section>
+        </div>
+      </details>
 
       <p className="bg-muted text-muted-foreground rounded-md p-4 text-sm">
         {isArabic

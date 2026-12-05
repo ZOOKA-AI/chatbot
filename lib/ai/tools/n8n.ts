@@ -2,6 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { buildN8nAdminOverview } from "@/lib/integrations/n8n/admin-overview";
 import { getN8nCredentials } from "@/lib/integrations/n8n/store";
+import { guardedFetch } from "@/lib/studio/outbound-guard";
 
 /**
  * Lets the agent hand work to the workspace's OWN n8n instance: the user pastes
@@ -20,21 +21,30 @@ export function createN8nTools(organizationId: string) {
           return {
             ok: false,
             stage: overview.stage,
-            error: overview.probeError ?? "n8n is not connected for this workspace.",
+            error:
+              overview.probeError ?? "n8n is not connected for this workspace.",
           };
         }
         return {
           ok: true,
           stage: overview.stage,
           workflowCount: overview.workflows.length,
-          activeWorkflowCount: overview.workflows.filter((w) => w.active).length,
-          workflows: overview.workflows.slice(0, 25).map(({ id, name, active, updatedAt }) => ({ id, name, active, updatedAt })),
+          activeWorkflowCount: overview.workflows.filter((w) => w.active)
+            .length,
+          workflows: overview.workflows
+            .slice(0, 25)
+            .map(({ id, name, active, updatedAt }) => ({
+              id,
+              name,
+              active,
+              updatedAt,
+            })),
         };
       },
     }),
     runN8nWorkflow: tool({
       description:
-        "Trigger a workflow on the workspace's own n8n server through its webhook path (for example \"/webhook/my-flow\"). Use it when the user asks to run, start or publish something through their n8n automation.",
+        'Trigger a workflow on the workspace\'s own n8n server through its webhook path (for example "/webhook/my-flow"). Use it when the user asks to run, start or publish something through their n8n automation.',
       inputSchema: z.object({
         webhookPath: z
           .string()
@@ -61,10 +71,12 @@ export function createN8nTools(organizationId: string) {
               "No n8n connection for this workspace. Ask the user to connect their own n8n server in Settings, Integrations.",
           };
         }
-        const path = webhookPath.startsWith("/") ? webhookPath : `/${webhookPath}`;
+        const path = webhookPath.startsWith("/")
+          ? webhookPath
+          : `/${webhookPath}`;
         const url = `${credentials.baseUrl}${path}`;
         try {
-          const response = await fetch(url, {
+          const response = await guardedFetch(url, {
             method: "POST",
             headers: {
               "content-type": "application/json",

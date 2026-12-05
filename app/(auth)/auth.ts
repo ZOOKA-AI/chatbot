@@ -6,7 +6,7 @@ import GoogleProvider from "next-auth/providers/google";
 import FacebookProvider from "next-auth/providers/facebook";
 import MicrosoftEntraIDProvider from "next-auth/providers/microsoft-entra-id";
 import { randomBytes } from "node:crypto";
-import { DUMMY_PASSWORD } from "@/lib/constants";
+import { DUMMY_PASSWORD } from "@/lib/auth/dummy-password";
 import { loginAttemptAllowed, loginSucceeded } from "@/lib/auth/throttle";
 import {
   createGuestUser,

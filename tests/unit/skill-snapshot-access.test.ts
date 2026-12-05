@@ -11,7 +11,8 @@ vi.mock("@/lib/agents/auth", () => ({
   resolveCaller: async () => state.caller,
   callerOrganizationId: (caller: NonNullable<typeof state.caller>) =>
     caller.kind === "owner" ? caller.organizationId : caller.agent.organizationId,
-  canManage: () => false,
+  canManage: (caller: NonNullable<typeof state.caller>) =>
+    caller.kind === "owner" && (caller.role === "owner" || caller.role === "admin"),
   json: (body: unknown, status = 200) => Response.json(body, { status }),
   unauthorized: () => Response.json({ error: "unauthorized" }, { status: 401 }),
   forbidden: () => Response.json({ error: "forbidden" }, { status: 403 }),
@@ -23,7 +24,9 @@ vi.mock("@/lib/agents/commander-scope", () => ({
 }));
 vi.mock("@/lib/agents/command-center", () => ({
   getTask: async ({ organizationId }: { organizationId: string }) =>
-    organizationId === "org-a" ? { id, title: "skill", status: "completed", evidence: state.evidence } : null,
+    organizationId === "org-a"
+      ? { id, title: "skill", status: "completed", evidence: state.evidence, reportedAt: new Date("2026-12-04T00:00:00Z") }
+      : null,
   listTasks: async ({ organizationId }: { organizationId: string }) =>
     organizationId === "org-a" ? [{ id, evidence: state.evidence }] : [],
   listTaskPage: async ({ organizationId }: { organizationId: string }) => ({
@@ -85,5 +88,34 @@ describe("skill snapshot access", () => {
         .getExecutionStatus.execute!({ taskId: id }, { toolCallId: "call", messages: [] });
       expect(result).not.toHaveProperty("skillSnapshot");
     }
+  });
+
+  test("the agent report fallback does not expose a skill snapshot to an admin", async () => {
+    state.caller = { kind: "owner", userId: "user-a", organizationId: "org-a", role: "admin" };
+    state.execution = null;
+    const body = await (await detail()).json();
+    expect(body.evidence.present).toBe(false);
+    expect(body).not.toHaveProperty("skillSnapshot");
+    expect(JSON.stringify(body)).not.toContain("Full snapshot");
+  });
+});
+
+describe("agent report access in task detail", () => {
+  test("returns the stored external report only to managers in the task workspace", async () => {
+    state.execution = null;
+    state.evidence = "External execution evidence";
+    expect((await (await detail()).json()).evidence.present).toBe(false);
+
+    state.caller = { kind: "agent", agent: { organizationId: "org-a" } };
+    expect((await (await detail()).json()).evidence.present).toBe(false);
+
+    state.caller = { kind: "owner", userId: "user-b", organizationId: "org-b", role: "admin" };
+    expect((await detail()).status).toBe(404);
+
+    state.caller = { kind: "owner", userId: "user-a", organizationId: "org-a", role: "admin" };
+    expect(await (await detail()).json()).toMatchObject({
+      evidence: { present: true, reportedAt: "2026-12-04T00:00:00.000Z", summary: state.evidence },
+      progress: { stage: "completed", evidenceVerified: false },
+    });
   });
 });

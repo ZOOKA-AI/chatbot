@@ -14,6 +14,7 @@ import * as queriesModule from "@/lib/db/queries";
 import { commanderActiveDb } from "@/lib/db/tenant-context";
 import type { Cursor } from "./pagination";
 import { encodeCursor } from "./pagination";
+import { skillSnapshotSchema, type SkillSnapshot } from "./skill-snapshot";
 
 /**
  * The handle every function below uses.
@@ -340,11 +341,19 @@ export async function countOtherActiveAgents(input: { organizationId: string; ag
 }
 
 export async function heartbeat(agent: AgentIdentity) {
-  await db
+  const at = new Date();
+  const [updated] = await db
     .update(agentIdentity)
-    .set({ lastSeenAt: new Date() })
-    .where(eq(agentIdentity.id, agent.id));
-  return { ok: true, agent: agent.slug, at: new Date().toISOString() };
+    .set({ lastSeenAt: at })
+    .where(
+      and(
+        eq(agentIdentity.id, agent.id),
+        eq(agentIdentity.organizationId, agent.organizationId),
+        eq(agentIdentity.status, "active")
+      )
+    )
+    .returning({ id: agentIdentity.id });
+  return updated ? { ok: true, agent: agent.slug, at: at.toISOString() } : null;
 }
 
 export async function commandCenterStatus(organizationId: string) {
@@ -655,6 +664,26 @@ export async function finishExecution(input: {
   return row ?? null;
 }
 
+/**
+ * Attempts that ended because their worker died (the lease ran out and recovery closed them).
+ * Those are infrastructure failures, not the tool failing, so a few of them do not use up the
+ * tool's own attempt budget.
+ */
+export async function countCrashRecoveries(organizationId: string, taskId: string) {
+  const rows = await db
+    .select({ id: agentExecution.id })
+    .from(agentExecution)
+    .where(
+      and(
+        eq(agentExecution.organizationId, organizationId),
+        eq(agentExecution.taskId, taskId),
+        eq(agentExecution.status, "timed_out"),
+        eq(agentExecution.error, "lease_expired")
+      )
+    );
+  return rows.length;
+}
+
 export async function countExecutions(organizationId: string, taskId: string) {
   const rows = await db
     .select({ id: agentExecution.id })
@@ -849,16 +878,18 @@ export async function reportTask(agent: AgentIdentity, input: ReportInput) {
 /** Worker-only snapshot: structured, bounded, and not routed through user-supplied reports. */
 export async function reportLoadedSkill(
   agent: AgentIdentity,
-  input: { taskId: string; name: string; instructions: string }
+  input: { taskId: string } & SkillSnapshot
 ) {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.name) || input.name.length > 64 ||
-      input.instructions.length > 16000) {
+  const snapshot = skillSnapshotSchema.safeParse(input);
+  if (!snapshot.success) {
     throw new Error("invalid_skill_snapshot");
   }
   const evidence = JSON.stringify({
     tool: "load_skill",
-    summary: "Loaded workspace skill instructions.",
-    result: { name: input.name, instructions: input.instructions },
+    summary: "skills" in snapshot.data
+      ? "Loaded ordered workspace skill instructions."
+      : "Loaded workspace skill instructions.",
+    result: snapshot.data,
   });
   return reportTaskInternal(agent, { taskId: input.taskId, status: "completed", evidence }, evidence);
 }
@@ -906,7 +937,25 @@ async function reportTaskInternal(agent: AgentIdentity, input: ReportInput, evid
     )
     .returning();
 
-  return row ?? null;
+  if (row || input.status === "failed") return row ?? null;
+
+  // A disconnected reporter may resend an already committed result. Return
+  // the stored report to its executor without rewriting terminal evidence.
+  const [recorded] = await db
+    .select()
+    .from(agentTask)
+    .where(
+      and(
+        eq(agentTask.id, input.taskId),
+        eq(agentTask.ownerAgentId, agent.id),
+        eq(agentTask.organizationId, agent.organizationId),
+        eq(agentTask.status, input.status),
+        eq(agentTask.evidence, evidence)
+      )
+    )
+    .limit(1);
+
+  return recorded ?? null;
 }
 
 export async function listDecisions(organizationId: string, limit = 50) {

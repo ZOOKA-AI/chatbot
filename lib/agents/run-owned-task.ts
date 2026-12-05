@@ -1,0 +1,62 @@
+import "server-only";
+
+import { agentIdentityForTask, getTask } from "@/lib/agents/command-center";
+import { withCommanderScope } from "@/lib/agents/commander-scope";
+import { toolPayloadFor } from "@/lib/agents/tool-payload";
+import { runTask, WORKER_TOOLS, type WorkerOutcome } from "@/lib/agents/worker";
+
+/**
+ * Runs one known task of one workspace, entirely inside that workspace's tenant transaction.
+ *
+ * The cross-tenant scheduler deliberately refuses the production database (its platform connection
+ * must never point at it), so production work that a workspace owner starts, or that the daily cron
+ * queues for an enrolled workspace, needs a path that never selects across tenants. This is it: the
+ * task id is already known, the workspace is the caller's, and the worker's own claim, lease,
+ * emergency stop, tool policy and approval rules all apply unchanged.
+ */
+export async function runOwnedTask(
+  organizationId: string,
+  taskId: string
+): Promise<
+  | WorkerOutcome
+  | { ok: false; status: "rejected"; taskId: string; error: string }
+> {
+  return withCommanderScope(organizationId, async () => {
+    const task = await getTask({ organizationId, taskId });
+    if (!task)
+      return {
+        ok: false as const,
+        status: "rejected" as const,
+        taskId,
+        error: "task_not_found",
+      };
+    const payload = (task.payload ?? {}) as Record<string, unknown>;
+    const tool =
+      typeof payload.tool === "string" && WORKER_TOOLS[payload.tool]
+        ? payload.tool
+        : null;
+    if (!tool)
+      return {
+        ok: false as const,
+        status: "rejected" as const,
+        taskId,
+        error: "task_has_no_tool",
+      };
+    const agent = await agentIdentityForTask(
+      organizationId,
+      task.ownerAgentId ?? null
+    );
+    if (!agent)
+      return {
+        ok: false as const,
+        status: "rejected" as const,
+        taskId,
+        error: "no_agent_identity",
+      };
+    return runTask(agent as never, {
+      taskId,
+      tool,
+      payload: toolPayloadFor(tool, payload),
+    });
+  });
+}

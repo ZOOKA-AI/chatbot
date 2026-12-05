@@ -1,4 +1,6 @@
 import { getWorkspaceContext } from "@/lib/auth/workspace";
+import { withCommanderScope } from "@/lib/agents/commander-scope";
+import { tenantScopeEnabled } from "@/lib/db/tenant";
 import { commandCatalogue, runCommand } from "@/lib/agent/commands";
 import { ChatbotError } from "@/lib/errors";
 
@@ -36,6 +38,9 @@ export async function GET() {
 export async function POST(request: Request) {
   const context = await getWorkspaceContext();
   if (!context) {
+    if (tenantScopeEnabled()) {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
     return new ChatbotError("forbidden:api").toResponse();
   }
 
@@ -51,12 +56,25 @@ export async function POST(request: Request) {
     return new ChatbotError("bad_request:api").toResponse();
   }
 
-  const result = await runCommand({
-    organizationId: context.organizationId,
-    userId: context.user.id,
-    role: context.role,
-    text: command,
-  });
+  const { organizationId, user, role } = context;
+  const { queuedTask, ...result } = await withCommanderScope(
+    organizationId,
+    () => runCommand({ organizationId, userId: user.id, role, text: command }),
+    user.id
+  );
+
+  if (result.ok && queuedTask) {
+    // Wait for the tenant transaction that inserted the task to commit before
+    // opening the worker's transaction, so the worker can see the new row.
+    let ranNow: unknown;
+    try {
+      const { runOwnedTask } = await import("@/lib/agents/run-owned-task");
+      ranNow = await runOwnedTask(organizationId, queuedTask.taskId);
+    } catch {
+      ranNow = { ok: false, error: "run_unavailable" };
+    }
+    result.data = { ...queuedTask, ranNow };
+  }
 
   const status = result.ok
     ? 200
