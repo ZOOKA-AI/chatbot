@@ -18,7 +18,7 @@ async function main() {
     try {
       await page.locator("#email").fill(email);
       await page.locator("#password").fill(password);
-      await page.locator('button[type="submit"]').click();
+      await page.locator('form:has(#password) button[type="submit"]').click();
       await page.waitForURL(url => url.pathname !== "/login");
     } catch {
       throw new Error("Could not sign in to the configured test workspace.");
