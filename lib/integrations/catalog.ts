@@ -171,9 +171,9 @@ export async function saveIntegrationConnection(input: {
 }
 
 /**
- * Read-only check used by status badges: is there a decryptable access token on
- * the workspace connection? Unlike getIntegrationTokens it does not touch
- * last_used_at, so rendering a settings page is never recorded as usage.
+ * Read-only check used by status badges. Expired or revoked connections need
+ * reconnection even if an old token is still stored. Unlike getIntegrationTokens
+ * this does not update last_used_at.
  */
 export async function hasIntegrationAccessToken(
   workspaceId: string,
@@ -188,7 +188,12 @@ export async function hasIntegrationAccessToken(
     limit 1
   `)) as unknown as Record<string, unknown>[];
   const row = rows[0];
-  if (!row || row.status === "revoked" || typeof row.encrypted_tokens !== "string") {
+  if (
+    !row ||
+    row.status === "expired" ||
+    row.status === "revoked" ||
+    typeof row.encrypted_tokens !== "string"
+  ) {
     return false;
   }
   try {

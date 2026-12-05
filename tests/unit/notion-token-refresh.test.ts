@@ -56,6 +56,7 @@ import {
   runConnectorOperation,
   verifyConnectorConnection,
 } from "@/lib/integrations/connectors/execute";
+import { checkIntegrationReadiness } from "@/lib/integrations/readiness";
 
 const workspace = "workspace-a";
 const connectionScope = {
@@ -264,6 +265,10 @@ test("deduplicates parallel renewal and reuses a grant already rotated by anothe
 
 test("marks only a definitive invalid refresh grant as expired and stops repeat use", async () => {
   await seed(original);
+  await expect(checkIntegrationReadiness(workspace, "notion")).resolves.toMatchObject({
+    connected: true,
+    verified: false,
+  });
   guardedFetch.mockResolvedValueOnce(
     Response.json({ error: "invalid_grant" }, { status: 400 })
   );
@@ -274,6 +279,10 @@ test("marks only a definitive invalid refresh grant as expired and stops repeat 
   expect(row.status).toBe("expired");
   expect(row.tokens.notionRefreshRejected).toBe(true);
   expect(row.tokens.refreshToken).toBeUndefined();
+  await expect(checkIntegrationReadiness(workspace, "notion")).resolves.toMatchObject({
+    connected: false,
+    verified: false,
+  });
   const send = vi.fn();
   await expect(
     readWithNotionRefresh(connectionScope, row.tokens, send)
