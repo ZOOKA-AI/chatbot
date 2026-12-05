@@ -1,12 +1,23 @@
 import "server-only";
+
+import type { Attribution } from "@/lib/growth/attribution";
 import { accountDatabaseError } from "./diagnostics";
 import { commanderActiveDb } from "./tenant-context";
 import { serviceConnectionAvailable, serviceDb } from "./service-client";
 import { tenantScopeEnabled } from "./tenant";
 
-import { agentMessage } from "./schema";
+import {
+  agentApproval,
+  agentDecision,
+  agentExecution,
+  agentMessage,
+  agentSchedule,
+  agentTask,
+  browserSession,
+} from "./schema";
 
 import { del as deleteBlob, list as listBlobs } from "@vercel/blob";
+import { randomBytes } from "node:crypto";
 import {
   and,
   asc,
@@ -25,12 +36,12 @@ import {
   sql,
   sum,
 } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzleDateSafe } from "@/lib/db/date-params";
+import { attachPostgresPool, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 import postgres from "postgres";
 import type { ArtifactKind } from "@/components/artifact";
 import type { VisibilityType } from "@/components/visibility-selector";
 import { ChatbotError } from "../errors";
-import { generateUUID } from "../utils";
 import { defaultWorkspaceNameForEmail } from "../workspace-name";
 import {
   type Chat,
@@ -60,6 +71,7 @@ import {
 import { generateHashedPassword } from "./utils";
 import { claimPasswordResetToken } from "@/lib/auth/verification";
 import { mediaJobUpdateQuery, type MediaJobUpdate } from "./media-job-state";
+import { pgError } from "./errors";
 
 // Optionally, if not using email/pass login, you can
 // use the Drizzle adapter for Auth.js / NextAuth
@@ -73,13 +85,19 @@ const connectionString =
 // Fluid compute serves many requests per instance; a single connection made
 // concurrent chat requests queue behind each other (seen as 300s timeouts).
 // The Supabase transaction pooler handles a small per-instance pool safely.
-const client = postgres(connectionString, {
-  prepare: false,
-  max: 5,
-  idle_timeout: 20,
-  connect_timeout: 10,
-});
-const sharedDb = drizzle(client);
+// attachPostgresPool + short idle/lifetime: see lib/db/pool-lifecycle.ts. A connection that
+// survived an instance freeze used to hang every page that touched it until the 300s timeout.
+const client = attachPostgresPool(
+  () =>
+    postgres(connectionString, {
+    prepare: false,
+    max: 5,
+    connect_timeout: 10,
+    ...poolLifecycleOptions(),
+  }),
+    "main"
+);
+const sharedDb = drizzleDateSafe(client);
 
 /**
  * Handle for writes that legitimately happen before, or outside, a tenant scope:
@@ -299,6 +317,31 @@ export function deleteAccountData(userId: string) {
             )
           : eq(document.userId, userId)
       );
+    if (ownedOrganizationIds.length > 0) {
+      // Agent work belongs to the workspace being deleted. AgentTask holds no
+      // cascade from Organization, so it has to be purged explicitly or the rows
+      // survive with the customer's own instructions inside them. Children are
+      // removed first so nothing is left pointing at a task that no longer exists.
+      await tx
+        .delete(agentApproval)
+        .where(inArray(agentApproval.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentExecution)
+        .where(inArray(agentExecution.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentDecision)
+        .where(inArray(agentDecision.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(browserSession)
+        .where(inArray(browserSession.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentSchedule)
+        .where(inArray(agentSchedule.organizationId, ownedOrganizationIds));
+      await tx
+        .delete(agentTask)
+        .where(inArray(agentTask.organizationId, ownedOrganizationIds));
+    }
+    await tx.delete(agentMessage).where(eq(agentMessage.userId, userId));
     await tx
       .delete(organizationMember)
       .where(
@@ -536,6 +579,90 @@ export function createWorkspaceInvitation({
     });
 }
 
+export type UsageReservation =
+  | { allowed: true; reservationId: string; used: number; settled?: boolean }
+  | { allowed: false; used: number };
+
+function usagePeriodStart(now = new Date()) {
+  // Same window as getWorkspaceBilling: the current UTC calendar month.
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+/**
+ * Reserve one unit of a metered feature before the work starts (#331).
+ *
+ * The check and the write happen in one transaction under a per-workspace,
+ * per-feature advisory lock, so concurrent requests are serialised: with one
+ * unit left, exactly one of N simultaneous requests gets it. The reserved row
+ * is an ordinary UsageEvent, so every screen that sums usage sees it at once;
+ * settleWorkspaceUsageReservation keeps, voids or re-labels it when the turn
+ * ends.
+ */
+export async function reserveWorkspaceUsage(input: {
+  organizationId: string;
+  userId: string;
+  event: "chat_message" | "agent_run";
+  limit: number;
+}): Promise<UsageReservation> {
+  return await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`usage:${input.organizationId}:${input.event}`}))`
+    );
+    const [row] = await tx
+      .select({ used: sum(usageEvent.quantity) })
+      .from(usageEvent)
+      .where(
+        and(
+          eq(usageEvent.organizationId, input.organizationId),
+          eq(usageEvent.event, input.event),
+          gte(usageEvent.createdAt, usagePeriodStart())
+        )
+      );
+    const used = Number(row?.used ?? 0);
+    if (!(input.limit > 0) || used >= input.limit) {
+      return { allowed: false as const, used };
+    }
+    const [inserted] = await tx
+      .insert(usageEvent)
+      .values({
+        organizationId: input.organizationId,
+        userId: input.userId,
+        event: input.event,
+        quantity: 1,
+      })
+      .returning({ id: usageEvent.id });
+    if (!inserted?.id) {
+      throw new Error("usage reservation returned no id");
+    }
+    return { allowed: true as const, reservationId: inserted.id, used };
+  });
+}
+
+/**
+ * Close a reservation: keep it (billed), void it (the turn produced nothing
+ * billable, e.g. it is waiting for a tool approval), or re-label a chat
+ * message as chat_failed (visible to the admin, not counted). Scoped by id and
+ * workspace.
+ */
+export async function settleWorkspaceUsageReservation(input: {
+  reservationId: string;
+  organizationId: string;
+  outcome: "keep" | "void" | "failed";
+}) {
+  if (input.outcome === "keep") {
+    return;
+  }
+  const scope = and(
+    eq(usageEvent.id, input.reservationId),
+    eq(usageEvent.organizationId, input.organizationId)
+  );
+  if (input.outcome === "void") {
+    await db.delete(usageEvent).where(scope);
+    return;
+  }
+  await db.update(usageEvent).set({ event: "chat_failed" }).where(scope);
+}
+
 export async function getWorkspaceBilling(organizationId: string) {
   const [currentSubscription] = await db
     .select()
@@ -678,6 +805,29 @@ export async function tryClaimGuestUsage(key: string, limit: number) {
   return typeof claimed === "number" ? claimed : null;
 }
 
+export async function tryClaimDemoMinute(key: string, limit: number) {
+  const rows = (await adminDb().execute(sql`
+    INSERT INTO "GuestUsage" ("key", "count", "updatedAt")
+    VALUES (${key}, 1, now())
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE WHEN "GuestUsage"."updatedAt" <= now() - interval '60 seconds'
+        THEN 1 ELSE "GuestUsage"."count" + 1 END,
+      "updatedAt" = CASE WHEN "GuestUsage"."updatedAt" <= now() - interval '60 seconds'
+        THEN now() ELSE "GuestUsage"."updatedAt" END
+    WHERE "GuestUsage"."updatedAt" <= now() - interval '60 seconds'
+      OR "GuestUsage"."count" < ${limit}
+    RETURNING "count"
+  `)) as unknown as { count?: number }[];
+  return typeof rows?.[0]?.count === "number";
+}
+
+export async function pruneDemoMinuteLimits() {
+  const cutoff = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  await adminDb()
+    .delete(guestUsage)
+    .where(and(like(guestUsage.key, "demo-minute:%"), lt(guestUsage.updatedAt, cutoff)));
+}
+
 /* Hand a claimed unit back, e.g. when the reply failed before its first token. */
 export async function releaseGuestUsage(key: string) {
   try {
@@ -702,6 +852,29 @@ export async function getGuestUsage(key: string) {
   } catch {
     return 0;
   }
+}
+
+/** How much of a named usage event this workspace has recorded since a moment. */
+export async function countWorkspaceUsageSince({
+  organizationId,
+  event,
+  since,
+}: {
+  organizationId: string;
+  event: string;
+  since: Date;
+}) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(usageEvent)
+    .where(
+      and(
+        eq(usageEvent.organizationId, organizationId),
+        eq(usageEvent.event, event),
+        gte(usageEvent.createdAt, since)
+      )
+    );
+  return Number(row?.n ?? 0);
 }
 
 export function trackWorkspaceUsage({
@@ -735,11 +908,26 @@ export async function getUser(email: string): Promise<User[]> {
   }
 }
 
-export async function createUser(email: string, password: string) {
+export async function createUser(
+  email: string,
+  password: string,
+  attribution?: Attribution | null
+) {
   const hashedPassword = generateHashedPassword(password);
 
   try {
-    return await adminDb().insert(user).values({ email, password: hashedPassword });
+    return await adminDb()
+      .insert(user)
+      .values({
+        email,
+        password: hashedPassword,
+        // Null when the visit carried no channel: an invented source is worse
+        // than an empty one for every later decision made from this table.
+        signupSource: attribution?.source ?? null,
+        signupMedium: attribution?.medium ?? null,
+        signupCampaign: attribution?.campaign ?? null,
+        signupReferrer: attribution?.referrer ?? null,
+      });
   } catch (error) {
     throw accountDatabaseError("create", error);
   }
@@ -747,7 +935,9 @@ export async function createUser(email: string, password: string) {
 
 export async function createGuestUser() {
   const email = `guest-${Date.now()}`;
-  const password = generateHashedPassword(generateUUID());
+  const password = generateHashedPassword(
+    randomBytes(32).toString("base64url")
+  );
 
   try {
     return await db.insert(user).values({ email, password }).returning({
@@ -775,18 +965,34 @@ export async function saveChat({
   title: string;
   visibility: VisibilityType;
 }) {
+  let inserted: { id: string }[];
   try {
-    return await db.insert(chat).values({
-      id,
-      createdAt: new Date(),
-      userId,
-      organizationId,
-      title,
-      visibility,
-    });
-  } catch (_error) {
+    // ON CONFLICT DO NOTHING instead of letting the primary key reject the row: a
+    // chat id that already exists but belongs to another workspace is invisible to
+    // the lookup before this call (organisation filter, and RLS when the tenant
+    // flag is on), so the caller reaches here. A raised unique violation aborted
+    // the tenant transaction and surfaced as a 500; an empty insert lets the
+    // route answer 403 and leaves the transaction usable.
+    inserted = await db
+      .insert(chat)
+      .values({
+        id,
+        createdAt: new Date(),
+        userId,
+        organizationId,
+        title,
+        visibility,
+      })
+      .onConflictDoNothing({ target: chat.id })
+      .returning({ id: chat.id });
+  } catch (error) {
+    if (pgError(error).code === "25006") throw error;
     throw new ChatbotError("bad_request:database", "Failed to save chat");
   }
+  if (inserted.length === 0) {
+    throw new ChatbotError("forbidden:chat");
+  }
+  return inserted;
 }
 
 export async function deleteChatById({
@@ -895,7 +1101,7 @@ export async function getChatsByOrganizationId({
               )
             : and(eq(chat.organizationId, organizationId), visibleToUser)
         )
-        .orderBy(desc(chat.createdAt))
+        .orderBy(desc(chat.createdAt), desc(chat.id))
         .limit(extendedLimit);
 
     let filteredChats: Chat[] = [];
@@ -920,7 +1126,15 @@ export async function getChatsByOrganizationId({
         );
       }
 
-      filteredChats = await query(gt(chat.createdAt, selectedChat.createdAt));
+      filteredChats = await query(
+        or(
+          gt(chat.createdAt, selectedChat.createdAt),
+          and(
+            eq(chat.createdAt, selectedChat.createdAt),
+            gt(chat.id, selectedChat.id)
+          )
+        )
+      );
     } else if (endingBefore) {
       const [selectedChat] = await db
         .select()
@@ -941,7 +1155,15 @@ export async function getChatsByOrganizationId({
         );
       }
 
-      filteredChats = await query(lt(chat.createdAt, selectedChat.createdAt));
+      filteredChats = await query(
+        or(
+          lt(chat.createdAt, selectedChat.createdAt),
+          and(
+            eq(chat.createdAt, selectedChat.createdAt),
+            lt(chat.id, selectedChat.id)
+          )
+        )
+      );
     } else {
       filteredChats = await query();
     }
@@ -1045,10 +1267,7 @@ export async function saveMessages({
         });
     }
   } catch (error) {
-    const details = error as {
-      code?: string;
-      constraint?: string;
-    };
+    const details = pgError(error);
     // لا نُسجّل detail الخام لأنه قد يحوي قيماً من صفوف المستخدم.
     console.error("[db] saveMessages failed", {
       code: details.code,
@@ -1057,6 +1276,7 @@ export async function saveMessages({
       chatIds,
       messageCount: uniqueMessages.length,
     });
+    if (details.code === "25006") throw error;
     if (details.code === "23503") {
       throw new ChatbotError("bad_request:database", "Chat not found");
     }
@@ -2036,6 +2256,46 @@ export async function reserveGatewayImage(input: {
   });
 }
 
+/**
+ * Free-provider image admission: one job row per attempt, counted per UTC day.
+ * A separate action type keeps it from eating the owner-only gateway pilot's cap.
+ */
+export async function reserveFreeImage(input: {
+  organizationId: string;
+  prompt: string;
+  dailyLimit: number;
+}) {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`free-image:${input.organizationId}`}))`
+    );
+    const [usage] = await tx
+      .select({ total: count() })
+      .from(mediaJob)
+      .where(
+        and(
+          eq(mediaJob.organizationId, input.organizationId),
+          eq(mediaJob.actionType, "FREE_IMAGE"),
+          sql`${mediaJob.createdAt} >= (now() at time zone 'UTC')::date`
+        )
+      );
+    const used = Number(usage?.total ?? 0);
+    if (used >= input.dailyLimit) {
+      return { job: null, used };
+    }
+    const [job] = await tx
+      .insert(mediaJob)
+      .values({
+        organizationId: input.organizationId,
+        actionType: "FREE_IMAGE",
+        prompt: input.prompt,
+        status: "running",
+      })
+      .returning();
+    return { job, used: used + 1 };
+  });
+}
+
 export async function getAgentHistory(
   organizationId: string,
   conversationKey: string,
@@ -2081,12 +2341,159 @@ export async function appendAgentMessage({
   });
 }
 
-/** Owner of a workspace, used by the launch testing program to resolve a claim. */
-export async function getWorkspaceOwnerId(organizationId: string) {
+/** Email of one account, used to match the owner testing allowlist. */
+export async function getUserEmailById(userId: string) {
   const [row] = await adminDb()
+    .select({ email: user.email })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  return row?.email ?? null;
+}
+
+/**
+ * Owner of a workspace, used by the launch testing program and by the owner
+ * testing grant to resolve an account.
+ *
+ * The first version read the first OrganizationMember row with no ordering and
+ * no role filter, so a workspace with an invited admin could answer with the
+ * admin's id. Owner testing access was therefore granted to nobody while the
+ * owner's address sat in OWNER_TESTING_EMAILS, and the workspace kept the free
+ * entitlements. The owner is now the member whose role is "owner", falling back
+ * to the oldest membership, so the answer cannot depend on row order.
+ */
+export async function getWorkspaceOwnerId(organizationId: string) {
+  const [ownerMember] = await adminDb()
+    .select({ userId: organizationMember.userId })
+    .from(organizationMember)
+    .where(
+      and(
+        eq(organizationMember.organizationId, organizationId),
+        eq(organizationMember.role, "owner")
+      )
+    )
+    .orderBy(organizationMember.createdAt)
+    .limit(1);
+  if (ownerMember?.userId) {
+    return ownerMember.userId;
+  }
+
+  const [firstMember] = await adminDb()
     .select({ userId: organizationMember.userId })
     .from(organizationMember)
     .where(eq(organizationMember.organizationId, organizationId))
+    .orderBy(organizationMember.createdAt)
     .limit(1);
-  return row?.userId ?? null;
+  return firstMember?.userId ?? null;
+}
+
+/** Create a video job that already knows its provider, model and approved estimate. */
+
+/** db.execute hands back a row array on this driver; tolerate a wrapped shape too. */
+function rowsOf(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  const wrapped = (result as { rows?: unknown } | null)?.rows;
+  return Array.isArray(wrapped) ? (wrapped as Record<string, unknown>[]) : [];
+}
+
+/**
+ * Reserve a video job against the workspace's monthly video budget, before
+ * anything is sent to the provider. Runs under a per-workspace advisory lock,
+ * so two concurrent requests cannot both pass the check. Month-to-date spend is
+ * the billed cost when known, otherwise the estimate; a failed job counts only
+ * what it was actually billed. Returns null when the new estimate would cross
+ * the cap, and nothing is written.
+ */
+export async function reserveVideoJob(input: {
+  organizationId: string;
+  prompt: string;
+  provider: string;
+  model: string;
+  estimatedCostUsd: number;
+  monthlyCapUsd: number;
+}): Promise<{ id: string; spentUsd: number } | { id: null; spentUsd: number }> {
+  return await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`media-video:${input.organizationId}`}))`
+    );
+    const spentRows = await tx.execute(sql`
+      SELECT COALESCE(SUM(
+        CASE WHEN "status" = 'failed' THEN COALESCE("costUsd", 0)
+             ELSE COALESCE("costUsd", "estimatedCostUsd", 0) END
+      ), 0)::float8 AS "spent"
+      FROM "MediaJob"
+      WHERE "organizationId" = ${input.organizationId}::uuid
+        AND "actionType" = 'video'
+        AND "createdAt" >= date_trunc('month', now())
+    `);
+    const spentUsd = Number(
+      (rowsOf(spentRows)[0] as { spent?: number } | undefined)?.spent ?? 0
+    );
+    if (spentUsd + input.estimatedCostUsd > input.monthlyCapUsd + 1e-9) {
+      return { id: null, spentUsd };
+    }
+    const rows = await tx.execute(sql`
+      INSERT INTO "MediaJob" ("organizationId", "actionType", "prompt", "provider", "model", "estimatedCostUsd")
+      VALUES (${input.organizationId}::uuid, 'video', ${input.prompt}, ${input.provider}, ${input.model}, ${input.estimatedCostUsd})
+      RETURNING "id"
+    `);
+    const id = (rowsOf(rows)[0] as { id?: string } | undefined)?.id ?? null;
+    if (!id) {
+      throw new Error("video job reservation returned no id");
+    }
+    return { id, spentUsd };
+  });
+}
+
+/** Store the provider receipt on a reserved job, scoped to its workspace. */
+export async function attachVideoJobReceipt(input: {
+  id: string;
+  organizationId: string;
+  providerRef: string;
+  model: string;
+}) {
+  const rows = await db.execute(sql`
+    UPDATE "MediaJob"
+    SET "providerRef" = ${input.providerRef}, "model" = ${input.model}, "updatedAt" = now()
+    WHERE "id" = ${input.id}::uuid AND "organizationId" = ${input.organizationId}::uuid
+    RETURNING "id"
+  `);
+  return (rowsOf(rows)[0] as { id?: string } | undefined)?.id ?? null;
+}
+
+/** Provider-side facts about one job, scoped to the workspace that owns it. */
+export async function getVideoJobState(id: string, organizationId: string) {
+  const rows = await db.execute(sql`
+    SELECT "id", "status", "assetUrl", "error", "provider", "providerRef", "model", "costUsd"
+    FROM "MediaJob"
+    WHERE "id" = ${id}::uuid AND "organizationId" = ${organizationId}::uuid
+    LIMIT 1
+  `);
+  const row = rowsOf(rows)[0];
+  return row ?? null;
+}
+
+/** Settle a video job: terminal status, stored file and the cost actually billed. */
+export async function settleVideoJob(input: {
+  id: string;
+  organizationId: string;
+  status: "running" | "succeeded" | "failed";
+  assetUrl?: string | null;
+  error?: string | null;
+  costUsd?: number | null;
+}) {
+  const rows = await db.execute(sql`
+    UPDATE "MediaJob"
+    SET "status" = ${input.status},
+        "assetUrl" = ${input.status === "succeeded" ? (input.assetUrl ?? null) : null},
+        "error" = ${input.status === "failed" ? (input.error ?? null) : null},
+        "costUsd" = ${input.costUsd ?? null},
+        "updatedAt" = now()
+    WHERE "id" = ${input.id}::uuid
+      AND "organizationId" = ${input.organizationId}::uuid
+      AND "status" IN ('queued', 'running')
+    RETURNING "id", "status"
+  `);
+  const row = rowsOf(rows)[0];
+  return (row as { id?: string } | undefined)?.id ?? null;
 }

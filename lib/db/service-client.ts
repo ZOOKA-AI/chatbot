@@ -1,6 +1,8 @@
 import "server-only";
+import { attachPostgresPool, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 
-import { drizzle } from "drizzle-orm/postgres-js";
+import type { drizzle } from "drizzle-orm/postgres-js";
+import { drizzleDateSafe } from "@/lib/db/date-params";
 import postgres from "postgres";
 
 import { tenantScopeEnabled } from "./tenant";
@@ -49,15 +51,19 @@ export function serviceDb(): ReturnType<typeof drizzle> {
   }
 
   if (!cached) {
-    cached = postgres(url, {
-      prepare: false,
-      max: 2,
-      idle_timeout: 20,
-      connect_timeout: 10,
-    });
+    cached = attachPostgresPool(
+      () =>
+    postgres(url, {
+        prepare: false,
+        max: 2,
+        connect_timeout: 10,
+        ...poolLifecycleOptions(),
+      }),
+    "service"
+    );
   }
   if (!cachedDb) {
-    cachedDb = drizzle(cached);
+    cachedDb = drizzleDateSafe(cached);
   }
   return cachedDb;
 }

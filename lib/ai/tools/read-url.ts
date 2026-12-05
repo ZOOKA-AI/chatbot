@@ -2,6 +2,8 @@ import { SITE_URL } from "@/lib/brand";
 import { tool } from "ai";
 import { z } from "zod";
 import { checkQuota, recordUsage } from "@/lib/saas/quota";
+import { webQuotaRefusal } from "@/lib/saas/quota-messages";
+import { guardedFetch } from "@/lib/studio/outbound-guard";
 
 const readUrlInputSchema = z.object({
   url: z.string().trim().url().max(2000).describe("Full http(s) URL to read"),
@@ -50,19 +52,19 @@ function isPublicHttpUrl(value: string) {
 function decodeEntities(input: string) {
   return input
     .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
-    .replace(/&#x27;/gi, "'");
+    .replace(/&#x27;/gi, "'")
+    .replace(/&amp;/gi, "&");
 }
 
 export function htmlToText(html: string) {
   const withoutNoise = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script\b[^>]*>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style\b[^>]*>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript\b[^>]*>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ");
 
   const titleMatch = withoutNoise.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -89,8 +91,9 @@ export function htmlToText(html: string) {
 }
 
 async function fetchPage(url: string) {
-  const response = await fetch(url, {
-    redirect: "follow",
+  // Every hop is assessed (DNS, private ranges, metadata) and redirects are
+  // re-checked before they are requested; a hostname string check is not enough.
+  const response = await guardedFetch(url, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: {
       "user-agent": `Mozilla/5.0 (compatible; ZookaAI/1.0; +${SITE_URL})`,
@@ -132,7 +135,7 @@ export function createReadUrl({
 
       const quota = await checkQuota(userId, "web_search", organizationId);
       if (!quota.allowed) {
-        return { error: "انتهى رصيد قراءة الروابط الشهري لمساحة العمل." };
+        return webQuotaRefusal(quota, "read_url");
       }
 
       try {

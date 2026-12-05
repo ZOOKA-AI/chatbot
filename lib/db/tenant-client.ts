@@ -1,10 +1,12 @@
 import "server-only";
+import { attachPostgresPool, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzleDateSafe } from "@/lib/db/date-params";
 import postgres from "postgres";
 
 import {
+  tenantScopeEnabled,
   TENANT_SETTING,
   TENANT_USER_SETTING,
   TenantScopeError,
@@ -25,7 +27,10 @@ import { runWithCommanderDb } from "./tenant-context";
  *
  *   1. TENANT_RLS_ENABLED must be "on". Off by default, so nothing changes.
  *   2. DATABASE_URL_TENANT must be configured separately from the primary URL.
- *   3. the URL must not be a known production project, whatever the flag says.
+ *   3. the URL must not be a known production project unless the owner has approved the
+ *      production cutover by setting TENANT_RUNTIME_PRODUCTION_APPROVED=yes
+ *      (docs/security/TENANT_RUNTIME_CUTOVER_PLAN.md). Every transaction still refuses a
+ *      superuser or BYPASSRLS role, so the approval cannot switch isolation off.
  *
  * Nothing here reads or writes DATABASE_URL / POSTGRES_URL, and no production
  * user data is involved: the intent is a dedicated development database.
@@ -50,7 +55,7 @@ export function tenantRuntimeUrl(): string {
   }
 
   const forbidden = FORBIDDEN_HOSTS.find((host) => url.includes(host));
-  if (forbidden) {
+  if (forbidden && process.env.TENANT_RUNTIME_PRODUCTION_APPROVED !== "yes") {
     throw new Error("refusing to run tenant-scoped work against a production project");
   }
 
@@ -59,11 +64,15 @@ export function tenantRuntimeUrl(): string {
 
 function client() {
   if (!cached) {
-    cached = postgres(tenantRuntimeUrl(), {
-      max: 5,
-      prepare: false,
-      idle_timeout: 20,
-    });
+    cached = attachPostgresPool(
+      () =>
+    postgres(tenantRuntimeUrl(), {
+        max: 5,
+        prepare: false,
+        ...poolLifecycleOptions(),
+      }),
+    "tenant"
+    );
   }
   return cached;
 }
@@ -95,7 +104,7 @@ export function tenantRunner(): TenantRunner {
 
 /** Drizzle over the same connection, for callers that want the query builder. */
 export function tenantDb() {
-  return drizzle(client(), { logger: false });
+  return drizzleDateSafe(client(), { logger: false });
 }
 
 /** Drops the cached pool. For tests and for shutdown. */
@@ -123,7 +132,7 @@ export async function runInTenantTransaction<T>(
     throw new TenantScopeError("invalid_context", "organisation is not a valid identifier");
   }
 
-  const base = drizzle(client());
+  const base = drizzleDateSafe(client());
 
   // drizzle's own transaction, so the handle published below is a real query
   // builder over one pinned connection rather than a foreign object.
@@ -174,4 +183,23 @@ export async function runInTenantTransaction<T>(
 
     return runWithCommanderDb(tx, () => work());
   }) as Promise<T>;
+}
+
+/**
+ * Work that runs after the request's own transaction is gone (a streaming
+ * onFinish, an after() callback) and still has to land in the caller's tenant.
+ *
+ * Flag off, the work runs on the shared connection exactly like every other
+ * route. Calling runInTenantTransaction unconditionally here made production,
+ * where DATABASE_URL_TENANT is deliberately absent, throw on every chat finish:
+ * the reply streamed but was never saved.
+ */
+export function runAfterResponseInTenant<T>(
+  context: TenantContext | null,
+  work: () => Promise<T>
+): Promise<T> {
+  if (!tenantScopeEnabled()) {
+    return work();
+  }
+  return runInTenantTransaction(context, work);
 }

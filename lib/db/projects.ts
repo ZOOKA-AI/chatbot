@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { holdUntilIdle, poolLifecycleOptions } from "@/lib/db/pool-lifecycle";
 
 /**
  * مشاريع العملاء (PaaS): كل صف يمثل موقعاً معزولاً تحت مظلة Zooka.
@@ -8,6 +9,9 @@ import postgres from "postgres";
 let client: ReturnType<typeof postgres> | null = null;
 
 function sql() {
+  // Called once per query (the pool is used as a tagged template): keep the instance awake
+  // until idle connections close. See lib/db/pool-lifecycle.ts.
+  holdUntilIdle();
   if (client) {
     return client;
   }
@@ -15,7 +19,7 @@ function sql() {
   if (!url) {
     throw new Error("POSTGRES_URL is not configured");
   }
-  client = postgres(url, { max: 1, prepare: false, idle_timeout: 20 });
+  client = postgres(url, { max: 1, prepare: false, ...poolLifecycleOptions() });
   return client;
 }
 

@@ -1,6 +1,7 @@
 import { cancelTask, getTask } from "@/lib/agents/command-center";
 import { buildTaskDetail } from "@/lib/agents/task-detail";
 import { executionReport } from "@/lib/agents/worker";
+import { completedSkillSnapshot, parseSkillSnapshot } from "@/lib/agents/skill-snapshot";
 import { z } from "zod";
 
 import {
@@ -15,11 +16,7 @@ import {
 import { fields, validateJson } from "@/lib/validation/api";
 import { withCommanderTenant } from "@/lib/agents/commander-scope";
 
-/**
- * Reading a task is scoped to the caller's workspace and nothing else. A member may read
- * their own workspace's task; an agent key may not, because the detail includes the
- * evidence and error text of work it did not necessarily perform.
- */
+/** Read the task in the caller's workspace. Submitted reports in this view are for managers. */
 async function GETHandler(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -43,7 +40,17 @@ async function GETHandler(
   }
 
   const execution = await executionReport(organizationId, parsedId.data);
-  return json(buildTaskDetail(task as never, (execution as never) ?? null));
+  const agentReport =
+    !execution &&
+    canManage(caller) &&
+    task.reportedAt &&
+    task.evidence &&
+    !parseSkillSnapshot(task.evidence)
+      ? { evidence: task.evidence, reportedAt: task.reportedAt }
+      : null;
+  const detail = buildTaskDetail({ ...task, agentReport }, execution);
+  const skillSnapshot = caller.kind === "owner" ? completedSkillSnapshot(task, execution) : null;
+  return json(skillSnapshot ? { ...detail, skillSnapshot } : detail);
 }
 
 /** Cancelling is a human action, like deciding an approval. */

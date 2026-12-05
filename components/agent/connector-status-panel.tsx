@@ -1,0 +1,37 @@
+"use client";
+
+import { useState } from "react";
+import { useBilling } from "@/components/billing-provider";
+import { SmartConnectCenter } from "@/components/smart-connect/smart-connect-center";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+
+/**
+ * The Connectors button in the chat header. It opens Smart Connect for this chat, so connecting or
+ * repairing a provider keeps the request in progress and resumes it on return.
+ */
+export function ConnectorStatusPanel({ chatId }: { chatId: string }) {
+  const { lang } = useBilling();
+  const ar = lang === "ar";
+  const [open, setOpen] = useState(false);
+  return (
+    <Sheet onOpenChange={setOpen} open={open}>
+      <SheetTrigger asChild>
+        <Button className="h-8 px-2" data-testid="connector-status-trigger" variant="outline">
+          {ar ? "الموصلات" : "Connectors"}
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md" side={ar ? "left" : "right"}>
+        <SheetHeader>
+          <SheetTitle>{ar ? "مركز الاتصال الذكي" : "Smart Connect"}</SheetTitle>
+          <SheetDescription>
+            {ar
+              ? "الحالة من الخادم. «مُتحقق» تعني أن قراءة حية نجحت الآن. بعد الربط نعود لهذه المحادثة ونستأنف طلبك."
+              : "Status from the server. Verified means a live read succeeded just now. After connecting we return here and resume your request."}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="px-4 pb-6">{open && <SmartConnectCenter chatId={chatId} />}</div>
+      </SheetContent>
+    </Sheet>
+  );
+}

@@ -8,6 +8,7 @@ import { GoogleDriveConnectionControl } from "@/components/google-drive-connecti
 import { N8nConnectionControl } from "@/components/n8n-connection-control";
 import { OAuthConnectionControl } from "@/components/oauth-connection-control";
 import { TokenConnectionControl } from "@/components/token-connection-control";
+import { SmartConnectCenter } from "@/components/smart-connect/smart-connect-center";
 import { getWorkspaceContext } from "@/lib/auth/workspace";
 import { dirOf, fontOf, getLang } from "@/lib/i18n";
 import { getGoogleDriveCallbackFeedback } from "@/lib/integrations/google-drive/callback-feedback";
@@ -39,6 +40,10 @@ async function IntegrationsPage({
     github?: string;
     vercel?: string;
     x?: string;
+    shopify?: string;
+    slack?: string;
+    notion?: string;
+    advanced?: string;
   }>;
 }) {
   const context = await getWorkspaceContext();
@@ -53,12 +58,20 @@ async function IntegrationsPage({
   const connectorDetails = await getConnectorDetails(context.organizationId).catch(
     () => new Map<string, never>()
   );
-  const { googleDrive, github, vercel, x } = await searchParams;
+  const { googleDrive, github, vercel, x, shopify, slack, notion, advanced } =
+    await searchParams;
+  // The full settings and step-by-step guides stay available, folded under the directory.
+  const advancedOpen = Boolean(
+    advanced || googleDrive || github || vercel || x || shopify || slack || notion
+  );
   const oauthFeedback = (() => {
     const entries: [string, string | undefined][] = [
       ["GitHub", github],
       ["Vercel", vercel],
       ["X", x],
+      ["Shopify", shopify],
+      ["Slack", slack],
+      ["Notion", notion],
     ];
     const active = entries.find(([, value]) => value);
     if (!active) {
@@ -85,6 +98,10 @@ async function IntegrationsPage({
       storage_failed: {
         ar: `تعذّر حفظ رموز ${label} بأمان.`,
         en: `Could not store the ${label} tokens securely.`,
+      },
+      shop_required: {
+        ar: `اكتب اسم متجرك (مثل mystore.myshopify.com) ثم اضغط ربط.`,
+        en: `Type your store name (like mystore.myshopify.com), then press Connect.`,
       },
       error: {
         ar: `لم يكتمل ربط ${label}.`,
@@ -159,12 +176,12 @@ async function IntegrationsPage({
     >
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">
-          {isArabic ? "التكاملات" : "Integrations"}
+          {isArabic ? "الموصلات" : "Connectors"}
         </h1>
         <p className="text-muted-foreground text-sm">
           {isArabic
-            ? "يستخدم الوكيل Google Drive للقراءة، وGmail للبحث والقراءة والإرسال عند تفعيل الاتصال في مساحة العمل. لا تتوفر تكاملات Notion وShopify."
-            : "The Agent can use Google Drive read-only, and Gmail to search, read and send, when connected to this workspace. Notion and Shopify are unavailable."}
+            ? "اربط أدواتك بضغطة: اختر الخدمة، وافق على صفحتها الرسمية، وارجع متصلاً. الحالة تُقاس بفحص حي، ولا يظهر «متصل» قبل أن يعمل الاتصال فعلاً."
+            : "Connect your tools in one click: pick the service, approve on its own page, and come back connected. Status comes from a live check; nothing shows as connected until it works."}
         </p>
       </header>
 
@@ -174,7 +191,7 @@ async function IntegrationsPage({
           className="rounded-md border px-4 py-3 text-sm"
           data-testid="google-drive-callback-feedback"
           role={
-            googleDrive === "error" || googleDrive === "unavailable"
+            googleDrive === "error" || googleDrive === "unavailable" || googleDrive === "retry"
               ? "alert"
               : "status"
           }
@@ -194,6 +211,24 @@ async function IntegrationsPage({
         </p>
       )}
 
+      <section
+        aria-label={isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}
+        className="flex flex-col gap-3 rounded-xl border p-3 sm:p-4"
+        data-testid="smart-connect-section"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="sr-only">{isArabic ? "مركز الاتصال الذكي" : "Smart Connect"}</h2>
+        </div>
+        <SmartConnectCenter lang={lang} />
+      </section>
+
+      <details className="group rounded-xl border" open={advancedOpen}>
+        <summary className="cursor-pointer select-none px-4 py-3 font-medium text-sm">
+          {isArabic
+            ? "إعدادات متقدمة وأدلة الربط خطوة بخطوة"
+            : "Advanced settings and step-by-step guides"}
+        </summary>
+        <div className="flex flex-col gap-6 p-3 sm:p-4">
       <section
         aria-label={isArabic ? "حالة التكاملات" : "Integration status"}
         className="grid gap-4"
@@ -373,6 +408,38 @@ async function IntegrationsPage({
               lang={lang}
               provider="vercel"
               tokenHint="Vercel access token"
+            />
+          </div>
+        </article>
+        {/* Meta and LinkedIn are real OAuth servers, so they get the same one-click path as GitHub
+            and Vercel instead of asking the owner to copy a token out of a developer console.
+            Instagram is not a separate grant: it is reachable through the pages the Meta consent
+            returns, so one button covers both cards below. */}
+        <article className="flex flex-col gap-3 rounded-lg border p-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-medium">
+              {isArabic ? "ميتا وإنستغرام ولينكدإن" : "Meta, Instagram & LinkedIn"}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              {isArabic
+                ? "ربط بضغطة عبر OAuth. موافقة ميتا الواحدة تمنح الصفحات التي تديرها وحساب إنستغرام التجاري المرتبط بها، فلذلك يكفي زر واحد للاثنين. يبقى لصق التوكن متاحًا أسفل الصفحة لمن يفضّل توكنًا يدويًا."
+                : "One-click OAuth. A single Meta consent covers the pages you manage and the Instagram business account linked to them, so one button serves both cards below. Pasting a token stays available further down for anyone who prefers it."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <OAuthConnectionControl
+              canManage={canManage}
+              label={isArabic ? "ميتا وإنستغرام" : "Meta & Instagram"}
+              lang={lang}
+              provider="meta"
+              tokenHint="EAAG…"
+            />
+            <OAuthConnectionControl
+              canManage={canManage}
+              label="LinkedIn"
+              lang={lang}
+              provider="linkedin"
+              tokenHint="AQV…"
             />
           </div>
         </article>
@@ -756,6 +823,8 @@ async function IntegrationsPage({
           </div>
         ))}
       </section>
+        </div>
+      </details>
 
       <p className="bg-muted text-muted-foreground rounded-md p-4 text-sm">
         {isArabic

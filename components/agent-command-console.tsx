@@ -7,6 +7,7 @@ type CommandInfo = {
   titleAr: string;
   descriptionAr: string;
   minimumRole: string;
+  minimumPlatformRole?: string;
   example: string;
   requiresConfiguration: string[];
 };
@@ -21,8 +22,7 @@ type Turn = {
 
 /**
  * Command console: type a sentence, the workspace agent runs one action.
- * No chat, no hidden steps. The catalogue comes from the server so the UI can
- * never advertise a command the API would refuse.
+ * The catalogue comes from the server. The API enforces command permissions.
  */
 export function AgentCommandConsole() {
   const [catalogue, setCatalogue] = useState<CommandInfo[]>([]);
@@ -67,8 +67,8 @@ export function AgentCommandConsole() {
         {
           id: counter.current,
           command,
-          ok: Boolean(data.ok),
-          message: data.message ?? "تم تنفيذ الأمر.",
+          ok: response.ok && data.ok === true,
+          message: data.message ?? (response.ok && data.ok ? "تم تنفيذ الأمر." : "تعذّر تنفيذ الأمر."),
           data: data.data,
         },
         ...current,
@@ -93,6 +93,7 @@ export function AgentCommandConsole() {
       <div className="flex gap-2">
         <input
           className="flex-1 rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+          aria-label="أمر الوكيل"
           placeholder="مثال: حالة التكاملات"
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -151,6 +152,9 @@ export function AgentCommandConsole() {
               </div>
               <p className="text-muted-foreground">{command.descriptionAr}</p>
               <p className="text-xs">مثال: {command.example}</p>
+              {command.minimumPlatformRole === "super_admin" ? (
+                <p className="text-muted-foreground text-xs">يتطلب صلاحية المدير الأعلى للمنصة.</p>
+              ) : null}
               {command.requiresConfiguration.length > 0 ? (
                 <p className="text-muted-foreground text-xs">
                   يحتاج إعداد: {command.requiresConfiguration.join(", ")}
