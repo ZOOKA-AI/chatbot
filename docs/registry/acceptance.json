@@ -237,15 +237,27 @@
     },
     {
       "id": "ORD-035",
+      "title": "ZOOKA_DIRECT_SERVER_PURCHASE / ZOOKA_HETZNER_CLOUD_001 / ZOOKA_CLOUD_ACCOUNT_CREATION / ZOOKA_HETZNER_COMPLETE_REGISTRATION: first owned server ZOOKA-CLOUD-001, stop before payment",
       "date": "2026-12-05",
-      "title": "ZOOKA_CONTINUE_MASTER_EXECUTION",
-      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
+      "source": "owner chat 2026-12-05 06:18–06:32 Dubai (Claude session); checkpoint in #344"
     },
     {
       "id": "ORD-036",
+      "title": "ZOOKA_CONTINUE_MASTER_EXECUTION: new visions (ZOOKA Egypt, government integrations, Egyptian innovation, ZOOKA Cloud Provider, gradual provider independence, server management, Hostinger/Hetzner connectors, independent voice/video engines, grants and funding)",
+      "date": "2026-12-05",
+      "source": "owner chat 2026-12-05 06:41 Dubai (Claude session); checkpoint in #344"
+    },
+    {
+      "id": "ORD-037",
       "date": "2026-12-05",
       "title": "ZOOKA_EGYPT_NATIONAL_MASTER_PLAN",
       "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
+    },
+    {
+      "id": "ORD-038",
+      "title": "ZOOKA_LONG_TERM_SERVER_BEST_OFFER",
+      "date": "2026-12-05",
+      "source": "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430913357"
     }
   ],
   "requirements": [
@@ -418,7 +430,7 @@
       "evidence": [],
       "orders": [
         "ORD-016",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -443,7 +455,7 @@
       "evidence": [],
       "orders": [
         "ORD-016",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -548,7 +560,7 @@
         "ORD-001",
         "ORD-016",
         "ORD-019",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -575,7 +587,7 @@
       "evidence": [],
       "orders": [
         "ORD-016",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -694,8 +706,8 @@
         "ORD-016",
         "ORD-019",
         "ORD-021",
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -720,7 +732,7 @@
       "evidence": [],
       "orders": [
         "ORD-016",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -837,7 +849,7 @@
         "ORD-012",
         "ORD-013",
         "ORD-016",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -850,8 +862,8 @@
       "evidence": [],
       "orders": [
         "ORD-016",
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -1003,7 +1015,7 @@
         "ORD-017",
         "ORD-020",
         "ORD-021",
-        "ORD-035"
+        "ORD-036"
       ]
     },
     {
@@ -1105,7 +1117,7 @@
       "evidence": [],
       "orders": [
         "ORD-021",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -1219,7 +1231,7 @@
       "orders": [
         "ORD-024",
         "ORD-029",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -1234,7 +1246,7 @@
         "ORD-021",
         "ORD-024",
         "ORD-034",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -1393,7 +1405,7 @@
       "orders": [
         "ORD-026",
         "ORD-029",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -1408,7 +1420,8 @@
       ],
       "orders": [
         "ORD-026",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -1421,7 +1434,7 @@
       "evidence": [],
       "orders": [
         "ORD-026",
-        "ORD-036"
+        "ORD-037"
       ]
     },
     {
@@ -1555,7 +1568,7 @@
       "evidence": [],
       "orders": [
         "ORD-030",
-        "ORD-035"
+        "ORD-036"
       ]
     },
     {
@@ -1568,7 +1581,7 @@
       "evidence": [],
       "orders": [
         "ORD-030",
-        "ORD-035"
+        "ORD-036"
       ]
     },
     {
@@ -1605,8 +1618,8 @@
       "evidence": [],
       "orders": [
         "ORD-028",
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -1619,7 +1632,7 @@
       "evidence": [],
       "orders": [
         "ORD-028",
-        "ORD-035"
+        "ORD-036"
       ]
     },
     {
@@ -1633,7 +1646,7 @@
       "orders": [
         "ORD-020",
         "ORD-028",
-        "ORD-035"
+        "ORD-036"
       ]
     },
     {
@@ -2712,8 +2725,8 @@
         "ORD-021",
         "ORD-032",
         "ORD-033",
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -2731,8 +2744,8 @@
         "ORD-021",
         "ORD-031",
         "ORD-032",
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -2849,7 +2862,8 @@
         "ORD-001",
         "ORD-003",
         "ORD-004",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ]
     },
     {
@@ -2883,6 +2897,106 @@
       ]
     },
     {
+      "id": "VIS-ZOOKA-EGYPT",
+      "source": "ORD-036",
+      "requirement": "ZOOKA Egypt: نسخة مخصصة للسوق المصري (اللغة واللهجة المصرية، الدفع والأسعار المحلية، المحتوى والخدمات المحلية) فوق نفس المنصة ودون فصل البيانات عن العزل القائم.",
+      "owner": "claude",
+      "status": "OPEN",
+      "acceptance": "مساحة عمل مصرية تعمل بالعربية المصرية مع أسعار وطرق دفع محلية معتمدة، واختبار مستخدم من مصر على الإنتاج.",
+      "evidence": [],
+      "orders": [
+        "ORD-036"
+      ]
+    },
+    {
+      "id": "VIS-GOV-INTEGRATIONS",
+      "source": "ORD-036 / ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 04,19,27,31,32",
+      "requirement": "تكاملات حكومية مصرح بها فقط عبر واجهات رسمية واتفاقيات معتمدة، دون انتحال جهة أو جمع بيانات غير مصرح. تشغيل التكاملات الحكومية الرسمية في النطاق المصرح مع إثبات التفويض والبيانات والأذونات والجهة المسؤولة.",
+      "owner": "owner",
+      "status": "BLOCKED",
+      "acceptance": "قائمة الجهات والواجهات الرسمية المتاحة، وموافقة مكتوبة أو شروط استخدام لكل جهة، ثم موصل واحد مختبر. اجتز اختبارًا منعزلًا لعملية مصرح بها ورفض عملية تقع خارج النطاق. طابق الإذن والواجهة والبيانات والغرض مع وثائق رسمية قبل التفعيل.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
+      ],
+      "orders": [
+        "ORD-036",
+        "ORD-037"
+      ],
+      "blocker": "يتطلب اتفاقيات وصلاحيات رسمية من الجهات الحكومية عبر المالك تحتاج كل خدمة إلى إثبات واجهتها الرسمية وتفويض الجهة ونطاق البيانات قبل تشغيلها."
+    },
+    {
+      "id": "VIS-EGYPT-INNOVATION",
+      "source": "ORD-036/ORD-026",
+      "requirement": "المشاركة في برامج الابتكار الوطني المصري (حاضنات، مسابقات، برامج دعم) بملفات صحيحة دون ادعاء اعتماد غير صادر.",
+      "owner": "codex",
+      "status": "OPEN",
+      "acceptance": "سجل فرص مصرية بالمصدر والأهلية والموعد، وتقديم واحد على الأقل بموافقة المالك.",
+      "evidence": [],
+      "orders": [
+        "ORD-036",
+        "ORD-026"
+      ]
+    },
+    {
+      "id": "VIS-ZOOKA-CLOUD-PROVIDER",
+      "source": "ORD-036/ORD-035",
+      "requirement": "ZOOKA Cloud Provider: تقديم موارد حوسبة وتخزين ونشر للعملاء على خوادم زوكا، مع عزل المستأجرين والفوترة بالحجز والتسوية وحدود الاستخدام.",
+      "owner": "claude",
+      "status": "OPEN",
+      "acceptance": "مستأجران معزولان على خادم زوكا ينشر كل منهما تطبيقًا ويُحاسب بحجز وتسوية، مع إثبات منع الوصول المتبادل.",
+      "evidence": [],
+      "orders": [
+        "ORD-036",
+        "ORD-035"
+      ]
+    },
+    {
+      "id": "VIS-PROVIDER-INDEPENDENCE",
+      "source": "ORD-036 / ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 20",
+      "requirement": "الاستقلال التدريجي عن المزودين: نقل الأحمال المناسبة إلى خوادم زوكا بعد مقارنة التكلفة والأداء، مع الإبقاء على الإنتاج حتى نجاح الاختبار. خريطة اعتماد وخروج لجميع خدمات زوكا السحابية المخططة، مع ملكية الكود والبيانات والتشغيل وتقليل الاعتماد على مزود واحد.",
+      "owner": "claude",
+      "status": "OPEN",
+      "acceptance": "خطة نقل لكل حمل بمقارنة تكلفة وأداء، ونقل حمل واحد غير حرج مع تراجع مجرب. اربط كل مجموعة تشغيل بدليل قابل للنقل، واختبر تصديرًا واستعادة ومسار رجوع قبل ترحيل أي خدمة حالية.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
+      ],
+      "orders": [
+        "ORD-036",
+        "ORD-037"
+      ]
+    },
+    {
+      "id": "VIS-SERVER-MANAGEMENT",
+      "source": "ORD-035/ORD-036",
+      "requirement": "إدارة الخوادم والموارد: ZOOKA-CLOUD-001 (Hetzner CX43 ألمانيا، Ubuntu 24.04، نسخ احتياطي) كنواة أولى للوكيل السيادي وDocker وFFmpeg وPiper وPostgreSQL التجريبي وGit وDeploy، مع جدار حماية وعزل خدمات ونسخ احتياطي قبل نقل أي بيانات.",
+      "owner": "claude",
+      "status": "BLOCKED",
+      "acceptance": "خادم قائم بتكلفة شهرية مسجلة ضمن الموافقة، وصول SSH بمفتاح فقط، جدار حماية، نسخ احتياطي مستعاد بنجاح، ومراقبة.",
+      "evidence": [
+        "Hetzner sign-up started with info@zooka-ai.com (contact page: name filled)"
+      ],
+      "orders": [
+        "ORD-035",
+        "ORD-036"
+      ],
+      "blocker": "عنوان المالك وهاتفه ودولة إقامته، الدفع، تفعيل البريد، التحقق من الهوية و2FA بيد المالك؛ والتكلفة تحتاج موافقته الصريحة"
+    },
+    {
+      "id": "VIS-HOSTING-CONNECTORS",
+      "source": "ORD-036 / ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 24",
+      "requirement": "موصلات Hostinger وHetzner لإدارة الخوادم والنطاقات من زوكا عبر API الرسمي برموز المستأجر المشفرة وصلاحيات أدنى، دون شراء آلي. جرد وقراءة آمنة للموارد والاستهلاك والفوترة عبر Hostinger وHetzner وسائر الموصلات الرسمية المؤهلة، مع مسار اعتماد لصيانة مفوضة.",
+      "owner": "claude",
+      "status": "OPEN",
+      "acceptance": "ربط حساب حقيقي وقراءة الخوادم والفواتير، وإجراء إداري مصرح (إعادة تشغيل) بموافقة، مع منع الشراء دون تأكيد المالك. أثبت قراءة من حساب مخول لكل مزود وعزل الحسابات. اختبر رفض الشراء والحذف والترحيل بلا إذن ومراجعة تكلفة وخطة تراجع.",
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
+      ],
+      "orders": [
+        "ORD-036",
+        "ORD-037"
+      ]
+    },
+    {
       "id": "EGY-MISSION-GOVERNANCE",
       "source": "ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 01,31,34",
       "requirement": "اعتماد منفعة عامة قابلة للقياس مع حماية كرامة المواطنين وخصوصيتهم وحقوقهم، وفصل أهداف الخدمة عن الالتزامات المالية أو الحكومية.",
@@ -2890,7 +3004,7 @@
       "status": "OPEN",
       "acceptance": "أثبت بخطة تكلفة وتقييم خصوصية مستقل أن تجربة عامة تقبل الاستخدام المصرح به وترفض الكتابة أو جمع البيانات عند غياب التفويض؛ امنع بيع بيانات المواطنين في السياسة ومسارات تصدير البيانات.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -2904,7 +3018,7 @@
       "status": "OPEN",
       "acceptance": "اعرض لكل محرك مخرجًا قابلًا لإعادة الاختبار من مسار التنفيذ الحقيقي، مع تكلفة وصلاحيات ودليل نجاح لنطاقه.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -2918,7 +3032,7 @@
       "status": "OPEN",
       "acceptance": "طابق المحافظات بمعرفات رسمية وأظهر تاريخ المصدر وترخيصه وحدوده. اختبر رصد حالات ريفية وحضرية وحدودية، وتوثيق البيانات الناقصة ومعايير الأولوية التسعة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -2932,28 +3046,12 @@
       "status": "IN_PROGRESS",
       "acceptance": "تحقق من رابط وناشر وتاريخ تحقق لكل خدمة مدرجة، وميّز بين الوصول العام والإحالة والتصريح والتكامل الرسمي. اختبر عدم إظهار فئات غير مدروسة كخدمات مؤكدة.",
       "orders": [
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
       ]
-    },
-    {
-      "id": "EGY-GOV-AUTHORIZED",
-      "source": "ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 04,19,27,31,32",
-      "requirement": "تشغيل التكاملات الحكومية الرسمية في النطاق المصرح مع إثبات التفويض والبيانات والأذونات والجهة المسؤولة.",
-      "owner": "التكاملات والمراجعة القانونية",
-      "status": "BLOCKED",
-      "acceptance": "اجتز اختبارًا منعزلًا لعملية مصرح بها ورفض عملية تقع خارج النطاق. طابق الإذن والواجهة والبيانات والغرض مع وثائق رسمية قبل التفعيل.",
-      "orders": [
-        "ORD-035",
-        "ORD-036"
-      ],
-      "evidence": [
-        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
-      ],
-      "blocker": "تحتاج كل خدمة إلى إثبات واجهتها الرسمية وتفويض الجهة ونطاق البيانات قبل تشغيلها."
     },
     {
       "id": "EGY-CITIZEN-ACCESS",
@@ -2963,7 +3061,7 @@
       "status": "OPEN",
       "acceptance": "اختبر الرحلات بالعربية واللهجة المصرية ولوحة المفاتيح وقارئ الشاشة على أجهزة منخفضة التكلفة واتصال ضعيف. أثبت حفظ الإرشادات وقراءتها بعد فصل الشبكة، ومراعاة كبار السن ومحدودي القراءة، وإتاحة الخدمات الأساسية مجانًا بلا بطاقة ضمن حدود تشغيل مستدامة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -2977,7 +3075,7 @@
       "status": "OPEN",
       "acceptance": "قدّم مثال درس من محتوى مرخص، وجرّب التدرج حسب المستوى والشرح بالصوت والصور والتحقق بالتمرين، مع توثيق الحقوق ومراجعة الملاءمة والسلامة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -2991,7 +3089,7 @@
       "status": "OPEN",
       "acceptance": "طابق عينة فرص بتواريخ وروابط موثقة، واختبر إعداد سيرة وتدريب مناسبين لمسار محدد دون ادعاء توظيف غير مقاس.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3005,7 +3103,7 @@
       "status": "OPEN",
       "acceptance": "اختبر حسابات الميزانية ومقارنة مصادر مؤرخة، وأرفق فرضيات وحسابات جدوى لنموذج صغير مع حدود الأثر والتكلفة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3019,7 +3117,7 @@
       "status": "OPEN",
       "acceptance": "نفّذ سيناريو تشغيليًا معزولًا ببيانات اصطناعية يتتبع البيع والمخزون والفواتير وتحليل المخرجات؛ وثق التكلفة وملاءمة المستخدم.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3033,7 +3131,7 @@
       "status": "OPEN",
       "acceptance": "شغّل نموذجًا على بيانات زراعية مرخصة، وقس المخرج وخط الأساس، ووثّق مراجعة مختص للتوصيات المؤثرة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3047,7 +3145,7 @@
       "status": "OPEN",
       "acceptance": "اختبر نموذج مصنع بمعزل عن التشغيل الحقيقي، وقارن الجودة أو زمن الاستجابة واستهلاك الطاقة قبل وبعد، ووثّق حدود البيانات.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3061,7 +3159,7 @@
       "status": "OPEN",
       "acceptance": "تحقق من المصدر الرسمي وحداثته، واختبر رحلة توجيه بمستند اصطناعي، ورفض تخزين أو مشاركة المحتوى الصحي دون إذن، وتوجيه طلب التشخيص القطعي إلى المختص.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3075,7 +3173,7 @@
       "status": "OPEN",
       "acceptance": "قدّم رحلة سياحية قابلة للاستخدام بمواعيد ومراجع مؤكدة وحقوق للمحتوى، واختبر وضوحها بالعربية ولغة ثانية.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3089,7 +3187,7 @@
       "status": "OPEN",
       "acceptance": "اختبر الوصول المصرح ورفض حساب آخر، وتحويل فكرة تجريبية إلى نموذج بنتائج وتوثيق حقوق وإذن العرض.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3103,7 +3201,7 @@
       "status": "OPEN",
       "acceptance": "اعرض مراجع بإصدار وتاريخ وترخيص، وجرّب مجموعة استرجاع مع تصحيح أخطاء. قيّم Karnak أو بديلًا بعد إثبات التوافر والترخيص والجودة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3117,7 +3215,7 @@
       "status": "OPEN",
       "acceptance": "استأنف تجربة محفوظة وحوّلها إلى تطبيق أو تقرير جدوى منضبط، بأدلة الكود والاختبارات والأمان والتكلفة والأثر وموافقة المالك قبل العرض.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3131,22 +3229,7 @@
       "status": "OPEN",
       "acceptance": "في عينة اصطناعية وبيئة معزولة، أثبت منع تسرب وعزل مستخدمين وتنبيه احتيال واختبار استجابة ونسخ احتياطي واستعادة.",
       "orders": [
-        "ORD-036"
-      ],
-      "evidence": [
-        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
-      ]
-    },
-    {
-      "id": "EGY-CLOUD-PORTABILITY",
-      "source": "ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 20",
-      "requirement": "خريطة اعتماد وخروج لجميع خدمات زوكا السحابية المخططة، مع ملكية الكود والبيانات والتشغيل وتقليل الاعتماد على مزود واحد.",
-      "owner": "هندسة البنية التحتية",
-      "status": "OPEN",
-      "acceptance": "اربط كل مجموعة تشغيل بدليل قابل للنقل، واختبر تصديرًا واستعادة ومسار رجوع قبل ترحيل أي خدمة حالية.",
-      "orders": [
-        "ORD-035",
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3160,7 +3243,7 @@
       "status": "OPEN",
       "acceptance": "أنشئ جرد إصدارات وتراخيص وتعهدات إعادة التقديم لكل اعتماد، مع قرار موثق للحزم غير الملائمة تجاريًا.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3174,7 +3257,7 @@
       "status": "OPEN",
       "acceptance": "في مختبر معزول، احسب السعة والفصل ومقاومة تعطل خدمة واحدة، وطابق نسخة خارجية مشفّرة باختبار استعادة وزمن وفقد بيانات موثق.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3188,11 +3271,13 @@
       "status": "OPEN",
       "acceptance": "اعرض جرد المزودين وحقوقهم والتكلفة قبل أي شراء، واختبر تطبيقًا ونسخة احتياطية واستعادة واستئناف عامل في المختبر. قيّد أثر التبعية الحالية لـn8n في WebSpaceKit.",
       "orders": [
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037",
+        "ORD-038"
       ],
       "evidence": [
-        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101",
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430913357"
       ]
     },
     {
@@ -3203,23 +3288,8 @@
       "status": "OPEN",
       "acceptance": "أنتج صوتًا عربيًا وملف فيديو قابلين للتشغيل في البيئة المعزولة، وأثبت مسار التنفيذ وعدم استدعاء أي مزود خارجي لمعالجة الصوت أو الفيديو في هذا الاختبار؛ سجّل الجودة والوقت والتكلفة.",
       "orders": [
-        "ORD-035",
-        "ORD-036"
-      ],
-      "evidence": [
-        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
-      ]
-    },
-    {
-      "id": "EGY-INFRA-PROVIDERS",
-      "source": "ZOOKA_EGYPT_NATIONAL_MASTER_PLAN / 24",
-      "requirement": "جرد وقراءة آمنة للموارد والاستهلاك والفوترة عبر Hostinger وHetzner وسائر الموصلات الرسمية المؤهلة، مع مسار اعتماد لصيانة مفوضة.",
-      "owner": "موصلات البنية التحتية",
-      "status": "IN_PROGRESS",
-      "acceptance": "أثبت قراءة من حساب مخول لكل مزود وعزل الحسابات. اختبر رفض الشراء والحذف والترحيل بلا إذن ومراجعة تكلفة وخطة تراجع.",
-      "orders": [
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3233,7 +3303,7 @@
       "status": "OPEN",
       "acceptance": "أثبت منطقة فعلية وموافقة وإقامة واختبار استعادة مع عينة غير حساسة، وراجع قواعد خروج البيانات والنسخ الاحتياطية.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3247,8 +3317,8 @@
       "status": "OPEN",
       "acceptance": "تحقق من صفحة رسمية وتاريخ وأهلية وشروط لكل فرصة؛ اعرض المستندات على المالك مع تحديد شروط الحصص والحقوق والالتزامات قبل أي قبول.",
       "orders": [
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3262,7 +3332,7 @@
       "status": "OPEN",
       "acceptance": "أثبت ملاءمة الجهة والمستند والقرار. يُسجّل قبول الشراكة أو الترخيص فقط عند صدور إثبات رسمي.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3276,7 +3346,7 @@
       "status": "OPEN",
       "acceptance": "راجع الحقول العشرين ونسخة النموذج القابلة للتجربة أو أسباب عدم الجدوى، ثم وثّق موافقة المالك قبل التقديم الخارجي.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3290,7 +3360,7 @@
       "status": "OPEN",
       "acceptance": "قس عينة مجمعة من مصدر محدد بمدة وتعريف وفجوات واضحة، وطابق النتائج بالأحداث الفعلية دون الادعاء بوفورات غير مثبتة.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3304,7 +3374,7 @@
       "status": "OPEN",
       "acceptance": "اربط كل ادعاء قانوني بقرار أو سجل رسمي، وراجع فصل الأصول وحماية الملكية الفكرية ونطاق استخدام البريد الإداري.",
       "orders": [
-        "ORD-036"
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -3318,8 +3388,8 @@
       "status": "IN_PROGRESS",
       "acceptance": "طابق المراحل والمخرجات والجهة المسؤولة والأدلة ونقاط الاستئناف في السجل الموحّد، ثم تحقق من بوابات مرحلة تلو أخرى.",
       "orders": [
-        "ORD-035",
-        "ORD-036"
+        "ORD-036",
+        "ORD-037"
       ],
       "evidence": [
         "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430604101"
@@ -4263,7 +4333,7 @@
       "detail": "سُجّل خادم Hostinger MCP الرسمي في إعداد Codex. انتهت مهلة جلسة OAuth دون اكتمال التفويض، ولم تُثبت قراءة موارد الحساب.",
       "next": "أعد جلسة التفويض من متصفح الجهاز الذي يستقبل الرجوع المحلي، ثم اختبر جرد القراءة فقط في الحساب المصرح به. لاحقًا راجع Hetzner بالطريقة الرسمية.",
       "requirementIds": [
-        "EGY-INFRA-PROVIDERS",
+        "VIS-HOSTING-CONNECTORS",
         "EGY-CLOUD-LAB"
       ],
       "evidence": [
@@ -4287,10 +4357,24 @@
       ],
       "sha": "06faa914432886a93d84433ae4a060e97d3c8e78",
       "change": 511
+    },
+    {
+      "id": "CHK-NAMECHEAP-OFFER",
+      "owner": "مقارنة المزودين والمالية",
+      "status": "BLOCKED",
+      "detail": "تأكد السعر العام لسنة أولى 2042.93 دولار لخادم Dual EPYC 7313. طلبت صفحة الدفع تسجيل دخول المالك قبل كشف مبلغ الحساب النهائي. لا يوجد شراء أو تحويل إنتاج.",
+      "next": "تحقق من إجمالي الحساب وشروط استضافة العملاء وDDoS والنسخ والاستبدال، واطلب اعتماد المالك للمبلغ النهائي قبل الحجز.",
+      "requirementIds": [
+        "EGY-CLOUD-LAB",
+        "VIS-SERVER-MANAGEMENT"
+      ],
+      "evidence": [
+        "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7430913357"
+      ]
     }
   ],
   "nationalPlan": {
-    "orderId": "ORD-036",
+    "orderId": "ORD-037",
     "mission": "docs/registry/EGYPT_NATIONAL_MISSION.md",
     "publicServiceInventory": "docs/registry/EGYPT_INTEGRATIONS_REGISTRY.json",
     "cloudRoadmap": "docs/registry/SOVEREIGN_CLOUD_ROADMAP.md",
@@ -4317,7 +4401,7 @@
         "section": 4,
         "requirementIds": [
           "EGY-DIGITAL-REFERRALS",
-          "EGY-GOV-AUTHORIZED"
+          "VIS-GOV-INTEGRATIONS"
         ]
       },
       {
@@ -4407,14 +4491,14 @@
       {
         "section": 19,
         "requirementIds": [
-          "EGY-GOV-AUTHORIZED",
+          "VIS-GOV-INTEGRATIONS",
           "EGY-CITIZEN-DEFENSE"
         ]
       },
       {
         "section": 20,
         "requirementIds": [
-          "EGY-CLOUD-PORTABILITY"
+          "VIS-PROVIDER-INDEPENDENCE"
         ]
       },
       {
@@ -4439,7 +4523,7 @@
       {
         "section": 24,
         "requirementIds": [
-          "EGY-INFRA-PROVIDERS"
+          "VIS-HOSTING-CONNECTORS"
         ]
       },
       {
@@ -4457,7 +4541,7 @@
       {
         "section": 27,
         "requirementIds": [
-          "EGY-GOV-AUTHORIZED",
+          "VIS-GOV-INTEGRATIONS",
           "EGY-NATIONAL-PARTNERSHIPS"
         ]
       },
@@ -4483,14 +4567,14 @@
         "section": 31,
         "requirementIds": [
           "EGY-MISSION-GOVERNANCE",
-          "EGY-GOV-AUTHORIZED",
+          "VIS-GOV-INTEGRATIONS",
           "EGY-LEGAL-IDENTITY"
         ]
       },
       {
         "section": 32,
         "requirementIds": [
-          "EGY-GOV-AUTHORIZED",
+          "VIS-GOV-INTEGRATIONS",
           "EGY-PHASE-ACCEPTANCE"
         ]
       },

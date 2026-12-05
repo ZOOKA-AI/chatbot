@@ -37,7 +37,16 @@ describe("Egypt national phase 0", () => {
         expect(byId.get(id)).toContain(nationalPlan.orderId);
       }
     }
-    expect(byId.get("ADD-REGISTRY-RESUME")).toContain("ORD-035");
+    expect(byId.get("ADD-REGISTRY-RESUME")).toContain("ORD-036");
+    expect(byId.get("VIS-GOV-INTEGRATIONS")).toEqual([
+      "ORD-036",
+      nationalPlan.orderId,
+    ]);
+    expect(byId.get("EGY-CLOUD-LAB")).toContain("ORD-038");
+    expect(
+      new Set(registry.orders.map((order: { id: string }) => order.id)).size
+    ).toBe(registry.orders.length);
+    expect(byId.size).toBe(requirements.length);
   });
 
   it("publishes only documented public sources in the initial catalogue", () => {

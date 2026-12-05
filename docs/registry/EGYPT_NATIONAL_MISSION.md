@@ -9,7 +9,7 @@
 | ZOOKA EGYPT | رحلة خدمة مصرية ميسّرة من الاستعلام إلى الوصول للجهة المختصة | `EGY-CITIZEN-ACCESS` |
 | ZOOKA EGYPT RADAR | سجل احتياجات موثق للمحافظات الـ27، يفرّق بين الحضر والريف والحدود | `EGY-RADAR-27` |
 | ZOOKA DIGITAL EGYPT | دليل خدمات يبيّن حالة التحقق ويصل إلى المصدر الرسمي | `EGY-DIGITAL-REFERRALS` |
-| ZOOKA GOV CONNECT | تكامل صادر له إذن رسمي، مع دليل رفض العملية عند غياب التفويض | `EGY-GOV-AUTHORIZED` |
+| ZOOKA GOV CONNECT | تكامل صادر له إذن رسمي، مع دليل رفض العملية عند غياب التفويض | `VIS-GOV-INTEGRATIONS` |
 | ZOOKA NATIONAL BRAIN | إجابة تسترجع مراجع مصرية مرخصة وتبيّن مصدر كل استنتاج | `EGY-NATIONAL-KNOWLEDGE` |
 | ZOOKA NATIONAL KNOWLEDGE | بيانات ودراسات بإصدارات وتواريخ وتراخيص واضحة | `EGY-NATIONAL-KNOWLEDGE` |
 | ZOOKA INNOVATION LAB | نموذج مجرّب لأولوية محلية مع تقرير جدوى | `EGY-NATIONAL-FACTORY` |
