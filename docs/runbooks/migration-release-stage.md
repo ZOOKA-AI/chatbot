@@ -15,11 +15,17 @@ Schema changes are released separately from code. A Vercel deploy never runs DDL
 5. **Verify.** The workflow re-plans after applying; the issue is closed by hand with the run link.
 
 `pending/0075_fk_indexes.sql` targets the audited production schema and is skipped by the
-self-hosted runner. The production workflow applies its statements individually in autocommit;
-do not use a transaction-wrapping runner. An interrupted concurrent build can leave an invalid
-index: inspect `pg_index.indisvalid` and drop any invalid index concurrently before retrying,
-because `IF NOT EXISTS` does not repair it. Re-run the FK/index audit before and after applying
-to detect schema changes or already-covered keys; the plan cannot detect index-only migrations.
+self-hosted runner. With a catalog-readable connection to the intended database, run
+`node scripts/release/migration-plan.mjs --preflight-fk-indexes`. This read-only snapshot reports
+all 37 targets and exits nonzero for missing tables, columns, FKs, incompatible names or
+invalid matching indexes. A valid, live, ready, nonpartial B-tree with the FK columns as its
+leading keys (not just `INCLUDE` columns) already covers the FK; the name can differ.
+
+Only the separately approved apply path executes DDL. It checks the whole batch before the
+first write, builds uncovered indexes individually in autocommit, and checks validity after
+each build. After interruption, inventory again. Completed indexes are skipped. If a build
+left an invalid index, stop: verify its exact identity, definition and dependencies with the
+DB operator. Removal or rebuilding requires separate approval; the runner never drops it.
 
 ## `/api/admin/migrate`
 

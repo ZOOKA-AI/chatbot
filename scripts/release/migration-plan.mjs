@@ -13,6 +13,7 @@
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
+import { applyFkIndexes, FK_INDEX_FILE, parseFkIndexes, preflightFkIndexes, requireCompatible } from "./fk-index-preflight.mjs";
 
 const DIR = "lib/db/migrations";
 const url = process.env.DATABASE_URL;
@@ -77,21 +78,31 @@ async function plan(label) {
 }
 
 try {
-  await plan("Plan (read-only)");
+  if (process.argv.includes("--preflight-fk-indexes")) {
+    if (applyArg !== -1) throw new Error("Read-only FK preflight cannot be combined with --apply");
+    const targets = parseFkIndexes(readFileSync(resolveFile(FK_INDEX_FILE), "utf8"));
+    const rows = await preflightFkIndexes(sql, targets);
+    console.table(rows.map(({ table, columns, name, status, index }) => ({ table, columns: columns.join(","), name, status, index })));
+    requireCompatible(rows);
+  } else {
+    await plan("Plan (read-only)");
+  }
   if (toApply.length) {
     for (const name of toApply) {
       const file = resolveFile(name);
-      const statements = readFileSync(file, "utf8")
+      const contents = readFileSync(file, "utf8");
+      if (file === resolveFile(FK_INDEX_FILE)) {
+        const { covered, attempted } = await applyFkIndexes(sql, parseFkIndexes(contents));
+        console.log(`Verified ${name}: ${covered} already covered; ${attempted} build statement(s) issued.`);
+        continue;
+      }
+      const statements = contents
         .split("--> statement-breakpoint")
         .map((s) => s.trim())
         .filter(Boolean);
-      if (name.replace(/^lib\/db\/migrations\//, "") === "pending/0075_fk_indexes.sql") {
-        for (const statement of statements) await sql.unsafe(statement);
-      } else {
-        await sql.begin(async (tx) => {
-          for (const statement of statements) await tx.unsafe(statement);
-        });
-      }
+      await sql.begin(async (tx) => {
+        for (const statement of statements) await tx.unsafe(statement);
+      });
       console.log(`Applied ${name} (${statements.length} statement(s)).`);
     }
     await plan("Plan after apply");
