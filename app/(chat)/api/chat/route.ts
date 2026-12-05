@@ -891,8 +891,8 @@ async function POSTImpl(request: Request) {
             organizationId: workspaceContext.organizationId,
             userId: session.user.id,
           }),
-          createDocument: createDocument({ session, dataStream }),
-          updateDocument: updateDocument({ session, dataStream }),
+          createDocument: createDocument({ session, dataStream, requestSignal: request.signal, requestText: routingText }),
+          updateDocument: updateDocument({ session, dataStream, requestSignal: request.signal, requestText: routingText }),
           requestSuggestions: requestSuggestions({ session, dataStream }),
           searchWeb: createWebSearch({
             userId: session.user.id,

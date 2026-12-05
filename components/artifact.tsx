@@ -19,7 +19,6 @@ import { textArtifact } from "@/artifacts/text/client";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document, Vote } from "@/lib/db/schema";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { fetcher } from "@/lib/utils";
 import { ArtifactActions } from "./artifact-actions";
 import { ArtifactCloseButton } from "./artifact-close-button";
 import { ArtifactMessages } from "./artifact-messages";
@@ -43,6 +42,7 @@ export type UIArtifact = {
   kind: ArtifactKind;
   content: string;
   isVisible: boolean;
+  error?: string;
   status: "streaming" | "idle";
   boundingBox: {
     top: number;
@@ -98,12 +98,18 @@ function PureArtifact({
   const {
     data: documents,
     isLoading: isDocumentsFetching,
+    error: documentReadError,
     mutate: mutateDocuments,
   } = useSWR<Document[]>(
     artifact.documentId !== "init" && artifact.status !== "streaming"
       ? `/api/document?id=${artifact.documentId}`
       : null,
-    fetcher
+    async (url: string) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) throw new Error("document_readback_failed");
+      return response.json();
+    },
+    { errorRetryCount: 1 }
   );
 
   const [mode, setMode] = useState<"edit" | "diff">("edit");
@@ -113,7 +119,7 @@ function PureArtifact({
   const { open: isSidebarOpen } = useSidebar();
 
   useEffect(() => {
-    if (documents && documents.length > 0) {
+    if (artifact.status !== "streaming" && documents && documents.length > 0 && documents.at(-1)?.id === artifact.documentId) {
       const mostRecentDocument = documents.at(-1);
 
       if (mostRecentDocument) {
@@ -122,10 +128,11 @@ function PureArtifact({
         setArtifact((currentArtifact) => ({
           ...currentArtifact,
           content: mostRecentDocument.content ?? "",
+          error: mostRecentDocument.content?.trim() ? undefined : "document_empty",
         }));
       }
     }
-  }, [documents, setArtifact]);
+  }, [documents, artifact.documentId, artifact.status, setArtifact]);
 
   useEffect(() => {
     mutateDocuments();
@@ -244,13 +251,12 @@ function PureArtifact({
    */
 
   const isCurrentVersion =
-    documents && documents.length > 0
+    artifact.status !== "streaming" && documents && documents.length > 0
       ? currentVersionIndex === documents.length - 1
       : true;
 
   const { width: windowWidth, height: windowHeight } = useWindowSize();
-  // Same breakpoint as the sidebar: below 1024px the artifact opens full screen
-  // instead of squeezing a 400px chat column next to it.
+  // On small screens the user-opened editor is a bottom panel; chat remains reachable.
   const isMobile = windowWidth ? windowWidth < 1024 : false;
 
   const artifactDefinition = artifactDefinitions.find(
@@ -272,10 +278,16 @@ function PureArtifact({
 
   return (
     <AnimatePresence>
+      {!artifact.isVisible && artifact.documentId !== "init" && (
+        <button type="button" className="fixed end-3 top-16 z-40 max-w-[75vw] truncate rounded border bg-background p-2 text-sm"
+          onClick={() => setArtifact((current) => ({ ...current, isVisible: true }))}>
+          {artifact.title} — {artifact.status === "streaming" ? "جارٍ الإنشاء / Generating" : artifact.error ? "NOT_VERIFIED" : "فتح / Open"}
+        </button>
+      )}
       {artifact.isVisible && (
         <motion.div
           animate={{ opacity: 1 }}
-          className="fixed top-0 left-0 z-50 flex h-dvh w-dvw flex-row bg-transparent"
+          className="pointer-events-none fixed top-0 left-0 z-50 flex h-dvh w-dvw flex-row bg-transparent"
           data-testid="artifact"
           exit={{ opacity: 0, transition: { delay: 0.4 } }}
           initial={{ opacity: 1 }}
@@ -371,8 +383,8 @@ function PureArtifact({
                 ? {
                     opacity: 1,
                     x: 0,
-                    y: 0,
-                    height: windowHeight,
+                    y: Math.round((windowHeight ?? 800) * 0.45),
+                    height: Math.round((windowHeight ?? 800) * 0.55),
                     width: windowWidth ? windowWidth : "calc(100dvw)",
                     borderRadius: 0,
                     transition: {
@@ -401,7 +413,7 @@ function PureArtifact({
                     },
                   }
             }
-            className="fixed flex h-dvh flex-col overflow-y-scroll border-zinc-200 bg-background md:border-l dark:border-zinc-700 dark:bg-muted"
+            className="pointer-events-auto fixed top-0 left-0 flex h-dvh flex-col overflow-y-scroll border-zinc-200 bg-background md:border-l dark:border-zinc-700 dark:bg-muted"
             exit={{
               opacity: 0,
               scale: 0.5,
@@ -435,6 +447,21 @@ function PureArtifact({
             <div className="flex flex-row items-start justify-between p-2">
               <div className="flex flex-row items-start gap-4">
                 <ArtifactCloseButton />
+                <button type="button" disabled={!artifact.content.trim() || artifact.status === "streaming"}
+                  onClick={() => {
+                    const link = window.document.createElement("a");
+                    const url = URL.createObjectURL(new Blob([artifact.content], { type: "text/plain;charset=utf-8" }));
+                    link.href = url;
+                    link.download = `zooka-${artifact.error ? "unverified-draft" : "document"}.${artifact.kind === "sheet" ? "csv" : artifact.kind === "text" ? "md" : "txt"}`;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}>تنزيل / Download</button>
+                {artifact.status === "streaming" && (
+                  <button type="button" onClick={() => {
+                    stop();
+                    setArtifact((current) => ({ ...current, status: "idle", error: "document_cancelled_not_verified" }));
+                  }}>إلغاء / Cancel</button>
+                )}
 
                 <div className="flex flex-col">
                   <div className="font-medium">{artifact.title}</div>
@@ -454,7 +481,9 @@ function PureArtifact({
                       )}`}
                     </div>
                   ) : (
-                    <div className="mt-2 h-3 w-32 animate-pulse rounded-md bg-muted-foreground/20" />
+                    <div role="status" className="text-muted-foreground text-sm">
+                      {artifact.status === "streaming" ? "جارٍ الإنشاء / Generating" : "NOT_VERIFIED"}
+                    </div>
                   )}
                 </div>
               </div>
@@ -470,6 +499,12 @@ function PureArtifact({
               />
             </div>
 
+            {(artifact.error || documentReadError) && (
+              <div role="alert" className="p-3 text-sm text-destructive">
+                NOT_VERIFIED — تعذر تأكيد حفظ المستند. المحتوى الجزئي ليس مستندًا مكتملًا.
+                <button type="button" onClick={() => mutateDocuments()}>إعادة قراءة المحفوظ / Read saved copy</button>
+              </div>
+            )}
             <div className="h-full max-w-full! items-center overflow-y-scroll bg-background dark:bg-muted">
               <artifactDefinition.content
                 content={
