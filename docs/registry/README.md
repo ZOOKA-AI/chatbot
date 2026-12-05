@@ -1,24 +1,32 @@
-# ZOOKA unified master registry
+# سجل تنفيذ أوامر المالك
 
-`acceptance.json` is the single, permanent list of every owner order and every acceptance requirement. Issue **#344** is the live log of checkpoints and evidence. Together they replace conversation memory.
+- تجمع الملفات أدناه نطاق العمل وشروط القبول حسب معرّفات ثابتة. يحمل [سجل القيادة #344](https://github.com/ZOOKA-AI/platform/issues/344) التوزيع الفعلي، وتأكيد الاستلام، وآخر الأدلة والعوائق. ملف المستودع يحدد المتطلبات، وسجل القيادة يحفظ سير التنفيذ بين الإصدارات.
+- يشمل النطاق المخطط الشامل بطبقاته الثلاث عشرة، حزم المهارات المصرح بها، الأمرين 9.0 و10.0 وفق المراجع المتاحة، والتكليفات اللاحقة. يعمل [سجل التنفيذ التاريخي](../engineering/EXECUTION_LEDGER.md) و[معايير القبول القائمة](../product/ACCEPTANCE-CRITERIA.md) كمراجع للأدلة السابقة. تبقى حالة أي قدرة لم يثبت قبولها مفتوحة.
+- جُمعت المتطلبات من الأوامر الظاهرة في المحادثة، والمخطط، وحزم المهارات، والنص المرفق ومراجع المشروع. المرفق يحتوي على مقاطع متكررة وأجزاء JSON ناقصة. حُفظت المتطلبات المقروءة في صفوف قابلة للاختبار. أي تكليف تاريخي لا يظهر نصه الأصلي يُتتبّع عن طريق #344، وتبقى تغطيته قابلة للمراجعة عند ظهور المصدر.
 
-## Start of every session or automated run (every agent)
+ملف [acceptance.json](acceptance.json) يجمع 205 شروط قبول ومعرّفاتها، وفهرس 34 أمرًا، و43 إحالة تاريخية تحفظ نص الشرط والاختبار الأصليين، ونقاط الاستئناف وأدلتها. تحفظ خانة `historicalCrosswalk` أصل الإحالات، وتبقى الحالة التنفيذية في خانة `requirements` وحدها.
 
-1. Read `docs/registry/acceptance.json`, then the latest comments on #344.
-2. Pick only a requirement whose `owner` is you and whose `status` is not `DONE`. Do not redo `DONE` work.
-3. If you need a requirement owned by another agent, comment on #344 first. Never run it in parallel.
-4. When you finish a step, add the evidence (PR, commit, deployment, test run, #344 comment) to `evidence` and change `status` in the same PR. Post a checkpoint on #344.
+يحتفظ الفهرس التاريخي بصياغة المصادر. الحصر الحالي مبني على معرّفات الحزمتين المتاحة في المصدر، ويضم 47 مهارة في الحزمة العامة و31 مهارة في حزمة الذكاء والأمان.
 
-## Rules
+## الاستئناف
 
-- **Statuses:**
-  - `DONE` needs at least one evidence link and a named test.
-  - `BLOCKED` names its blocker.
-  - `NEEDS_VERIFICATION` means it was claimed earlier and has to be re-proven before it counts.
-  - `ONGOING` is a standing rule that never closes.
-- **Orders are additive:** a new owner order gets a new `ORD-…` id and new or updated `REQ-…` items. It cancels an earlier order only when the owner says so explicitly, and that is recorded on the order.
-- **Repeated requirements are merged** into one `REQ` that lists every order it came from. No capability is dropped.
-- **Constraints apply to every requirement:** budget, no purchases, no secrets, no fake evidence, isolation and the rest of the `constraints` list.
-- The automation keeps running until every requirement is `DONE` (or `ONGOING`) with evidence, and control has been handed to ZOOKA's own engines (REQ-018, REQ-019).
+1. اقرأ هذا الملف وآخر رسائل #344 عند بدء جلسة أو مهمة مجدولة. ابحث عن معرّف المطلب وراجع التوزيع القائم وآخر قبول مثبت.
+2. التزم بالمسار الذي تسلمه وكيل متاح بالفعل. سجّل موافقته الفعلية، الاعتماديات، SHA، الأدلة والتكلفة الفعلية في #344؛ وحدث ملف نقاط الاستئناف عند تحقق نتيجة أو ظهور عائق مؤثر. تابع العمل المستقل عندما يتوقف مسار على جهة خارجية.
+3. احجز تكلفة العمليات المدفوعة قبل التنفيذ وراعِ السقف الداخلي المشترك البالغ 50 دولارًا شهريًا وميزانية العميل المنفصلة. سجّل الحجز والتسوية بعد التنفيذ. حافظ على إيقاف الطوارئ والتفويض الأدنى وعزل المستأجرين وحقوق العملاء.
+4. تحقق من الالتزام الأخير ومراجعة مستقلة وفحوص الفرع المطلوبة وقبول الوظيفة فعليًا قبل الدمج والترقية. تحقق من SHA والإصدار وصحة المسار على النطاق بعد النشر. استخدم الحسابات والخدمات المصرح بها فقط، وحافظ على حماية الفروع والموافقات القانونية.
+5. أضف التكليف الجديد إلى المعرّف القائم إذا كان يكرر القدرة، وأضف معرّفًا جديدًا للقبول الإضافي. احتفظ بمصادر الأوامر القديمة. إلغاء مطلب أو تغيير تفويضه يحتاج نصًا صريحًا من المالك في سجل القيادة.
+6. يبقى تشغيل المتابعة قائمًا حتى تحقق شروط القبول وتنتقل المسؤولية لمحركات زوكا بعد اختبار الاستمرار. أي عملية تتطلب هوية أو صلاحية أو توقيعًا قانونيًا تبقى بانتظار صاحب الصلاحية، ويستمر العمل المصرح به في المسارات الأخرى.
 
-`tests/unit/master-registry.test.ts` fails the gate if the file breaks these rules.
+تحافظ المتابعة على فصل ميزانيات الإعلانات والعملاء وعلى عزل حسابات زوكا عن حسابات Royal Haroon. تبقى القرارات التقنية والأمنية المحجوزة للمالك معه، ويحتاج استخدام بيانات التدريب إلى تفويض صريح. خريطة الأوامر السابقة تحفظ أصل الدليل، وتنتقل حالة القبول إلى هذا السجل فقط عند تحقق الاختبار المعتمد.
+
+## دليل الحالة
+
+| الحالة | معنى الحالة |
+| --- | --- |
+| `OPEN` | يحتاج تنفيذًا أو حصرًا أكثر دقة للأدلة القائمة |
+| `IN_PROGRESS` | مسار تنفيذ أو مراجعة قابل للمتابعة وله نقطة استئناف |
+| `BLOCKED` | الاعتمادية المحددة تمنع قبول هذا المطلب |
+| `TESTED` | اجتاز المطلب نطاق اختبار مسجلاً يمكن الرجوع إليه |
+| `VERIFIED_PRODUCTION` | توجد نتيجة قبول حية على نشر لهوية الإصدار المثبتة |
+
+تعني خانة `owner` دور المتابعة، أما تكليف شخص أو وكيل فيعتمد على إقرار الاستلام في #344. نتائج المحاكاة والاختبار المحلي ونجاح CI تؤخذ في حدودها. السجل في مستودع عام، وتُربط فيه الأدلة العامة المنقحة فقط. تحفظ الأسرار والملفات الخاصة وهويات العملاء في مساراتها المصرح بها.
