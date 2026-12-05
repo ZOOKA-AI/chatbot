@@ -112,6 +112,43 @@ describe("bounded read continuation", () => {
     });
     expect(progressGuard([declaredWrite], focused)).toBeNull();
   });
+  it("matches each parallel call to its own result, not just the tool name", () => {
+    const parallel = {
+      toolCalls: [
+        { toolName: "listGitHubRepos", toolCallId: "first" },
+        { toolName: "listGitHubRepos", toolCallId: "second" },
+      ],
+      toolResults: [
+        {
+          toolName: "listGitHubRepos",
+          toolCallId: "first",
+          output: { ok: true },
+        },
+      ],
+    };
+    expect(progressGuard([plan("pending"), parallel], focused)).toEqual(
+      stopped
+    );
+    expect(
+      progressGuard(
+        [
+          plan("pending"),
+          {
+            ...parallel,
+            toolResults: [
+              ...parallel.toolResults,
+              {
+                toolName: "listGitHubRepos",
+                toolCallId: "second",
+                output: { ok: true },
+              },
+            ],
+          },
+        ],
+        focused
+      )
+    ).toMatchObject({ toolChoice: "required" });
+  });
   it("never forces a write-only or empty set", () => {
     expect(progressGuard([], ["showTaskProgress"])).toBeNull();
     expect(progressGuard([plan("pending")], ["sendGmailMessage"])).toBeNull();

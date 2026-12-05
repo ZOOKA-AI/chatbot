@@ -6,8 +6,12 @@ import { classifyToolOutput } from "@/lib/ai/execution-status";
  * At most six continuation steps, inside the chat route's existing 16-step cap.
  */
 interface StepLike {
-  toolCalls?: ReadonlyArray<{ toolName?: string }>;
-  toolResults?: ReadonlyArray<{ toolName?: string; output?: unknown }>;
+  toolCalls?: ReadonlyArray<{ toolName?: string; toolCallId?: string }>;
+  toolResults?: ReadonlyArray<{
+    toolName?: string;
+    toolCallId?: string;
+    output?: unknown;
+  }>;
 }
 
 export const PROGRESS_TOOL = "showTaskProgress";
@@ -72,7 +76,16 @@ export function progressGuard(
   const last = names(lastStep);
   const results = lastStep.toolResults ?? [];
   // A missing result can be an approval request. Do not force any subsequent call.
-  if (last.some((name) => !results.some((r) => r.toolName === name))) {
+  if (
+    (lastStep.toolCalls ?? []).some(
+      (call) =>
+        !results.some(
+          (result) =>
+            result.toolName === call.toolName &&
+            (!call.toolCallId || result.toolCallId === call.toolCallId)
+        )
+    )
+  ) {
     return stop;
   }
   if (
