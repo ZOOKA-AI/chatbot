@@ -4031,12 +4031,13 @@
   "asOf": "2026-12-05",
   "production": {
     "url": "https://zooka-ai.com",
-    "sha": "06faa914432886a93d84433ae4a060e97d3c8e78",
-    "deployment": "dpl_2MjGyNzoqtdJ9GR22iu9FJphZQSL",
+    "sha": "0e718e4d61783dc4de9f3714e7df478bd9188493",
+    "deployment": "dpl_97hRtAbFGcxdpJaUntC5vjQzbuvC",
     "evidence": [
-      "https://github.com/ZOOKA-AI/platform/pull/511",
-      "https://vercel.com/zooka-ai1/chatbot/2MjGyNzoqtdJ9GR22iu9FJphZQSL",
-      "https://zooka-ai.com/developer"
+      "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7431101942",
+      "https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7431125141",
+      "https://vercel.com/zooka-ai1/chatbot/97hRtAbFGcxdpJaUntC5vjQzbuvC",
+      "https://zooka-ai.com/ping"
     ]
   },
   "checkpoints": [
