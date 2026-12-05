@@ -39,6 +39,21 @@ function authorize(request: Request) {
  * with the scheduler token. The work is capped by three numbers from the
  * environment (per organisation, global, batch) so an invocation always finishes.
  */
+/**
+ * One structured line per run, so the outcome of the daily cycle can be verified from runtime
+ * logs without reading the database. Ids and statuses only; no task payload or tool output.
+ */
+function logRun(outcome: string, detail: Record<string, unknown>) {
+  console.info(JSON.stringify({ msg: "scheduler.run", outcome, ...detail }));
+}
+
+function summarize(runs: unknown[]) {
+  return runs.map((run) => {
+    const value = (run ?? {}) as Record<string, unknown>;
+    return { ok: value.ok ?? null, taskId: value.taskId ?? null, error: value.error ?? null };
+  });
+}
+
 async function POSTHandler(request: Request) {
   if (!authorize(request)) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -65,12 +80,19 @@ async function POSTHandler(request: Request) {
       // evolution runs above still happened.
       result = { ran: false, reason: error.message };
     }
+    logRun("ok", {
+      evolution: evolution.map(({ organizationId, status, taskId }) => ({ organizationId, status, taskId })),
+      recovered: evolutionRecovery.length,
+      runs: summarize(evolutionRuns),
+      platformPass: (result as { ran?: boolean } | null)?.ran !== false,
+    });
     return Response.json(
       { result, evolution, evolutionRecovery, evolutionRuns },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    logRun("error", { error: message.slice(0, 200) });
     if (message === "platform_connection_required") {
       return Response.json(
         { error: "platform_connection_required", detail: "DATABASE_URL_PLATFORM is not configured." },
