@@ -2,10 +2,10 @@ import "server-only";
 
 import { paidGenerationEnabled, spendCapUsd } from "../paid-switch";
 import {
-  gatewayProviders,
   type GatewayCapability,
   type GatewayCost,
   type GatewayProvider,
+  gatewayProviders,
   type ModelOffer,
 } from "./providers";
 
@@ -21,7 +21,7 @@ import {
  * cloud provider. A paid provider additionally needs the operator switch on and this job approved.
  */
 
-export type RouteRequest = {
+export interface RouteRequest {
   capability: GatewayCapability;
   env?: Record<string, string | undefined>;
   /** The exact model the customer asked for, when they named one. */
@@ -39,30 +39,41 @@ export type RouteRequest = {
    * rules can be tested against providers that behave in specified ways rather than against the internet.
    */
   providers?: GatewayProvider[];
-};
+}
 
-export type RouteCandidate = {
+export interface RouteCandidate {
   providerId: string;
   modelId: string;
   tier: GatewayProvider["tier"];
   cost: GatewayCost;
   executable: boolean;
-};
+}
 
-export type RouteDecision = {
+export interface RouteDecision {
   capability: GatewayCapability;
   chosen: RouteCandidate | null;
   /** Every candidate that qualified, in the order it would be tried. */
   order: RouteCandidate[];
   refused: Array<{ providerId: string; modelId?: string; reason: string }>;
   /** The comparison the customer sees: provider, model, estimate. */
-  comparison: Array<{ providerId: string; modelId: string; usd: number | null; note: string }>;
+  comparison: Array<{
+    providerId: string;
+    modelId: string;
+    usd: number | null;
+    note: string;
+  }>;
   reason: string;
+}
+
+const TIER_ORDER: Record<GatewayProvider["tier"], number> = {
+  local: 0,
+  self_hosted: 1,
+  cloud: 2,
 };
 
-const TIER_ORDER: Record<GatewayProvider["tier"], number> = { local: 0, self_hosted: 1, cloud: 2 };
-
-export async function routeGeneration(request: RouteRequest): Promise<RouteDecision> {
+export async function routeGeneration(
+  request: RouteRequest
+): Promise<RouteDecision> {
   const env = request.env ?? process.env;
   const cap = spendCapUsd(env);
   const budget = request.budgetUsd ?? cap;
@@ -73,8 +84,8 @@ export async function routeGeneration(request: RouteRequest): Promise<RouteDecis
   const refused: RouteDecision["refused"] = [];
   const candidates: Array<RouteCandidate & { order: number }> = [];
 
-  const providers = (request.providers ?? gatewayProviders(env)).filter((provider) =>
-    provider.capabilities.includes(request.capability)
+  const providers = (request.providers ?? gatewayProviders(env)).filter(
+    (provider) => provider.capabilities.includes(request.capability)
   );
   if (providers.length === 0) {
     return {
@@ -94,7 +105,17 @@ export async function routeGeneration(request: RouteRequest): Promise<RouteDecis
       continue;
     }
     if (provider.paid && !paidAllowed) {
-      refused.push({ providerId: provider.id, reason: "paid_generation_disabled" });
+      refused.push({
+        providerId: provider.id,
+        reason: "paid_generation_disabled",
+      });
+      continue;
+    }
+    if (provider.paid && cap === 0) {
+      refused.push({
+        providerId: provider.id,
+        reason: "spending_limit_closed",
+      });
       continue;
     }
     if (provider.paid && !approved) {
@@ -106,11 +127,17 @@ export async function routeGeneration(request: RouteRequest): Promise<RouteDecis
     try {
       offers = await provider.listModels(request.capability, env);
     } catch (error) {
-      refused.push({ providerId: provider.id, reason: provider.classify(error) });
+      refused.push({
+        providerId: provider.id,
+        reason: provider.classify(error),
+      });
       continue;
     }
     if (offers.length === 0) {
-      refused.push({ providerId: provider.id, reason: "no_model_for_capability" });
+      refused.push({
+        providerId: provider.id,
+        reason: "no_model_for_capability",
+      });
       continue;
     }
 
@@ -119,23 +146,58 @@ export async function routeGeneration(request: RouteRequest): Promise<RouteDecis
       ? offers.filter((offer) => offer.id === request.requestedModel)
       : offers;
     if (request.requestedModel && usable.length === 0) {
-      refused.push({ providerId: provider.id, modelId: request.requestedModel, reason: "requested_model_not_offered" });
+      refused.push({
+        providerId: provider.id,
+        modelId: request.requestedModel,
+        reason: "requested_model_not_offered",
+      });
       continue;
     }
 
     const priced = usable
-      .map((offer) => ({ offer, cost: provider.estimate(offer, request.units ?? {}) }))
+      .map((offer) => ({
+        offer,
+        cost: provider.estimate(offer, request.units ?? {}),
+      }))
       .filter((entry) => {
         if (entry.cost.usd === null) {
-          refused.push({ providerId: provider.id, modelId: entry.offer.id, reason: "cost_unknown" });
+          refused.push({
+            providerId: provider.id,
+            modelId: entry.offer.id,
+            reason: "cost_unknown",
+          });
+          return false;
+        }
+        if (provider.paid && entry.cost.usd > cap) {
+          refused.push({
+            providerId: provider.id,
+            modelId: entry.offer.id,
+            reason: `over_cap:${cap}`,
+          });
+          return false;
+        }
+        if (provider.paid && committed + entry.cost.usd > cap) {
+          refused.push({
+            providerId: provider.id,
+            modelId: entry.offer.id,
+            reason: `run_limit_exceeded:${cap}`,
+          });
           return false;
         }
         if (entry.cost.usd > budget) {
-          refused.push({ providerId: provider.id, modelId: entry.offer.id, reason: `over_budget:${budget}` });
+          refused.push({
+            providerId: provider.id,
+            modelId: entry.offer.id,
+            reason: `over_budget:${budget}`,
+          });
           return false;
         }
         if (committed + entry.cost.usd > budget) {
-          refused.push({ providerId: provider.id, modelId: entry.offer.id, reason: `run_limit_exceeded:${budget}` });
+          refused.push({
+            providerId: provider.id,
+            modelId: entry.offer.id,
+            reason: `run_limit_exceeded:${budget}`,
+          });
           return false;
         }
         return true;
@@ -158,12 +220,16 @@ export async function routeGeneration(request: RouteRequest): Promise<RouteDecis
     if (preferred) {
       const aPref = a.providerId === preferred ? 0 : 1;
       const bPref = b.providerId === preferred ? 0 : 1;
-      if (aPref !== bPref) return aPref - bPref;
+      if (aPref !== bPref) {
+        return aPref - bPref;
+      }
     }
     return a.order - b.order || a.modelId.localeCompare(b.modelId);
   });
 
-  const ordered: RouteCandidate[] = candidates.map(({ order: _order, ...rest }) => rest);
+  const ordered: RouteCandidate[] = candidates.map(
+    ({ order: _order, ...rest }) => rest
+  );
   const chosen = ordered[0] ?? null;
 
   return {

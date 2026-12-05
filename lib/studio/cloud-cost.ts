@@ -1,9 +1,9 @@
 import "server-only";
 
-import { DEFAULT_SPEND_CAP_USD, paidGenerationEnabled, spendCapUsd } from "./paid-switch";
+import { paidGenerationEnabled, spendCapUsd } from "./paid-switch";
 import type { RunComfyModel } from "./runcomfy";
 
-export { paidGenerationEnabled, spendCapUsd };
+export { paidGenerationEnabled, spendCapUsd } from "./paid-switch";
 
 /**
  * The gate in front of billable inference.
@@ -24,11 +24,14 @@ export { paidGenerationEnabled, spendCapUsd };
 
 export type Env = Record<string, string | undefined>;
 
-export type SpendRequest = {
+export interface SpendRequest {
   organizationId: string;
   userId: string;
   capability: "image_generate" | "video_generate";
-  model: Pick<RunComfyModel, "modelId" | "basePriceUsd" | "priceUnit" | "pricingNote">;
+  model: Pick<
+    RunComfyModel,
+    "modelId" | "basePriceUsd" | "priceUnit" | "pricingNote"
+  >;
   /** How many outputs are being asked for, when the model bills per output. */
   outputs?: number;
   /** How many seconds of video, when the model bills per second. */
@@ -39,18 +42,16 @@ export type SpendRequest = {
   alreadyCommittedUsd?: number;
   /** The wallet, read from GET /v2/balance. Null means "did not check", which is not good enough. */
   balanceMicrodollars?: number | null;
-};
+}
 
-export type SpendDecision = {
+export interface SpendDecision {
   allowed: boolean;
   estimatedUsd: number | null;
   capUsd: number;
   /** What the customer is shown before approving. */
   display: string;
   refused: Array<{ check: string; reason: string }>;
-};
-
-const DEFAULT_CAP_USD = DEFAULT_SPEND_CAP_USD;
+}
 
 /**
  * Estimates cost from the documented pricing model: `base_price_usd` times the billing unit.
@@ -64,32 +65,48 @@ export function estimateCostUsd(
   units: { outputs?: number; seconds?: number } = {}
 ): number | null {
   const base = model.basePriceUsd;
-  if (base === null || !Number.isFinite(base) || base < 0) return null;
+  if (base === null || !Number.isFinite(base) || base < 0) {
+    return null;
+  }
   if (model.priceUnit === "output") {
     const count = Math.max(1, Math.floor(units.outputs ?? 1));
     return Number((base * count).toFixed(4));
   }
   if (model.priceUnit === "second") {
     const seconds = units.seconds;
-    if (!Number.isFinite(seconds) || (seconds ?? 0) <= 0) return null;
+    if (!Number.isFinite(seconds) || (seconds ?? 0) <= 0) {
+      return null;
+    }
     return Number((base * (seconds as number)).toFixed(4));
   }
   return null;
 }
 
-export function decideSpend(request: SpendRequest, env: Env = process.env): SpendDecision {
+export function decideSpend(
+  request: SpendRequest,
+  env: Env = process.env
+): SpendDecision {
   const cap = spendCapUsd(env);
-  const estimate = estimateCostUsd(request.model, { outputs: request.outputs, seconds: request.seconds });
+  const estimate = estimateCostUsd(request.model, {
+    outputs: request.outputs,
+    seconds: request.seconds,
+  });
   const refused: Array<{ check: string; reason: string }> = [];
 
   if (!paidGenerationEnabled(env)) {
-    refused.push({ check: "operator_switch", reason: "paid_generation_disabled" });
+    refused.push({
+      check: "operator_switch",
+      reason: "paid_generation_disabled",
+    });
   }
   if (!request.approvalReference || !request.approvalReference.trim()) {
     refused.push({ check: "approval", reason: "approval_required" });
   }
   if (estimate === null) {
     refused.push({ check: "estimate", reason: "cost_unknown" });
+  }
+  if (cap === 0) {
+    refused.push({ check: "cap", reason: "spending_limit_closed" });
   }
   if (estimate !== null && estimate > cap) {
     refused.push({ check: "cap", reason: `estimate_above_cap:${cap}` });
@@ -98,9 +115,15 @@ export function decideSpend(request: SpendRequest, env: Env = process.env): Spen
   if (estimate !== null && committed + estimate > cap) {
     refused.push({ check: "run_limit", reason: `run_limit_exceeded:${cap}` });
   }
-  if (request.balanceMicrodollars === null || request.balanceMicrodollars === undefined) {
+  if (
+    request.balanceMicrodollars === null ||
+    request.balanceMicrodollars === undefined
+  ) {
     refused.push({ check: "balance", reason: "balance_not_checked" });
-  } else if (estimate !== null && request.balanceMicrodollars < Math.ceil(estimate * 1_000_000)) {
+  } else if (
+    estimate !== null &&
+    request.balanceMicrodollars < Math.ceil(estimate * 1_000_000)
+  ) {
     refused.push({ check: "balance", reason: "insufficient_balance" });
   }
 
@@ -109,7 +132,13 @@ export function decideSpend(request: SpendRequest, env: Env = process.env): Spen
       ? "التكلفة غير معروفة لهذا النموذج، فلا يمكن عرض تقدير."
       : `التقدير ${estimate.toFixed(2)} دولار (${request.model.pricingNote ?? `${request.model.basePriceUsd} دولار لكل ${request.model.priceUnit === "second" ? "ثانية" : "مخرج"}`}). الحد المسموح ${cap.toFixed(2)} دولار.`;
 
-  return { allowed: refused.length === 0, estimatedUsd: estimate, capUsd: cap, display, refused };
+  return {
+    allowed: refused.length === 0,
+    estimatedUsd: estimate,
+    capUsd: cap,
+    display,
+    refused,
+  };
 }
 
 /**
@@ -126,8 +155,13 @@ export function approvalSummary(input: {
   estimateUsd: number | null;
 }) {
   const capability =
-    input.capability === "video_generate" ? "توليد فيديو بالذكاء الاصطناعي" : "توليد صورة بالذكاء الاصطناعي";
-  const cost = input.estimateUsd === null ? "تكلفة غير معروفة" : `${input.estimateUsd.toFixed(2)} دولار تقديرًا`;
+    input.capability === "video_generate"
+      ? "توليد فيديو بالذكاء الاصطناعي"
+      : "توليد صورة بالذكاء الاصطناعي";
+  const cost =
+    input.estimateUsd === null
+      ? "تكلفة غير معروفة"
+      : `${input.estimateUsd.toFixed(2)} دولار تقديرًا`;
   return {
     title: `${capability} — ${input.modelId}`,
     reason: `طلب ${capability} عبر RunComfy للنموذج ${input.modelId} بتكلفة ${cost}. الموافقة على هذه المهمة فقط.`,
