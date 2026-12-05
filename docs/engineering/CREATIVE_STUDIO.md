@@ -151,11 +151,15 @@ duration limits, and `ffprobe` for video inspection.
 
 ## What is verified, and what is not
 
-Verified by `scripts/acceptance/studio-acceptance.mjs` (40/40 on real files): upload with server-side
+An earlier run of `scripts/acceptance/studio-acceptance.mjs` verified (40/40 on real files): upload with server-side
 measurement, resize to 1080×1920, crop to 600×600, PNG download of 103,989 bytes, 9:16 render
 (45,894-byte MP4, H.264 1080×1920, 4.00 s, audio muxed), audio gain (AAC, 2.02 s), voiceover mix, 1:1
 render with title and fades (1080×1080 H.264), provider status telling the truth, generation refused
 with blockers, cross-tenant 404 on file/list/edit, and persistence across logout/login.
+
+The script now also uploads through the audio picker, plays the selected track, compares a private
+byte range with the original, and checks the selection in the video tab. Run it with an authorised
+test workspace to establish those results on a deployment; the earlier run does not cover them.
 
 Also verified: a real cutout whose downloaded corner alpha is 0 and centre is opaque, a non-commercial
 model refused with 403, 6.84 s of Arabic narration downloaded as AAC, and Latin text refused by the

@@ -1,6 +1,6 @@
 // Real studio acceptance: upload, edit, download, render an MP4, and check it with ffprobe.
 import { execFile } from "node:child_process";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { chromium } from "@playwright/test";
 
@@ -39,7 +39,7 @@ const signIn = async (target, email, password) => {
   await target.waitForURL((url) => !String(url).includes("/login"), { timeout: 30000 }).catch(() => {});
 };
 const uploadFile = async (path, mimeType) => {
-  const bytes = await (await import("node:fs/promises")).readFile(path);
+  const bytes = await readFile(path);
   const response = await context.request.post(`${BASE}/api/studio/assets`, {
     maxRedirects: 0,
     multipart: { file: { name: path.split("/").pop(), mimeType, buffer: bytes } },
@@ -59,8 +59,29 @@ try {
   const second = await uploadFile("/tmp/studio-b.png", "image/png");
   const secondId = second.body.asset?.id ?? null;
   check("a second image uploads", second.status === 201 && Boolean(secondId), `status ${second.status}`);
-  const audio = await uploadFile("/tmp/studio-audio.m4a", "audio/mp4");
-  check("a real audio file uploads", audio.status === 201, `status ${audio.status}`);
+  await page.goto(`${BASE}/workspace/studio`);
+  await page.getByRole("button", { name: "الصوت", exact: true }).click();
+  const original = await readFile("/tmp/studio-audio.m4a");
+  const [uploaded] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/studio/assets" && response.request().method() === "POST"),
+    page.getByLabel("إضافة صوت", { exact: true }).setInputFiles({ name: "studio-audio.m4a", mimeType: "application/octet-stream", buffer: original }),
+  ]);
+  const audio = { status: uploaded.status(), body: await uploaded.json() };
+  const track = audio.body.asset;
+  check("the file picker creates a ready M4A", audio.status === 201 && track?.status === "ready" && track.mimeType === "audio/mp4", `status ${audio.status}`);
+  const player = page.getByLabel("معاينة studio-audio.m4a", { exact: true });
+  await player.evaluate(element => element.play());
+  await page.waitForFunction(() => {
+    const element = document.querySelector("audio");
+    return element?.currentTime > 0.1;
+  }, undefined, { timeout: 10000 });
+  const durationPlayed = await player.evaluate(element => { element.pause(); return element.duration; });
+  check("the uploaded preview decodes the original two-second tone", Math.abs(durationPlayed - 2) < 0.1, `${durationPlayed}s`);
+  const part = await context.request.get(`${BASE}/api/studio/assets/${track.id}/file`, { headers: { Range: "bytes=0-15" } });
+  check("a seek reads exactly the requested private bytes", part.status() === 206 &&
+    part.headers()["content-range"] === `bytes 0-15/${original.length}` && (await part.body()).equals(original.subarray(0, 16)));
+  await page.getByRole("button", { name: "الفيديو", exact: true }).click();
+  check("the added soundtrack stays selected in video", (await page.getByRole("combobox", { name: "الصوت", exact: true }).inputValue()) === track.id);
 
   // 2. an edit produces a new asset with lineage, and it is a real PNG
   const edited = await api("/api/studio/edit", {
