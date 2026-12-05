@@ -111,6 +111,15 @@ export async function routeGeneration(
       });
       continue;
     }
+    if (
+      !Number.isFinite(budget) ||
+      budget < 0 ||
+      !Number.isFinite(committed) ||
+      committed < 0
+    ) {
+      refused.push({ providerId: provider.id, reason: "invalid_spend_budget" });
+      continue;
+    }
     if (provider.paid && cap === 0) {
       refused.push({
         providerId: provider.id,
@@ -160,7 +169,11 @@ export async function routeGeneration(
         cost: provider.estimate(offer, request.units ?? {}),
       }))
       .filter((entry) => {
-        if (entry.cost.usd === null) {
+        if (
+          entry.cost.usd === null ||
+          !Number.isFinite(entry.cost.usd) ||
+          entry.cost.usd < 0
+        ) {
           refused.push({
             providerId: provider.id,
             modelId: entry.offer.id,

@@ -74,6 +74,36 @@ describe("cost is estimated from the documented pricing model", () => {
 });
 
 describe("nothing is spent unless all five conditions hold", () => {
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "invalid committed amount %s refuses instead of bypassing the run limit",
+    (value) => {
+      assert.equal(
+        decideSpend(request({ alreadyCommittedUsd: value }), FULL_ENV).allowed,
+        false
+      );
+    }
+  );
+
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "invalid wallet amount %s refuses admission",
+    (value) => {
+      assert.equal(
+        decideSpend(request({ balanceMicrodollars: value }), FULL_ENV).allowed,
+        false
+      );
+    }
+  );
+
+  test.each([Number.NaN, Number.POSITIVE_INFINITY])(
+    "invalid output count %s refuses admission",
+    (value) => {
+      assert.equal(
+        decideSpend(request({ outputs: value }), FULL_ENV).allowed,
+        false
+      );
+    }
+  );
+
   test("the shipped default spends nothing", () => {
     assert.equal(paidGenerationEnabled({}), false);
     const decision = decideSpend(request(), {});

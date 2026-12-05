@@ -129,6 +129,33 @@ const PAID_ON = { PAID_GENERATION_ENABLED: "true" };
 const APPROVED = { approvalReference: "approval-1" };
 
 describe("the ladder decides, in the owner's order", () => {
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "invalid provider estimate %s is not an eligible price",
+    async (value) => {
+      const decision = await routeGeneration({
+        capability: "image_generate",
+        env: PAID_ON,
+        providers: [runcomfy([offer("invalid-price", value)])],
+        ...APPROVED,
+      });
+      assert.equal(decision.chosen, null);
+    }
+  );
+
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "invalid committed spend %s cannot admit paid work",
+    async (value) => {
+      const decision = await routeGeneration({
+        capability: "image_generate",
+        env: PAID_ON,
+        alreadyCommittedUsd: value,
+        providers: [runcomfy()],
+        ...APPROVED,
+      });
+      assert.equal(decision.chosen, null);
+    }
+  );
+
   test.each(["0", "-1", "bad", "NaN", "Infinity", "", "   "])(
     "explicit %j cap cannot be overridden by a caller budget or zero estimate",
     async (value) => {

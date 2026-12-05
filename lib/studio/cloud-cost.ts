@@ -69,6 +69,9 @@ export function estimateCostUsd(
     return null;
   }
   if (model.priceUnit === "output") {
+    if (!Number.isFinite(units.outputs ?? 1)) {
+      return null;
+    }
     const count = Math.max(1, Math.floor(units.outputs ?? 1));
     return Number((base * count).toFixed(4));
   }
@@ -112,6 +115,9 @@ export function decideSpend(
     refused.push({ check: "cap", reason: `estimate_above_cap:${cap}` });
   }
   const committed = request.alreadyCommittedUsd ?? 0;
+  if (!Number.isFinite(committed) || committed < 0) {
+    refused.push({ check: "run_limit", reason: "invalid_committed_spend" });
+  }
   if (estimate !== null && committed + estimate > cap) {
     refused.push({ check: "run_limit", reason: `run_limit_exceeded:${cap}` });
   }
@@ -120,6 +126,11 @@ export function decideSpend(
     request.balanceMicrodollars === undefined
   ) {
     refused.push({ check: "balance", reason: "balance_not_checked" });
+  } else if (
+    !Number.isFinite(request.balanceMicrodollars) ||
+    request.balanceMicrodollars < 0
+  ) {
+    refused.push({ check: "balance", reason: "invalid_balance" });
   } else if (
     estimate !== null &&
     request.balanceMicrodollars < Math.ceil(estimate * 1_000_000)
