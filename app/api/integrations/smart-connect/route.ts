@@ -11,6 +11,18 @@ import { isOAuthProviderConfigured, isOAuthProviderId } from "@/lib/integrations
 import { APP_CONNECT, isAppConnectConfigured, isAppConnectProviderId } from "@/lib/integrations/oauth/app-connect";
 import { getIntegrationProviders, isWhatsAppConfigured } from "@/lib/integrations/providers";
 import { isTokenProviderId, TOKEN_PROVIDERS } from "@/lib/integrations/token-providers";
+import { INTEGRATION_PLAYBOOKS } from "@/lib/integrations/playbooks";
+
+/** The step-by-step guide shown inside the key dialog, so the customer never has to leave it. */
+function keyGuide(providerId: string) {
+  const playbook = INTEGRATION_PLAYBOOKS.find((entry) => entry.providerId === providerId);
+  if (!playbook) return null;
+  return {
+    credential: { ar: playbook.credentialAr, en: playbook.credentialEn },
+    prerequisites: playbook.prerequisites,
+    steps: playbook.steps,
+  };
+}
 
 /**
  * Providers the directory lists: the ones the agent relies on and the MCP connector first, then
@@ -82,6 +94,7 @@ async function GETImpl(request: Request) {
           descriptionAr: entry?.descriptionAr ?? null,
           category: entry?.category ?? "dev",
           tokenHint: tokenHint(providerId),
+          guide: keyGuide(providerId),
         };
       }),
       templates: { n8n: N8N_WEBHOOK_TEMPLATE, mcp: mcpClientTemplate(url.origin) },
