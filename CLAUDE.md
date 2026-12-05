@@ -1,8 +1,9 @@
 # ZOOKA-AI: standing instructions for every agent
 
-Read this first. It replaces repeated directives. Live task state, decisions and
-resume points live in issue **#344** (central registry), not here. **No secrets
-in this file or anywhere in the repository.**
+Read the [owner execution registry](docs/registry/README.md), its [acceptance list](docs/registry/acceptance.json),
+and [issue #344](https://github.com/ZOOKA-AI/platform/issues/344) at the start of each session.
+The versioned registry tracks acceptance requirements. Issue #344 tracks current assignments, evidence
+and resume points. Keep secrets out of the repository.
 
 ## Project
 - Product: ZOOKA-AI, an Arabic/English AI workspace (chat, agents, skills, studio, integrations).
@@ -11,13 +12,15 @@ in this file or anywhere in the repository.**
 - Stack: Next.js 16 (`cacheComponents: true`: pages that read cookies render inside `<Suspense>`), AI SDK v6, Drizzle, postgres.js, **Supabase PostgreSQL 17 = production** (proven 2026-11-30). Neon projects are legacy/idle: do not use, change or delete them.
 - Maps: `docs/ARCHITECTURE_MAP.md`, `docs/PROJECT_REGISTRY.md`, `docs/INTEGRATIONS.md`. Next.js rules: `AGENTS.md`.
 
-## Current phase (one at a time)
+## Historical release baseline
+
+Use the current assignments and priority in #344. Keep independent owner-authorized work moving in parallel.
 1. **Security closure**: #372, #352 (CodeQL decision by the owner), #362.
 2. **Workspace 3.0**: #360. Ten centers (Chat, Skills, Agents, Integrations, Studio, Projects, Automation, Usage, Settings, Admin); chat on top, center icons below; keep all 86 pages; `/studio` and `/workspace/studio` stay **separate**.
 3. **Skills engine**: #369 (catalog, merged), #370/#371. Acceptance: the owner types "افحص المنصة" on mobile and the ZOOKA agent picks the skills and tools and returns a real, evidenced report.
 4. Knowledge acquisition → 5. Infrastructure → 6. Live acceptance → 7. Release v1.0.0 (deferred until 1–3 pass live).
 
-Do not open new scope. Do not reopen a finished task without a newly proven defect.
+Record additional owner-authorized scope in the registry. Reopen a finished task only for a newly proven defect or an additional acceptance requirement.
 
 ## Authority
 Allowed without asking: fix bugs, refactor, branches and PRs, run tests, safe reversible migrations (tested on a disposable PostgreSQL first), integration fixes, merge **after gates**, deploy, roll back a confirmed failure.
@@ -41,7 +44,7 @@ Data loss · feature loss · secret exposure (chat, logs, GitHub, model context,
 - **Claude**: engineering lead, architecture, security, database, review, merge and deploy.
 - **Copilot**: code, UI, tests (assign `copilot-swe-agent[bot]`; its safety filter refuses security reviews, so route those elsewhere).
 - **Independent reviewer** (a separate agent with no context from the fix): security verification.
-- **Solas / Perplexity / n8n**: no direct channel from Claude. Assignments stay `AWAITING_AGENT_ACKNOWLEDGEMENT` in #344 until the owner relays them.
+- **Solas / Perplexity / n8n**: use an existing authorized connected channel for handoff when available. Keep the task `AWAITING_AGENT_ACKNOWLEDGEMENT` in #344 until the intended agent actually responds, and continue unblocked work.
 - Failover: detect the failure from logs, then checkpoint in #344, stop the conflicting run, reassign on the same branch, verify.
 
 ## Credits

@@ -45,9 +45,9 @@ export const CONNECTOR_STATE_LABELS: Record<ConnectorState, { ar: string; en: st
  * rows, token cards); the values are every spelling a model or a user has been seen to use.
  */
 const PROVIDER_ALIASES: Record<string, string[]> = {
-  github: ["github", "git_hub", "gh", "جيت_هب", "جيتهب"],
-  n8n: ["n8n", "n8n_io", "n8nio", "n8n_cloud"],
-  vercel: ["vercel", "فيرسل"],
+  github: ["github", "git_hub", "gh", "جيت_هب", "جيتهب", "جيت_هاب"],
+  n8n: ["n8n", "n8n_io", "n8nio", "n8n_cloud", "n8n_automation", "أتمتة_n8n"],
+  vercel: ["vercel", "فيرسل", "فيرسيل"],
   supabase: ["supabase", "supa_base", "سوبابيس"],
   google_drive: ["google_drive", "drive", "gdrive", "googledrive", "جوجل_درايف", "درايف"],
   gmail: ["gmail", "google_mail", "googlemail", "جيميل", "جي_ميل"],
