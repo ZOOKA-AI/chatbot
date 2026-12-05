@@ -1,24 +1,47 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/agents/scheduler/route";
+import { projectRuns } from "@/lib/agents/scheduler-log";
 
 vi.mock("server-only", () => ({}));
 
-const SECRET_TEXT = "password=hunter2 host=db.internal.example:5432 sk_live_should_never_log";
+const ERROR_TEXT = "provider-error-detail-that-must-not-be-logged";
+const ORGANIZATION_ID = "00000000-0000-4000-8000-000000000001";
+const TASK_ID = "00000000-0000-4000-8000-000000000002";
+const RECOVERY_ID = "00000000-0000-4000-8000-000000000003";
+const CRON_TEST_TOKEN = "test-only-cron-secret-value";
 
-const { runOwnedTask, enqueueDailyEvolution, findPreviousPendingEvolution, runScheduler } = vi.hoisted(() => ({
-  runOwnedTask: vi.fn(),
+const {
+  enqueueDailyEvolution,
+  evolutionWorkspaces,
+  findPreviousPendingEvolution,
+  runOwnedTask,
+  runScheduler,
+} = vi.hoisted(() => ({
   enqueueDailyEvolution: vi.fn(),
+  evolutionWorkspaces: vi.fn(),
   findPreviousPendingEvolution: vi.fn(),
+  runOwnedTask: vi.fn(),
   runScheduler: vi.fn(),
 }));
 
 vi.mock("@/lib/agents/run-owned-task", () => ({ runOwnedTask }));
-vi.mock("@/lib/evolution/daily-trigger", () => ({ enqueueDailyEvolution, findPreviousPendingEvolution }));
-vi.mock("@/lib/evolution/daily-cycle", () => ({ evolutionWorkspaces: () => ["org-a"] }));
-vi.mock("@/lib/agents/scheduler", () => ({ runScheduler, schedulerConfig: () => ({ batchSize: 5 }) }));
+vi.mock("@/lib/evolution/daily-trigger", () => ({
+  enqueueDailyEvolution,
+  evolutionWorkspaces,
+  findPreviousPendingEvolution,
+}));
+vi.mock("@/lib/agents/scheduler", () => ({
+  runScheduler,
+  schedulerConfig: () => ({ batchSize: 5 }),
+}));
 
-import { projectRuns } from "@/lib/agents/scheduler-log";
+function cronRequest() {
+  return new Request("https://app.example.test/api/agents/scheduler", {
+    headers: { authorization: `Bearer ${CRON_TEST_TOKEN}` },
+  });
+}
 
-let logs: string[] = [];
+let logs: string[];
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -26,7 +49,11 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation((line: unknown) => {
     logs.push(String(line));
   });
-  vi.stubEnv("CRON_SECRET", "test-only-cron-secret-value");
+  vi.stubEnv("CRON_SECRET", CRON_TEST_TOKEN);
+  evolutionWorkspaces.mockReturnValue([ORGANIZATION_ID]);
+  enqueueDailyEvolution.mockResolvedValue([]);
+  findPreviousPendingEvolution.mockResolvedValue([]);
+  runScheduler.mockResolvedValue({ ran: true });
 });
 
 afterEach(() => {
@@ -35,44 +62,84 @@ afterEach(() => {
 });
 
 describe("scheduler run log", () => {
-  it("projects unknown statuses and free-text errors onto fixed codes", () => {
+  it("keeps allowlisted worker statuses and uses fixed codes for unstructured input", () => {
     expect(
       projectRuns([
-        { ok: false, taskId: "task_1", status: "rejected", error: "emergency_stop" },
-        { ok: false, taskId: "task_2", status: "weird", error: SECRET_TEXT },
-        { ok: true, taskId: "bad id; drop table", status: "succeeded" },
+        { taskId: TASK_ID, status: "timed_out", error: "timeout" },
+        {
+          taskId: RECOVERY_ID,
+          status: "awaiting_approval",
+          error: "approval_required",
+        },
+        { taskId: ERROR_TEXT, status: "unexpected", error: ERROR_TEXT },
       ])
     ).toEqual([
-      { taskId: "task_1", status: "rejected", error: "emergency_stop" },
-      { taskId: "task_2", status: "unknown", error: "run_failed" },
-      { taskId: null, status: "succeeded", error: null },
+      { taskId: TASK_ID, status: "timed_out", error: "timeout" },
+      {
+        taskId: RECOVERY_ID,
+        status: "awaiting_approval",
+        error: "approval_required",
+      },
+      { taskId: null, status: "unknown", error: "run_failed" },
     ]);
   });
 
-  it("never writes a thrown message to the log, and keeps the worker's rejected status", async () => {
-    enqueueDailyEvolution.mockResolvedValue([{ organizationId: "org-a", status: "queued", taskId: "task_1" }]);
+  it("records rejected and thrown worker outcomes without the exception text", async () => {
+    enqueueDailyEvolution.mockResolvedValue([
+      { organizationId: ORGANIZATION_ID, status: "queued", taskId: TASK_ID },
+    ]);
     findPreviousPendingEvolution.mockResolvedValue([
-      { organizationId: "org-a", status: "pending_recovery", taskId: "task_2" },
+      {
+        organizationId: ORGANIZATION_ID,
+        status: "pending_recovery",
+        taskId: RECOVERY_ID,
+      },
     ]);
     runOwnedTask
-      .mockResolvedValueOnce({ ok: false, taskId: "task_1", status: "rejected", error: "emergency_stop" })
-      .mockRejectedValueOnce(new Error(SECRET_TEXT));
-    runScheduler.mockRejectedValue(new Error(SECRET_TEXT));
-
-    const { GET } = await import("@/app/api/agents/scheduler/route");
-    await GET(
-      new Request("https://app.example.test/api/agents/scheduler", {
-        headers: { authorization: "Bearer test-only-cron-secret-value" },
+      .mockResolvedValueOnce({
+        ok: false,
+        taskId: TASK_ID,
+        status: "rejected",
+        error: "emergency_stop",
       })
-    );
+      .mockRejectedValueOnce(new Error(ERROR_TEXT));
 
-    const line = logs.find((entry) => entry.includes('"scheduler.run"'));
-    expect(line).toBeDefined();
-    expect(line).not.toContain("hunter2");
-    expect(line).not.toContain("db.internal");
-    expect(line).not.toContain("sk_live");
-    const parsed = JSON.parse(line as string);
-    expect(parsed.outcome).toBe("error");
-    expect(parsed.error).toBe("scheduler_failed");
+    const response = await GET(cronRequest());
+
+    expect(response.status).toBe(200);
+    expect(runOwnedTask).toHaveBeenNthCalledWith(1, ORGANIZATION_ID, TASK_ID);
+    expect(runOwnedTask).toHaveBeenNthCalledWith(
+      2,
+      ORGANIZATION_ID,
+      RECOVERY_ID
+    );
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).not.toContain(ERROR_TEXT);
+    expect(JSON.parse(logs[0])).toMatchObject({
+      msg: "scheduler.run",
+      outcome: "ok",
+      recovered: 1,
+      platformPass: true,
+      runs: [
+        { taskId: TASK_ID, status: "rejected", error: "emergency_stop" },
+        { taskId: RECOVERY_ID, status: "failed", error: "run_failed" },
+      ],
+    });
+  });
+
+  it("logs a fixed code when the scheduler itself throws", async () => {
+    runScheduler.mockRejectedValue(new Error(ERROR_TEXT));
+
+    const response = await GET(cronRequest());
+
+    expect(response.status).toBe(500);
+    expect(runScheduler).toHaveBeenCalledOnce();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).not.toContain(ERROR_TEXT);
+    expect(JSON.parse(logs[0])).toEqual({
+      msg: "scheduler.run",
+      outcome: "error",
+      error: "scheduler_failed",
+    });
   });
 });
