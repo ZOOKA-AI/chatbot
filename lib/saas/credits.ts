@@ -22,6 +22,10 @@ export type LedgerResult =
   | { ok: true; balance: number; duplicate: boolean; credits: number }
   | { ok: false; balance: number; reason: "insufficient" | "invalid" | "unknown_hold" | "hold_closed" | "key_conflict" };
 
+export type CreditSettlementResult =
+  | (Extract<LedgerResult, { ok: true }> & { settledCredits?: number })
+  | Extract<LedgerResult, { ok: false }>;
+
 let client: ReturnType<typeof postgres> | null = null;
 
 function sql() {
@@ -63,8 +67,14 @@ async function existing(tx: Tx, key: string) {
   // Provider keys are global. Serialize lookups and writes across workspaces as well.
   await tx`SELECT pg_advisory_xact_lock(hashtextextended('credit-key:' || ${key}, 0))`;
   const rows = await tx`
-    SELECT "organizationId", "kind", "credits" FROM "CreditLedger" WHERE "idempotencyKey" = ${key} LIMIT 1`;
-  return rows[0] as { organizationId: string; kind: CreditKind; credits: string } | undefined;
+    SELECT "organizationId", "kind", "credits", "metadata" -> 'used' AS "settledCredits"
+    FROM "CreditLedger" WHERE "idempotencyKey" = ${key} LIMIT 1`;
+  return rows[0] as {
+    organizationId: string;
+    kind: CreditKind;
+    credits: string;
+    settledCredits: unknown;
+  } | undefined;
 }
 
 async function insert(
@@ -197,7 +207,7 @@ export async function settleHold(input: {
   organizationId: string;
   holdKey: string;
   used: number;
-}): Promise<LedgerResult> {
+}): Promise<CreditSettlementResult> {
   if (!Number.isSafeInteger(input.used) || input.used < 0) {
     return { ok: false, balance: 0, reason: "invalid" };
   }
@@ -213,7 +223,16 @@ export async function settleHold(input: {
       if (settled.organizationId !== input.organizationId.toLowerCase() || settled.kind !== "settle") {
         return { ok: false, balance, reason: "key_conflict" };
       }
-      return { ok: true, balance, duplicate: true, credits: 0 };
+      const used = settled.settledCredits;
+      const recordedCredits = typeof used === "number" &&
+        Number.isSafeInteger(used) && used >= 0 && used <= -Number(hold.credits);
+      return {
+        ok: true,
+        balance,
+        duplicate: true,
+        credits: 0,
+        ...(recordedCredits ? { settledCredits: used } : {}),
+      };
     }
     const held = -Number(hold.credits);
     const used = Math.min(input.used, held);
