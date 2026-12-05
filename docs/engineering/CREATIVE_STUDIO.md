@@ -19,7 +19,7 @@ and rembg work on scratch copies that are deleted when the operation ends, and
 `BLOB_READ_WRITE_TOKEN` a write is refused with `storage_not_configured`. Rows written before this
 change still carry a local path; reading one whose file is gone answers 410 `asset_bytes_missing`.
 The path is never taken from a request, so another workspace's id resolves to nothing. Quota: `STUDIO_QUOTA_BYTES` (2 GB default),
-checked before the write.
+reserved atomically when an upload row is inserted, including outstanding direct uploads.
 
 ## Image
 
@@ -56,8 +56,15 @@ Aspects: 9:16 (1080×1920), 1:1 (1080×1080), 16:9 (1920×1080).
 
 In `/workspace/studio`, **الصوت → إضافة صوت** accepts MP3, WAV or M4A. The file is selected after
 upload so you can listen to it or switch to **الفيديو** and use it as the soundtrack. Choose **بدون
-صوت** for a silent render. Playback uses the original private bytes, including byte-range requests
-for seeking. A failed inspection is shown without a player.
+صوت** for a silent render. Playback uses the original private bytes, with byte-range requests
+for seeking. An old failed upload offers **إعادة فحص الصوت**: the server checks its stored bytes
+again without asking you to upload a duplicate.
+
+Audio above 4 MiB goes directly from the browser to the existing private Blob store, up to the
+40 MiB audio limit. The server reserves space and issues a ten-minute, non-overwrite grant for
+one server-chosen pathname and content type; it marks the row ready only after checking the
+stored length and inspecting the track. An interrupted upload stays visible for retry or removal.
+Its quota reservation cannot be removed while the write grant remains valid.
 
 Uploads recognise common browser MIME aliases and use an audio extension only when the browser
 omits the type or sends `application/octet-stream`. A server-side media reader checks the declared
@@ -157,9 +164,12 @@ measurement, resize to 1080×1920, crop to 600×600, PNG download of 103,989 byt
 render with title and fades (1080×1080 H.264), provider status telling the truth, generation refused
 with blockers, cross-tenant 404 on file/list/edit, and persistence across logout/login.
 
-The script now also uploads through the audio picker, plays the selected track, compares a private
-byte range with the original, and checks the selection in the video tab. Run it with an authorised
-test workspace to establish those results on a deployment; the earlier run does not cover them.
+For audio alone, set `ACCEPT_BASE_URL`, `ACCEPT_EMAIL` and `ACCEPT_PASSWORD` for an authorised
+disposable workspace, then run `pnpm exec tsx scripts/acceptance/studio-audio.ts` (optionally
+`ACCEPT_BROWSER=webkit`). It uploads two test assets through the picker: an M4A and a WAV above
+the Function body limit. It checks playback, seeking, exact private range bytes and selecting or
+removing each soundtrack in the video tab, without rendering or invoking a provider. The earlier
+run does not establish these results on the current deployment.
 
 Also verified: a real cutout whose downloaded corner alpha is 0 and centre is opaque, a non-commercial
 model refused with 403, 6.84 s of Arabic narration downloaded as AAC, and Latin text refused by the

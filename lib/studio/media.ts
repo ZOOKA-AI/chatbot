@@ -1,14 +1,15 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql, sum } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 
 import { db } from "@/lib/db/queries";
 import * as schema from "@/lib/db/schema";
+import { AUDIO_PROXY_LIMIT, studioAudioType } from "@/lib/studio/audio-upload-type";
 import { StudioError } from "@/lib/studio/errors";
 import { processFailure, recordStudioFailure, withStudioJob } from "@/lib/studio/job-diagnostics";
 import { readImageSize } from "@/lib/studio/image-size";
@@ -20,6 +21,7 @@ import {
   persistBytes,
   persistFile,
   readStoredBytes,
+  studioBlobPathname,
   withScratch,
 } from "@/lib/studio/storage";
 
@@ -57,24 +59,11 @@ const MIME: Record<string, { kind: AssetKind; ext: string }> = {
   "audio/mp4": { kind: "audio", ext: ".m4a" },
 };
 
-// Browsers report the same audio under different types (and sometimes none), so these are
-// normalised to the canonical type before the allow-list check.
-const audioAliases = new Map([
-  ["audio/mp3", "audio/mpeg"], ["audio/x-mpeg", "audio/mpeg"],
-  ["audio/x-wav", "audio/wav"], ["audio/wave", "audio/wav"], ["audio/vnd.wave", "audio/wav"],
-  ["audio/x-m4a", "audio/mp4"], ["audio/m4a", "audio/mp4"],
-]);
-
 export function acceptUpload(input: { mimeType: string; bytes: number; fileName?: string }) {
-  const declared = input.mimeType.toLowerCase().split(";")[0].trim();
-  let mimeType = audioAliases.get(declared) ?? declared;
-  if (!declared || declared === "application/octet-stream") {
-    const suffix = extname(input.fileName ?? "").toLowerCase();
-    mimeType = Object.entries(MIME).find(([, type]) => type.kind === "audio" && type.ext === suffix)?.[0] ?? declared;
-  }
+  const mimeType = studioAudioType(input.mimeType, input.fileName) ?? input.mimeType.toLowerCase().split(";")[0].trim();
   const known = Object.hasOwn(MIME, mimeType) ? MIME[mimeType] : null;
   if (!known) throw new StudioError("unsupported_type", input.mimeType);
-  if (input.bytes <= 0) throw new StudioError("empty_file");
+  if (!Number.isSafeInteger(input.bytes) || input.bytes <= 0) throw new StudioError("empty_file");
   if (input.bytes > LIMITS[known.kind]) throw new StudioError("file_too_large", `${input.bytes}`);
   return { ...known, mimeType };
 }
@@ -153,25 +142,25 @@ export async function store(input: {
     bytes: input.bytes,
   });
 
-  const [row] = await db
-    .insert(schema.studioAsset)
-    .values({
-      id: assetId,
-      organizationId: input.organizationId,
-      projectId: input.projectId,
-      kind: accepted.kind,
-      source: "upload",
-      storagePath: assertDurableStoragePath(storagePath),
-      mimeType,
-      bytes: input.bytes.length,
-      width,
-      height,
-      durationSeconds: durationSeconds?.toFixed(3) ?? null,
-      status,
-      label: input.label ?? (accepted.kind === "audio" ? input.fileName?.slice(0, 200) : null),
-      createdBy: input.createdBy,
-    })
-    .returning();
+  const row = await insertUploadWithinQuota({
+    id: assetId,
+    organizationId: input.organizationId,
+    projectId: input.projectId,
+    kind: accepted.kind,
+    source: "upload",
+    storagePath: assertDurableStoragePath(storagePath),
+    mimeType,
+    bytes: input.bytes.length,
+    width,
+    height,
+    durationSeconds: durationSeconds?.toFixed(3) ?? null,
+    status,
+    label: input.label ?? (accepted.kind === "audio" ? input.fileName?.slice(0, 200) : null),
+    createdBy: input.createdBy,
+  }).catch(async (error: unknown) => {
+    await deleteStoredBytes(storagePath);
+    throw error;
+  });
   return jobId ? { ...row, jobId } : row;
 }
 
@@ -225,6 +214,73 @@ export async function usage(organizationId: string): Promise<{ assets: number; b
 }
 
 export const STUDIO_QUOTA_BYTES = Number(process.env.STUDIO_QUOTA_BYTES ?? 2_000_000_000);
+
+async function insertUploadWithinQuota(values: typeof schema.studioAsset.$inferInsert) {
+  if (!Number.isSafeInteger(STUDIO_QUOTA_BYTES) || STUDIO_QUOTA_BYTES < 0) {
+    throw new StudioError("invalid_storage_quota");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio-upload:${values.organizationId}`}))`);
+    const [used] = await tx.select({ bytes: sum(schema.studioAsset.bytes) }).from(schema.studioAsset)
+      .where(eq(schema.studioAsset.organizationId, values.organizationId));
+    if (Number(used.bytes ?? 0) + values.bytes > STUDIO_QUOTA_BYTES) throw new StudioError("quota_exceeded");
+    const [row] = await tx.insert(schema.studioAsset).values(values).returning();
+    return row;
+  });
+}
+
+export async function beginAudioUpload(organizationId: string, userId: string, file: { name: string; mimeType: string; bytes: number }) {
+  const accepted = acceptUpload({ ...file, fileName: file.name });
+  if (accepted.kind !== "audio" || file.bytes <= AUDIO_PROXY_LIMIT) throw new StudioError("invalid_direct_upload");
+  assertDurableStorageConfigured();
+  const id = randomUUID();
+  const pathname = studioBlobPathname(organizationId, id, accepted.ext);
+  const validUntil = Date.now() + 10 * 60_000;
+  const { generateClientTokenFromReadWriteToken } = await import("@vercel/blob/client");
+  const clientToken = await generateClientTokenFromReadWriteToken({
+    pathname, maximumSizeInBytes: file.bytes, allowedContentTypes: [accepted.mimeType],
+    validUntil, addRandomSuffix: false, allowOverwrite: false,
+  });
+  // Count the full grant before returning it. The browser cannot pick a path or overwrite the object.
+  await insertUploadWithinQuota({
+    id, organizationId, createdBy: userId, kind: "audio", source: "upload", status: "processing",
+    storagePath: assertDurableStoragePath(`blob:${pathname}`), mimeType: accepted.mimeType, bytes: file.bytes,
+    label: file.name.slice(0, 200), operation: { directUploadUntil: validUntil },
+  });
+  return { id, pathname, mimeType: accepted.mimeType, clientToken };
+}
+
+/** Finalise a reserved upload or retry an old failed audio inspection, always from the stored path. */
+export async function inspectUploadedAudio(organizationId: string, id: string) {
+  const asset = await getAsset(organizationId, id);
+  if (!asset) throw new StudioError("asset_not_found");
+  if (asset.kind !== "audio" || asset.source !== "upload") throw new StudioError("not_audio_upload");
+  if (asset.status === "ready") return asset;
+  const mimeType = studioAudioType(asset.mimeType, asset.storagePath);
+  if (!mimeType) throw new StudioError("unsupported_type");
+  const target = and(
+    eq(schema.studioAsset.organizationId, organizationId),
+    eq(schema.studioAsset.id, id),
+    eq(schema.studioAsset.status, asset.status)
+  );
+  let duration: number;
+  try {
+    acceptUpload({ mimeType, bytes: asset.bytes });
+    const bytes = await readStoredBytes(asset.storagePath, asset.bytes);
+    if (bytes.length !== asset.bytes) throw new StudioError("upload_size_mismatch");
+    const { audioDuration } = await import("@/lib/studio/audio-metadata");
+    duration = await audioDuration(bytes, mimeType);
+  } catch (error) {
+    if (!(error instanceof StudioError)) throw error;
+    if (asset.status !== "failed" && error.code !== "asset_bytes_missing") {
+      await db.update(schema.studioAsset).set({ status: "failed", updatedAt: new Date() }).where(target);
+    }
+    throw error;
+  }
+  const [updated] = await db.update(schema.studioAsset)
+    .set({ mimeType, status: "ready", durationSeconds: duration.toFixed(3), updatedAt: new Date() }).where(target).returning();
+  return updated ?? await getReadyAsset(organizationId, id);
+}
 
 export async function assertQuota(organizationId: string, incoming: number) {
   const used = await usage(organizationId);
@@ -532,6 +588,9 @@ async function editAudioImpl(input: {
   if (source.status !== "ready") throw new StudioError("asset_not_ready");
 
   const op = input.op ?? "trim";
+  if (op !== "mix" && input.start !== undefined && source.durationSeconds !== null && input.start >= Number(source.durationSeconds)) {
+    throw new StudioError("trim_past_end");
+  }
   const voice = op === "mix" && input.voiceoverAssetId ? await getAsset(input.organizationId, input.voiceoverAssetId) : null;
   if (op === "mix") {
     if (!voice) throw new StudioError("voiceover_not_found");
@@ -562,17 +621,19 @@ async function editAudioImpl(input: {
     args.push("-c:a", "aac", "-b:a", "128k", outPath);
 
     await ffmpeg(args);
-    const details = await inspect(outPath);
-    const stored = await persistFile({
+    const output = await readFile(outPath);
+    const { audioDuration } = await import("@/lib/studio/audio-metadata");
+    const duration = await audioDuration(output, "audio/mp4");
+    const storagePath = await persistBytes({
       organizationId: input.organizationId,
       assetId: outId,
       extension: ".m4a",
       mimeType: "audio/mp4",
-      path: outPath,
+      bytes: output,
     });
-    return { details, ...stored };
+    return { duration, storagePath, bytes: output.length };
   });
-  const { details, bytes } = produced;
+  const { duration, bytes } = produced;
 
   const [row] = await db
     .insert(schema.studioAsset)
@@ -585,7 +646,7 @@ async function editAudioImpl(input: {
       storagePath: assertDurableStoragePath(produced.storagePath),
       mimeType: "audio/mp4",
       bytes,
-      durationSeconds: details.durationSeconds === null ? null : String(details.durationSeconds.toFixed(3)),
+      durationSeconds: duration.toFixed(3),
       status: "ready",
       operation: {
         op: op === "trim" ? "trim_normalise" : op,
@@ -615,8 +676,12 @@ export const editAudio = (input: Parameters<typeof editAudioImpl>[0]) =>
 export async function deleteAsset(organizationId: string, assetId: string) {
   const asset = await getAsset(organizationId, assetId);
   if (!asset) throw new StudioError("asset_not_found");
+  const op = asset.operation;
+  if (op && typeof op === "object" && "directUploadUntil" in op && typeof op.directUploadUntil === "number" && Date.now() <= op.directUploadUntil) {
+    throw new StudioError("upload_grant_active");
+  }
+  await deleteStoredBytes(asset.storagePath);
   await db
     .delete(schema.studioAsset)
     .where(and(eq(schema.studioAsset.id, assetId), eq(schema.studioAsset.organizationId, organizationId)));
-  await deleteStoredBytes(asset.storagePath);
 }

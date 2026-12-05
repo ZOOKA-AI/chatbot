@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { studioFileResponse } from "@/lib/studio/asset-file";
 import {
   navigationSections,
   primaryNavigationCenters,
@@ -170,12 +173,15 @@ test.describe("workspace navigation browser coverage", () => {
     "Set ZOOKA_TEST_USER_EMAIL and ZOOKA_TEST_USER_PASSWORD for authenticated navigation coverage."
   );
 
-  test("mobile Studio previews an added track and carries it into video until removed", async ({ page }) => {
+  test("mobile Studio previews an added track and carries it into video until removed", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page);
     const wav = studioTestWav();
     const track = { id: crypto.randomUUID(), label: "تجربة.wav", kind: "audio", bytes: wav.length, durationSeconds: "1.000", status: "ready" };
     const image = { id: crypto.randomUUID(), label: "مشهد", kind: "image", width: 1, height: 1, status: "ready", bytes: 100 };
+    const storagePath = testInfo.outputPath("studio.wav");
+    await mkdir(dirname(storagePath), { recursive: true });
+    await writeFile(storagePath, wav);
     let received: Buffer | null = null;
     // UI contract only: real media bytes, no Blob credential or render worker in the gate.
     await page.route("**/api/studio/assets", async route => {
@@ -183,10 +189,15 @@ test.describe("workspace navigation browser coverage", () => {
         received = route.request().postDataBuffer();
         await route.fulfill({ status: 201, json: { asset: track } });
       } else {
-        await route.fulfill({ json: { assets: received ? [track, image] : [image], usage: { assets: received ? 2 : 1, bytes: wav.length } } });
+        // A page of newer assets may no longer include the just-selected track.
+        await route.fulfill({ json: { assets: [image], usage: { assets: received ? 2 : 1, bytes: wav.length } } });
       }
     });
-    await page.route(`**/api/studio/assets/${track.id}/file`, route => route.fulfill({ contentType: "audio/wav", body: wav }));
+    await page.route(`**/api/studio/assets/${track.id}/file`, async route => {
+      const response = await studioFileResponse({ ...track, storagePath, mimeType: "audio/wav" },
+        new Request(route.request().url(), { headers: route.request().headers() }));
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+    });
     await page.route("**/api/studio/providers", route => route.fulfill({ json: { providers: [{ provider: "local-ffmpeg", ready: true }] } }));
     await page.route("**/api/studio/render", route => route.fulfill({ status: 409, json: { error: "engine_missing" } }));
     await page.goto("/workspace/studio");
@@ -198,6 +209,8 @@ test.describe("workspace navigation browser coverage", () => {
     expect(Buffer.from(received ?? []).includes(wav)).toBe(true);
     await preview.evaluate(async (audio: HTMLAudioElement) => { await audio.play(); });
     await expect.poll(() => preview.evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0.1);
+    await preview.evaluate((audio: HTMLAudioElement) => { audio.currentTime = 0.5; });
+    await expect.poll(() => preview.evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0.55);
     await page.getByRole("button", { name: "الفيديو", exact: true }).click();
     const soundtrack = page.getByRole("combobox", { name: "الصوت", exact: true });
     await expect(soundtrack).toHaveValue(track.id);

@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDestructiveAction } from "@/components/confirm-destructive-action";
+import { AUDIO_ACCEPT, studioAudioType } from "@/lib/studio/audio-upload-type";
+import { uploadStudioFile } from "@/lib/studio/upload-file";
 
 /**
  * The creative studio, Arabic first.
@@ -30,8 +33,6 @@ type AudioEdit =
   | { op: "trim"; start: number; seconds: number }
   | { op: "gain"; gainDb: number }
   | { op: "mix"; gainDb: number; voiceoverAssetId: string };
-
-const AUDIO_ACCEPT = ".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4";
 
 function audioName(asset: Asset) {
   return asset.label ?? `صوت ${asset.id.slice(0, 8)}`;
@@ -92,7 +93,7 @@ export function StudioConsole() {
   const [aspect, setAspect] = useState<"9:16" | "1:1" | "16:9">("9:16");
   const [sceneSeconds, setSceneSeconds] = useState(2);
   const [narration, setNarration] = useState("");
-  const [selectedAudio, setSelectedAudio] = useState<string | null>(null);
+  const [track, setTrack] = useState<Asset | null>(null);
   const [voiceoverId, setVoiceoverId] = useState<string | null>(null);
   const [trimStart, setTrimStart] = useState(0);
   const [trimSeconds, setTrimSeconds] = useState(10);
@@ -142,14 +143,16 @@ export function StudioConsole() {
 
   const images = useMemo(() => assets.filter((asset) => asset.kind === "image" && asset.status === "ready"), [assets]);
   const videos = useMemo(() => assets.filter((asset) => asset.kind === "video"), [assets]);
-  const audios = useMemo(() => assets.filter((asset) => asset.kind === "audio"), [assets]);
+  const audios = assets.filter((asset) => asset.kind === "audio");
+  if (track && !audios.some(asset => asset.id === track.id)) audios.unshift(track);
   const readyAudios = audios.filter((asset) => asset.status === "ready");
-  const track = readyAudios.find((asset) => asset.id === selectedAudio);
   const voiceover = readyAudios.find((asset) => asset.id === voiceoverId && asset.id !== track?.id);
+  const canTrim = track && trimStart >= 0 && trimStart <= 3600 &&
+    (track.durationSeconds === null || trimStart < Number(track.durationSeconds)) && trimSeconds >= 0.5 && trimSeconds <= 300;
 
   const selectNewAudio = (asset: Asset) => {
     setAssets((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);
-    setSelectedAudio(asset.id);
+    setTrack(asset);
     setVoiceoverId(null);
     setTab((current) => current === "video" ? "video" : "audio");
   };
@@ -157,13 +160,16 @@ export function StudioConsole() {
   const upload = async (file: File) => {
     setBusy(true);
     setNotice(null);
-    const form = new FormData();
-    form.set("file", file);
     try {
-      const response = await fetch("/api/studio/assets", { method: "POST", body: form });
+      const response = await uploadStudioFile(file);
       const data = (await response.json().catch(() => ({}))) as { asset?: Asset; error?: string };
       if (!response.ok || !data.asset) {
-        setNotice(response.status === 413 ? "تعذّر الرفع: حجم الملف أكبر من الحد المسموح." : `تعذّر الرفع: ${data.error ?? response.status}`);
+        if (studioAudioType(file.type, file.name)) setTab("audio");
+        await load();
+        if (data.error === "quota_exceeded") setNotice("مساحة التخزين غير كافية لإضافة الملف.");
+        else if (data.error === "unreadable_media") setNotice("لم نجد مسارًا صوتيًا قابلًا للقراءة في الملف. جرّب نسخة MP3 أو WAV أو M4A أخرى.");
+        else if (response.status === 413) setNotice("تعذّر الرفع: حجم الملف أكبر من الحد المسموح.");
+        else setNotice(`تعذّر الرفع: ${data.error ?? response.status}`);
         return;
       }
       const { asset } = data;
@@ -178,7 +184,9 @@ export function StudioConsole() {
       }
       await load();
     } catch {
-      setNotice("لم يصل تأكيد رفع الملف. تحقّق من الاتصال وحدّث المكتبة قبل إعادة المحاولة.");
+      if (studioAudioType(file.type, file.name)) setTab("audio");
+      await load();
+      setNotice("لم يصل تأكيد الرفع. تحقّق من الاتصال؛ إذا ظهر الملف في المكتبة، أعد فحصه قبل رفعه مرة أخرى.");
     } finally {
       setBusy(false);
     }
@@ -224,7 +232,9 @@ export function StudioConsole() {
     try {
       const { ok, data } = await post<{ asset?: Asset; error?: string }>(url, body);
       if (!ok || data.asset?.kind !== "audio" || data.asset.status !== "ready") {
-        setNotice(`تعذّر إنشاء ${name}: ${data.error ?? "لم يصل ملف صوتي جاهز"}`);
+        setNotice(data.error === "asset_bytes_missing"
+          ? "لم نجد الملف في التخزين. إذا كان الرفع جاريًا، انتظر وأعد الفحص. إذا انقطع، ارفع الملف من جديد."
+          : `تعذّر تجهيز ${name}: ${data.error ?? "لم يصل ملف صوتي جاهز"}`);
         return;
       }
       selectNewAudio(data.asset);
@@ -241,6 +251,23 @@ export function StudioConsole() {
 
   const editAudio = async (operation: AudioEdit) => {
     if (track) await createAudio("/api/studio/edit", { kind: "audio", assetId: track.id, ...operation }, "الملف المعدّل");
+  };
+
+  const removeUnreadyAudio = async (asset: Asset) => {
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/studio/assets/${asset.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setNotice(response.status === 409 ? "مهلة الرفع لا تزال سارية. يمكنك حذف الحجز بعد انتهائها (حتى عشر دقائق)." : "تعذّر حذف الملف.");
+        return;
+      }
+      setNotice("حُذف الملف من المكتبة.");
+      await load();
+    } catch {
+      setNotice("لم يصل تأكيد الحذف. حدّث المكتبة قبل إعادة المحاولة.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const render = async () => {
@@ -327,7 +354,7 @@ export function StudioConsole() {
             className="text-xs"
           />
         </label>
-        <span className="text-xs opacity-60">{tab !== "audio" && "صور · فيديو MP4/MOV · "}صوت MP3/WAV/M4A</span>
+        <span className="text-xs opacity-60">{tab !== "audio" && "صور · فيديو MP4/MOV · "}صوت MP3/WAV/M4A حتى 40 ميبيبايت</span>
       </section>
 
       {notice ? (
@@ -479,7 +506,7 @@ export function StudioConsole() {
               الصوت
               <select
                 value={track?.id ?? ""}
-                onChange={(event) => setSelectedAudio(event.target.value || null)}
+                onChange={(event) => setTrack(readyAudios.find(asset => asset.id === event.target.value) ?? null)}
                 className="rounded border border-white/20 bg-transparent px-2 py-1"
               >
                 <option value="">بدون صوت</option>
@@ -547,14 +574,24 @@ export function StudioConsole() {
               <div
                 key={asset.id}
                 className="flex flex-wrap items-center gap-2 rounded border p-2"
-                style={{ borderColor: selectedAudio === asset.id ? "#2E86AB" : "rgba(255,255,255,0.1)" }}
+                style={{ borderColor: track?.id === asset.id ? "#2E86AB" : "rgba(255,255,255,0.1)" }}
               >
                 {asset.status === "ready" ? (
-                  <button type="button" aria-pressed={track?.id === asset.id} onClick={() => setSelectedAudio(asset.id)} className="rounded border border-white/25 px-2 py-0.5 text-[11px]">
+                  <button type="button" aria-pressed={track?.id === asset.id} onClick={() => setTrack(asset)} className="rounded border border-white/25 px-2 py-0.5 text-[11px]">
                     اختيار {audioName(asset)}
                   </button>
                 ) : (
-                  <span>{audioName(asset)} — غير جاهز للمعاينة</span>
+                  <>
+                    <span>{audioName(asset)} — غير جاهز للمعاينة</span>
+                    {asset.source === "upload" && (
+                      <>
+                        <button type="button" disabled={busy} onClick={() => createAudio(`/api/studio/assets/${asset.id}`, {}, "الملف الصوتي")} className="underline">إعادة فحص الصوت</button>
+                        <ConfirmDestructiveAction lang="ar" title="حذف الملف غير الجاهز؟" description="سيُحذف الملف أو حجز الرفع من مساحة العمل." confirmLabel="حذف" onConfirm={() => void removeUnreadyAudio(asset)} disabled={busy}>
+                          <button type="button" disabled={busy} className="underline">حذف</button>
+                        </ConfirmDestructiveAction>
+                      </>
+                    )}
+                  </>
                 )}
                 <span className="text-[11px] opacity-70">
                   {asset.durationSeconds !== null && `${Number(asset.durationSeconds).toFixed(1)}s · `}{humanBytes(asset.bytes)}
@@ -575,7 +612,7 @@ export function StudioConsole() {
                   مستوى (dB)
                   <input type="number" min={-30} max={20} value={gainDb} onChange={(event) => setGainDb(Number(event.target.value) || 0)} className="w-16 rounded border border-white/20 bg-transparent px-2 py-1" />
                 </label>
-                <button type="button" disabled={busy || localBlocked || trimStart < 0 || trimStart > 3600 || trimSeconds < 0.5 || trimSeconds > 300} onClick={() => editAudio({ op: "trim", start: trimStart, seconds: trimSeconds })} className="rounded border border-white/25 px-2 py-1">
+                <button type="button" disabled={busy || localBlocked || !canTrim} onClick={() => editAudio({ op: "trim", start: trimStart, seconds: trimSeconds })} className="rounded border border-white/25 px-2 py-1">
                   قص وتطبيع
                 </button>
                 <button type="button" disabled={busy || localBlocked || gainDb < -30 || gainDb > 20} onClick={() => editAudio({ op: "gain", gainDb })} className="rounded border border-white/25 px-2 py-1">

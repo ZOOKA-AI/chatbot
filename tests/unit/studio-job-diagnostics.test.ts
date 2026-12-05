@@ -22,12 +22,17 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/db/queries", () => {
+  const tx = {
+    execute: async () => [],
+    select: () => ({ from: () => ({ where: async () => [{ bytes: 0 }] }) }),
+    insert: () => ({ values: mocks.values }),
+  };
   const db = {
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [
       { id: "asset", kind: "image", storagePath: "blob:source", projectId: null },
     ] }) }) }),
     insert: () => ({ values: mocks.values }),
-    transaction: (fn: (tx: { insert: () => { values: typeof mocks.values } }) => Promise<unknown>) => fn(db),
+    transaction: (fn: (transaction: typeof tx) => Promise<unknown>) => fn(tx),
   };
   return { db };
 });

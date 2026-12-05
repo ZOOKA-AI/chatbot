@@ -40,7 +40,10 @@ export async function studioFileResponse(asset: FileAsset, request: Request): Pr
     headers.set("content-length", String(bytes.length));
     return new Response(new Uint8Array(bytes), { status: range ? 206 : 200, headers });
   }
-  const blob = await openPrivateStudioBlob(asset.storagePath, range ? `bytes=${range.start}-${range.end}` : undefined, request.signal);
+  const blob = await openPrivateStudioBlob(asset.storagePath, {
+    range: range ? `bytes=${range.start}-${range.end}` : undefined,
+    signal: request.signal,
+  });
   // The SDK normalises successful GETs to statusCode 200, including partial responses.
   const contentRange = blob.headers.get("content-range");
   if (contentRange) headers.set("content-range", contentRange);
