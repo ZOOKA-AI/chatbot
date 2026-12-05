@@ -62,9 +62,49 @@ it("delivers the existing artifact and marks the charge unconfirmed after a ledg
     stdout: "42",
     billingStatus: "unconfirmed",
     creditsCharged: null,
+    estimatedProviderCostUsd: expect.any(Number),
+    costBasis: "runtime_rate_estimate",
+    providerCostVerified: false,
+    creditReservation: { reference: "computer:code-call" },
     files: [{ url: `https://zooka.example/api/files/${pathname}` }],
   });
   expect(runInComputer).toHaveBeenCalledOnce();
   expect(settleHold).toHaveBeenCalledOnce();
   expect(put).not.toHaveBeenCalled();
+});
+
+it("reports a timeout as an ended run and preserves its charge evidence", async () => {
+  runInComputer.mockResolvedValueOnce({
+    ok: false,
+    runId: "timed-out",
+    error: "timeout",
+    durationMs: 60_000,
+  });
+  settleHold.mockResolvedValueOnce({
+    ok: true,
+    duplicate: false,
+    credits: 1,
+    balance: 99,
+  });
+  const runCode = createRunCode({
+    organizationId: "workspace",
+    userId: "user",
+  });
+
+  const result = await runCode.execute?.(
+    { language: "python", code: "print(42)" },
+    { toolCallId: "timeout-call", messages: [] }
+  );
+
+  expect(result).toMatchObject({
+    error: "timeout",
+    runId: "timed-out",
+    durationMs: 60_000,
+    billingStatus: "settled",
+    creditsCharged: 1,
+    costBasis: "runtime_rate_estimate",
+    providerCostVerified: false,
+    message:
+      "The Computer run reached its time limit and returned no output files.",
+  });
 });

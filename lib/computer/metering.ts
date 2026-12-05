@@ -1,5 +1,5 @@
 import { CREDITS_PER_USD } from "@/lib/saas/credit-packs";
-import type { LedgerResult } from "@/lib/saas/credits";
+import type { CreditSettlementResult } from "@/lib/saas/credits";
 import type { ComputerRunResult } from "@/lib/computer/runtime";
 
 /**
@@ -122,7 +122,7 @@ export type MeteringDeps = {
     organizationId: string;
     holdKey: string;
     used: number;
-  }): Promise<LedgerResult>;
+  }): Promise<CreditSettlementResult>;
   reserveBudget(input: { organizationId: string; userId: string; microUsd: number; budgetMicroUsd: number }): Promise<BudgetReservation>;
   closeBudget(input: { organizationId: string; reservationId: string; microUsd: number }): Promise<void>;
   recordCost(input: { organizationId: string; userId: string; microUsd: number; credits: number }): Promise<void>;
@@ -131,7 +131,14 @@ export type MeteringDeps = {
 type MeteredBilling =
   | { mode: "internal"; status: "internal_budget"; credits: 0; costUsd: number }
   | { mode: "credits"; status: "settled"; credits: number; costUsd: number }
-  | { mode: "credits"; status: "already_settled" | "unconfirmed"; credits: null; costUsd: number };
+  | { mode: "credits"; status: "already_settled"; credits: number | null; costUsd: number }
+  | {
+      mode: "credits";
+      status: "unconfirmed";
+      credits: null;
+      costUsd: number;
+      reservation: { reference: string; originalCredits: number; requestedCredits: number };
+    };
 
 export type MeteredOutcome =
   | { ok: true; result: ComputerRunResult; billing: MeteredBilling }
@@ -140,7 +147,35 @@ export type MeteredOutcome =
       error: "insufficient_credits" | "computer_budget_exhausted" | "billing_unavailable" | "duplicate_run";
       neededCredits?: number;
       balance?: number;
+      billingReference?: string;
     };
+
+const SETTLEMENT_RETRY_CODES = new Set([
+  "CONNECTION_CLOSED", "CONNECTION_DESTROYED", "CONNECT_TIMEOUT",
+  "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE",
+  "40001", "40003", "40P01", "55P03", "57P01", "57P02", "57P03",
+]);
+
+async function settleComputerHold(
+  settleHold: MeteringDeps["settleHold"],
+  input: Parameters<MeteringDeps["settleHold"]>[0]
+): Promise<CreditSettlementResult | null> {
+  try {
+    return await settleHold(input);
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? error.code : null;
+    if (typeof code !== "string" || !(SETTLEMENT_RETRY_CODES.has(code) || /^08[A-Z0-9]{3}$/.test(code))) {
+      return null;
+    }
+  }
+
+  // A lost transaction reply can leave a completed close. Retrying the same hold is safe.
+  try {
+    return await settleHold(input);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Runs `run` only after the money is secured, then settles to the measured cost.
@@ -200,7 +235,7 @@ export async function runMetered(
       reference: "zooka-computer",
     });
   } catch {
-    return { ok: false, error: "billing_unavailable" };
+    return { ok: false, error: "billing_unavailable", billingReference: holdKey };
   }
   if (!held.ok) {
     return held.reason === "insufficient"
@@ -209,13 +244,13 @@ export async function runMetered(
   }
   if (held.duplicate) {
     // This tool call already ran (or is running) under this key: never run or charge it twice.
-    return { ok: false, error: "duplicate_run" };
+    return { ok: false, error: "duplicate_run", billingReference: holdKey };
   }
 
   let result: ComputerRunResult | null = null;
   let costUsd = maxCostUsd;
   let used = maxCredits;
-  let settlement: LedgerResult | null = null;
+  let settlement: CreditSettlementResult | null = null;
   try {
     result = await run();
     costUsd = computerCostUsd(measuredWallMs(result, maxWallMs));
@@ -223,14 +258,18 @@ export async function runMetered(
   } finally {
     // An exception from the runner leaves the outcome unknown: the hold settles at the worst case
     // rather than giving away compute that may have run. Settling is idempotent by key.
-    try {
-      settlement = await deps.settleHold({
-        organizationId: input.organizationId,
-        holdKey,
-        used,
-      });
-    } catch {
-      // The run and its artifacts are still available if the ledger cannot confirm the charge.
+    settlement = await settleComputerHold(deps.settleHold, {
+      organizationId: input.organizationId,
+      holdKey,
+      used,
+    });
+    if (!settlement?.ok) {
+      console.warn(JSON.stringify({
+        event: "computer_settlement_unconfirmed",
+        billingReference: /^[A-Za-z0-9:_-]{1,128}$/.test(holdKey) ? holdKey : null,
+        originalCredits: maxCredits,
+        requestedCredits: used,
+      }));
     }
     if (result && result.durationMs > 0) {
       await deps
@@ -249,15 +288,20 @@ export async function runMetered(
     return {
       ok: true,
       result,
-      billing: { ...billing, status: "unconfirmed", credits: null },
+      billing: {
+        ...billing,
+        status: "unconfirmed",
+        credits: null,
+        reservation: { reference: holdKey, originalCredits: maxCredits, requestedCredits: used },
+      },
     };
   }
   if (settlement.duplicate) {
-    // A duplicate close returns zero new credits and leaves the original charge unknown here.
+    // A duplicate close reports zero new credits. Read the prior charge only from its ledger record.
     return {
       ok: true,
       result,
-      billing: { ...billing, status: "already_settled", credits: null },
+      billing: { ...billing, status: "already_settled", credits: settlement.settledCredits ?? null },
     };
   }
   return {

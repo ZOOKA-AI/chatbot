@@ -137,6 +137,61 @@ describe("customer runs are paid from the customer's credits", () => {
     expect(d.settleHold).toHaveBeenCalledOnce();
   });
 
+  it("retries a lost ledger reply once and reports the original recorded amount", async () => {
+    const settleHold = vi.fn<MeteringDeps["settleHold"]>()
+      .mockRejectedValueOnce(Object.assign(new Error("lost reply"), { code: "CONNECTION_CLOSED" }))
+      .mockResolvedValueOnce({ ok: true, duplicate: true, credits: 0, balance: 99, settledCredits: 1 });
+    const run = vi.fn(async () => ok());
+
+    const out = await runMetered(input, run, deps({ settleHold }), { internal: false });
+
+    expect(out).toMatchObject({
+      ok: true,
+      billing: { status: "already_settled", credits: 1 },
+    });
+    expect(run).toHaveBeenCalledOnce();
+    expect(settleHold).toHaveBeenCalledTimes(2);
+    expect(settleHold.mock.calls[0]).toEqual(settleHold.mock.calls[1]);
+  });
+
+  it("returns a reference for review after two failed closes", async () => {
+    const settleHold = vi.fn<MeteringDeps["settleHold"]>().mockRejectedValue(
+      Object.assign(new Error("storage timeout"), { code: "ETIMEDOUT" })
+    );
+    const d = deps({ settleHold });
+    const run = vi.fn(async () => ok());
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    try {
+      const out = await runMetered(input, run, d, { internal: false, markup: 1 });
+
+      expect(out).toMatchObject({
+        ok: true,
+        billing: {
+          status: "unconfirmed",
+          credits: null,
+          reservation: {
+            reference: "computer:call-1",
+            originalCredits: expect.any(Number),
+            requestedCredits: 1,
+          },
+        },
+      });
+      expect(run).toHaveBeenCalledOnce();
+      expect(settleHold).toHaveBeenCalledTimes(2);
+      expect(log).toHaveBeenCalledOnce();
+      const event = JSON.parse(String(log.mock.calls[0]?.[0]));
+      expect(event).toMatchObject({
+        event: "computer_settlement_unconfirmed",
+        billingReference: "computer:call-1",
+        requestedCredits: 1,
+      });
+      expect(String(log.mock.calls[0]?.[0])).not.toContain("storage timeout");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("releases the whole hold when the platform failed, not the user's program", async () => {
     const d = deps();
     await runMetered(input, async () => ({ ok: false, runId: "r", error: "runtime_unavailable", durationMs: 0 }), d, { internal: false });
@@ -147,7 +202,11 @@ describe("customer runs are paid from the customer's credits", () => {
     const d = deps({ holdCredits: vi.fn(async () => ({ ok: true as const, balance: 90, duplicate: true })) });
     const run = vi.fn(async () => ok());
     const out = await runMetered(input, run, d, { internal: false });
-    expect(out).toMatchObject({ ok: false, error: "duplicate_run" });
+    expect(out).toMatchObject({
+      ok: false,
+      error: "duplicate_run",
+      billingReference: "computer:call-1",
+    });
     expect(run).not.toHaveBeenCalled();
     expect(d.settleHold).not.toHaveBeenCalled();
   });
