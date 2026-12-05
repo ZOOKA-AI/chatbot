@@ -28,9 +28,11 @@ describe("growth admin is platform-only", () => {
   });
 
   it("only exposes partner opportunities to a platform super admin", () => {
-    const deny = page.indexOf('if (!platformAdmin) redirect(');
+    const deny = page.indexOf("if (!platformAdmin) redirect(");
     const section = page.indexOf('platformAdmin.role === "super_admin" &&');
     expect(section).toBeGreaterThan(deny);
-    expect(page.indexOf("<PartnerOpportunities", section)).toBeGreaterThan(section);
+    expect(page.indexOf("<PartnerOpportunities", section)).toBeGreaterThan(
+      section
+    );
   });
 });
