@@ -63,6 +63,7 @@ const COLUMNS: { id: string; ar: string; en: string; links: FooterLink[] }[] = [
       { href: "/contact", ar: "تواصل معنا", en: "Contact" },
       { href: "/social", ar: "الحسابات الرسمية", en: "Official accounts" },
       { href: "/partners", ar: "الشركاء", en: "Partners" },
+      { href: "/partners#trust", ar: "الثقة والأمان", en: "Trust and security" },
       { href: "/blog", ar: "المدونة", en: "Blog" },
       { href: "/explore", ar: "اكتشف المنصة", en: "Explore" },
       {
