@@ -45,8 +45,7 @@ function productId(raw: unknown) {
   return Number.isSafeInteger(converted) ? converted : raw;
 }
 
-export const SHOPIFY_CONNECTOR: ConnectorSpec = {
-  providerId: "shopify",
+export const SHOPIFY_CONNECTOR_SETTINGS: Omit<ConnectorSpec, "providerId"> = {
   label: "Shopify",
   labelAr: "شوبيفاي",
   credentialType: "oauth",

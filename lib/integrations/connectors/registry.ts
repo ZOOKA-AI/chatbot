@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AD_CONNECTOR_SPECS } from "@/lib/integrations/connectors/ads-registry";
-import { SHOPIFY_CONNECTOR } from "@/lib/integrations/connectors/shopify";
+import { SHOPIFY_CONNECTOR_SETTINGS } from "@/lib/integrations/connectors/shopify";
 import {
   type ConnectorSpec,
   requireFields,
@@ -184,7 +184,7 @@ const CORE_CONNECTOR_SPECS: ConnectorSpec[] = [
     writeStatus:
       "Sending SMS or placing calls is excluded: no write path without explicit owner approval.",
   },
-  SHOPIFY_CONNECTOR,
+  { providerId: "shopify", ...SHOPIFY_CONNECTOR_SETTINGS },
   {
     providerId: "tiktok",
     label: "TikTok",
