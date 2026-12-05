@@ -1,3 +1,5 @@
+import { projectRuns, safeId, type SchedulerRunLog } from "@/lib/agents/scheduler-log";
+
 import { timingSafeEqual } from "node:crypto";
 
 import { runScheduler, schedulerConfig } from "@/lib/agents/scheduler";
@@ -39,19 +41,8 @@ function authorize(request: Request) {
  * with the scheduler token. The work is capped by three numbers from the
  * environment (per organisation, global, batch) so an invocation always finishes.
  */
-/**
- * One structured line per run, so the outcome of the daily cycle can be verified from runtime
- * logs without reading the database. Ids and statuses only; no task payload or tool output.
- */
-function logRun(outcome: string, detail: Record<string, unknown>) {
-  console.info(JSON.stringify({ msg: "scheduler.run", outcome, ...detail }));
-}
-
-function summarize(runs: unknown[]) {
-  return runs.map((run) => {
-    const value = (run ?? {}) as Record<string, unknown>;
-    return { ok: value.ok ?? null, taskId: value.taskId ?? null, error: value.error ?? null };
-  });
+function logRun(entry: SchedulerRunLog) {
+  console.info(JSON.stringify(entry));
 }
 
 async function POSTHandler(request: Request) {
@@ -80,10 +71,16 @@ async function POSTHandler(request: Request) {
       // evolution runs above still happened.
       result = { ran: false, reason: error.message };
     }
-    logRun("ok", {
-      evolution: evolution.map(({ organizationId, status, taskId }) => ({ organizationId, status, taskId })),
+    logRun({
+      msg: "scheduler.run",
+      outcome: "ok",
+      evolution: evolution.map(({ organizationId, status, taskId }) => ({
+        organizationId: safeId(organizationId),
+        status,
+        taskId: safeId(taskId),
+      })),
       recovered: evolutionRecovery.length,
-      runs: summarize(evolutionRuns),
+      runs: projectRuns(evolutionRuns),
       platformPass: (result as { ran?: boolean } | null)?.ran !== false,
     });
     return Response.json(
@@ -92,7 +89,17 @@ async function POSTHandler(request: Request) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    logRun("error", { error: message.slice(0, 200) });
+    // A fixed code only: the exception text stays out of the log.
+    logRun({
+      msg: "scheduler.run",
+      outcome: "error",
+      error:
+        message === "platform_connection_required"
+          ? "platform_connection_required"
+          : error instanceof PlatformUnavailable
+            ? "platform_unavailable"
+            : "scheduler_failed",
+    });
     if (message === "platform_connection_required") {
       return Response.json(
         { error: "platform_connection_required", detail: "DATABASE_URL_PLATFORM is not configured." },
@@ -115,10 +122,12 @@ async function dispatchEvolution(outcomes: EnqueueOutcome[]) {
       continue;
     }
     runs.push(
-      await runOwnedTask(organizationId, taskId).catch((error: unknown) => ({
+      await runOwnedTask(organizationId, taskId).catch(() => ({
         ok: false,
         taskId,
-        error: error instanceof Error ? error.message.slice(0, 120) : "run_failed",
+        status: "failed",
+        // A fixed code: the thrown message can carry database or provider details.
+        error: "run_failed",
       }))
     );
   }
