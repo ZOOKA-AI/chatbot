@@ -54,12 +54,16 @@ Aspects: 9:16 (1080×1920), 1:1 (1080×1080), 16:9 (1920×1080).
 
 ## Audio
 
-Upload mp3/wav/m4a, then `trim` (`-ss`, `-t`, `loudnorm`), `gain` (`volume=±NdB`), or `mix` (music
-ducked by `gainDb`, voice at unity, `amix`, `alimiter`). All through ffmpeg; the result is a real AAC
-`.m4a` with a measured duration.
+In `/workspace/studio`, **الصوت → إضافة صوت** accepts MP3, WAV or M4A. The file is selected after
+upload so you can listen to it or switch to **الفيديو** and use it as the soundtrack. Choose **بدون
+صوت** for a silent render. Playback uses the original private bytes, including byte-range requests
+for seeking. A failed inspection is shown without a player.
 
-Text-to-speech and AI voice are **not implemented**: they need a provider with rights-cleared voices,
-and the studio does not pretend otherwise.
+Uploads recognise common browser MIME aliases and use an audio extension only when the browser
+omits the type or sends `application/octet-stream`. A server-side media reader checks the declared
+container for an audio packet and measures the track; neither playback nor inspection requires
+ffmpeg. Editing (`trim`, `gain`, `mix`) and video export still require the local ffmpeg/ffprobe
+engine. An audio edit creates a new AAC `.m4a`; Arabic narration also requires Piper (below).
 
 ## Background removal
 
@@ -143,7 +147,7 @@ cycle, a workflow error, and a deadline that expires instead of hanging.
 | `COMFYUI_POLL_MS`, `COMFYUI_TIMEOUT_MS` | polling cadence and deadline |
 
 ffmpeg must exist on the host. Serverless functions are a poor fit for video: no persistent disk, short
-duration limits, and `ffprobe` on every upload. A worker host with a volume is the honest requirement.
+duration limits, and `ffprobe` for video inspection.
 
 ## What is verified, and what is not
 

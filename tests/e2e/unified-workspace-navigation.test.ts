@@ -6,6 +6,7 @@ import {
   workspaceNavigationFor,
 } from "@/lib/navigation";
 import { requireAcceptanceCredentials } from "./acceptance-guard";
+import { studioTestWav } from "../support/studio-audio";
 
 const email = process.env.ZOOKA_TEST_USER_EMAIL ?? "";
 const password = process.env.ZOOKA_TEST_USER_PASSWORD ?? "";
@@ -168,6 +169,50 @@ test.describe("workspace navigation browser coverage", () => {
     !hasTestAccount,
     "Set ZOOKA_TEST_USER_EMAIL and ZOOKA_TEST_USER_PASSWORD for authenticated navigation coverage."
   );
+
+  test("mobile Studio previews an added track and carries it into video until removed", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page);
+    const wav = studioTestWav();
+    const track = { id: crypto.randomUUID(), label: "تجربة.wav", kind: "audio", bytes: wav.length, durationSeconds: "1.000", status: "ready" };
+    const image = { id: crypto.randomUUID(), label: "مشهد", kind: "image", width: 1, height: 1, status: "ready", bytes: 100 };
+    let received: Buffer | null = null;
+    // UI contract only: real media bytes, no Blob credential or render worker in the gate.
+    await page.route("**/api/studio/assets", async route => {
+      if (route.request().method() === "POST") {
+        received = route.request().postDataBuffer();
+        await route.fulfill({ status: 201, json: { asset: track } });
+      } else {
+        await route.fulfill({ json: { assets: received ? [track, image] : [image], usage: { assets: received ? 2 : 1, bytes: wav.length } } });
+      }
+    });
+    await page.route(`**/api/studio/assets/${track.id}/file`, route => route.fulfill({ contentType: "audio/wav", body: wav }));
+    await page.route("**/api/studio/providers", route => route.fulfill({ json: { providers: [{ provider: "local-ffmpeg", ready: true }] } }));
+    await page.route("**/api/studio/render", route => route.fulfill({ status: 409, json: { error: "engine_missing" } }));
+    await page.goto("/workspace/studio");
+    await page.getByRole("button", { name: "الصوت", exact: true }).click();
+    await page.getByLabel("إضافة صوت", { exact: true }).setInputFiles({ name: track.label, mimeType: "audio/x-wav", buffer: wav });
+    const preview = page.getByLabel(`معاينة ${track.label}`, { exact: true });
+    await expect(preview).toBeVisible();
+    expect(received).not.toBeNull();
+    expect(Buffer.from(received ?? []).includes(wav)).toBe(true);
+    await preview.evaluate(async (audio: HTMLAudioElement) => { await audio.play(); });
+    await expect.poll(() => preview.evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0.1);
+    await page.getByRole("button", { name: "الفيديو", exact: true }).click();
+    const soundtrack = page.getByRole("combobox", { name: "الصوت", exact: true });
+    await expect(soundtrack).toHaveValue(track.id);
+    await expect(preview).toBeVisible();
+    const render = page.getByRole("button", { name: /أنتج الفيديو/ });
+    for (const id of [track.id, null]) {
+      if (!id) {
+        await soundtrack.selectOption("");
+        await expect(preview).toHaveCount(0);
+      }
+      const sent = page.waitForRequest(req => req.url().endsWith("/api/studio/render") && req.method() === "POST");
+      await render.click();
+      expect((await sent).postDataJSON().audioAssetId).toBe(id);
+    }
+  });
 
   for (const viewport of [
     { name: "desktop", width: 1440, height: 1000 },

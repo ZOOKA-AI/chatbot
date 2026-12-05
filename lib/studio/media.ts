@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { and, desc, eq } from "drizzle-orm";
@@ -57,13 +57,26 @@ const MIME: Record<string, { kind: AssetKind; ext: string }> = {
   "audio/mp4": { kind: "audio", ext: ".m4a" },
 };
 
-/** What a browser is allowed to hand us: a declared type we know, and a size inside the limit. */
-export function acceptUpload(input: { mimeType: string; bytes: number }): { kind: AssetKind; ext: string } {
-  const known = MIME[input.mimeType.toLowerCase().split(";")[0].trim()];
+// Browsers report the same audio under different types (and sometimes none), so these are
+// normalised to the canonical type before the allow-list check.
+const audioAliases = new Map([
+  ["audio/mp3", "audio/mpeg"], ["audio/x-mpeg", "audio/mpeg"],
+  ["audio/x-wav", "audio/wav"], ["audio/wave", "audio/wav"], ["audio/vnd.wave", "audio/wav"],
+  ["audio/x-m4a", "audio/mp4"], ["audio/m4a", "audio/mp4"],
+]);
+
+export function acceptUpload(input: { mimeType: string; bytes: number; fileName?: string }) {
+  const declared = input.mimeType.toLowerCase().split(";")[0].trim();
+  let mimeType = audioAliases.get(declared) ?? declared;
+  if (!declared || declared === "application/octet-stream") {
+    const suffix = extname(input.fileName ?? "").toLowerCase();
+    mimeType = Object.entries(MIME).find(([, type]) => type.kind === "audio" && type.ext === suffix)?.[0] ?? declared;
+  }
+  const known = Object.hasOwn(MIME, mimeType) ? MIME[mimeType] : null;
   if (!known) throw new StudioError("unsupported_type", input.mimeType);
   if (input.bytes <= 0) throw new StudioError("empty_file");
   if (input.bytes > LIMITS[known.kind]) throw new StudioError("file_too_large", `${input.bytes}`);
-  return known;
+  return { ...known, mimeType };
 }
 
 async function ffprobeJson(path: string) {
@@ -104,36 +117,39 @@ export async function store(input: {
   mimeType: string;
   bytes: Buffer;
   label?: string | null;
+  fileName?: string;
 }): Promise<InferSelectModel<typeof schema.studioAsset> & { jobId?: string }> {
-  const accepted = acceptUpload({ mimeType: input.mimeType, bytes: input.bytes.length });
+  const accepted = acceptUpload({ mimeType: input.mimeType, bytes: input.bytes.length, fileName: input.fileName });
+  const { mimeType } = accepted;
   assertDurableStorageConfigured();
   const assetId = randomUUID();
 
-  // Images are measured from their header: Vercel has no ffprobe, and an image ffprobe cannot read
-  // there would otherwise be marked failed and never open. Video and audio still need ffprobe.
-  const headerSize = accepted.kind === "image" ? readImageSize(input.bytes, input.mimeType) : null;
-  let jobId: string | undefined;
-  const { width, height, duration, status } = headerSize
-    ? { width: headerSize.width, height: headerSize.height, duration: null, status: "ready" }
-    : await withScratch(async (directory) => {
-        // ffprobe needs a file; the scratch copy is deleted when this block ends.
-        const path = join(directory, `probe${accepted.ext}`);
-        await writeFile(path, input.bytes);
-        try {
-          const details = await inspect(path);
-          return { width: details.width, height: details.height, duration: details.durationSeconds, status: "ready" };
-        } catch (error) {
-          jobId = await recordStudioFailure(input.organizationId, "studio_upload", error);
-          // A file ffprobe cannot read is kept and marked failed, never presented as usable.
-          return { width: null, height: null, duration: null, status: "failed" };
-        }
-      });
+  const measure = async () => {
+    if (accepted.kind === "audio") {
+      const { audioDuration } = await import("@/lib/studio/audio-metadata");
+      return { width: null, height: null, durationSeconds: await audioDuration(input.bytes, mimeType) };
+    }
+    const dimensions = accepted.kind === "image" ? readImageSize(input.bytes, mimeType) : null;
+    if (dimensions) return { ...dimensions, durationSeconds: null };
+    return withScratch(async (directory) => {
+      const path = join(directory, `probe${accepted.ext}`);
+      await writeFile(path, input.bytes);
+      return inspect(path);
+    });
+  };
+  const { width, height, durationSeconds, status, jobId } = await measure()
+    .then((details) => ({ ...details, status: "ready", jobId: undefined }))
+    .catch(async (error: unknown) => {
+      if (!(error instanceof StudioError)) throw error;
+      const id = await recordStudioFailure(input.organizationId, "studio_upload", error);
+      return { width: null, height: null, durationSeconds: null, status: "failed", jobId: id };
+    });
 
   const storagePath = await persistBytes({
     organizationId: input.organizationId,
     assetId,
     extension: accepted.ext,
-    mimeType: input.mimeType,
+    mimeType,
     bytes: input.bytes,
   });
 
@@ -146,13 +162,13 @@ export async function store(input: {
       kind: accepted.kind,
       source: "upload",
       storagePath: assertDurableStoragePath(storagePath),
-      mimeType: input.mimeType,
+      mimeType,
       bytes: input.bytes.length,
       width,
       height,
-      durationSeconds: duration === null ? null : String(duration.toFixed(3)),
+      durationSeconds: durationSeconds?.toFixed(3) ?? null,
       status,
-      label: input.label ?? null,
+      label: input.label ?? (accepted.kind === "audio" ? input.fileName?.slice(0, 200) : null),
       createdBy: input.createdBy,
     })
     .returning();
@@ -186,10 +202,15 @@ export async function getAsset(organizationId: string, assetId: string) {
   return row ?? null;
 }
 
-export async function readAssetBytes(organizationId: string, assetId: string) {
+export async function getReadyAsset(organizationId: string, assetId: string) {
   const asset = await getAsset(organizationId, assetId);
   if (!asset) throw new StudioError("asset_not_found");
   if (asset.status !== "ready") throw new StudioError("asset_not_ready");
+  return asset;
+}
+
+export async function readAssetBytes(organizationId: string, assetId: string) {
+  const asset = await getReadyAsset(organizationId, assetId);
   const bytes = await readStoredBytes(asset.storagePath);
   return { asset, bytes };
 }
@@ -384,6 +405,8 @@ async function renderVideoImpl(input: {
 
   const audio = input.audioAssetId ? await getAsset(input.organizationId, input.audioAssetId) : null;
   if (input.audioAssetId && !audio) throw new StudioError("audio_not_found");
+  if (audio && audio.kind !== "audio") throw new StudioError("not_audio");
+  if (audio && audio.status !== "ready") throw new StudioError("asset_not_ready");
 
   assertDurableStorageConfigured();
   const outId = randomUUID();
@@ -506,12 +529,14 @@ async function editAudioImpl(input: {
   const source = await getAsset(input.organizationId, input.assetId);
   if (!source) throw new StudioError("asset_not_found");
   if (source.kind !== "audio") throw new StudioError("not_audio");
+  if (source.status !== "ready") throw new StudioError("asset_not_ready");
 
   const op = input.op ?? "trim";
   const voice = op === "mix" && input.voiceoverAssetId ? await getAsset(input.organizationId, input.voiceoverAssetId) : null;
   if (op === "mix") {
     if (!voice) throw new StudioError("voiceover_not_found");
     if (voice.kind !== "audio") throw new StudioError("not_audio");
+    if (voice.status !== "ready") throw new StudioError("asset_not_ready");
   }
   assertDurableStorageConfigured();
 

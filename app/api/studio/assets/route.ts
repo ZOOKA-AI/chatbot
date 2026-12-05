@@ -9,8 +9,7 @@ import { assertQuota, listAssets, store, StudioError, usage } from "@/lib/studio
  *
  * The workspace comes from the caller, never from the form. The declared content type must be one we
  * can actually handle, the size is checked against the kind's limit and against the workspace quota,
- * and the file is measured with ffprobe after it lands, so a renamed file cannot pose as something
- * else and a broken file is recorded as failed instead of appearing usable.
+ * and measurements come from the bytes, not the filename. Failed inspections never enable playback.
  */
 
 const MAX_TOTAL = 220 * 1024 * 1024;
@@ -53,6 +52,7 @@ async function POSTHandler(request: Request) {
       mimeType: file.type || "application/octet-stream",
       bytes: Buffer.from(await file.arrayBuffer()),
       label,
+      fileName: file.name,
     });
     return json({ asset }, 201);
   } catch (error) {

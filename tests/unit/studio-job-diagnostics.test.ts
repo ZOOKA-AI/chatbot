@@ -101,7 +101,7 @@ describe("studio job diagnostics", () => {
       .mockReturnValueOnce({ returning: async () => [{ id: "asset", status: "failed" }] });
     const asset = await store({
       organizationId: "org-a", projectId: null, createdBy: null,
-      mimeType: "audio/wav", bytes: Buffer.from("audio"),
+      mimeType: "video/mp4", bytes: Buffer.from("video"),
     });
     expect(asset).toMatchObject({ status: "failed", jobId: "job-1" });
     expect(JSON.parse(mocks.values.mock.calls[0][0].error).code).toBe("engine_missing");

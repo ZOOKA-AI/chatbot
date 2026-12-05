@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 
 import * as schema from "@/lib/db/schema";
+import { studioTestWav } from "../support/studio-audio";
 
 /**
  * Studio bytes must outlive the function instance that produced them.
@@ -54,14 +55,19 @@ vi.mock("@vercel/blob", () => ({
     holder.blobs.set(stored, { bytes: Buffer.from(body), contentType: options.contentType, access: options.access });
     return { pathname: stored, url: `https://blob.test/${stored}` };
   }),
-  get: vi.fn(async (pathname: string, options: { access: string }) => {
+  get: vi.fn(async (pathname: string, options: { access: string; headers?: HeadersInit }) => {
     const blob = holder.blobs.get(pathname);
     if (!blob || options.access !== blob.access) return null;
+    const range = new Headers(options.headers).get("range")?.match(/^bytes=(\d+)-(\d+)$/);
+    const part = range ? blob.bytes.subarray(Number(range[1]), Number(range[2]) + 1) : blob.bytes;
+    const headers = new Headers({ "content-length": String(part.length) });
+    if (range) headers.set("content-range", `bytes ${range[1]}-${range[2]}/${blob.bytes.length}`);
     return {
       statusCode: 200,
+      headers,
       stream: new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(new Uint8Array(blob.bytes));
+          controller.enqueue(new Uint8Array(part));
           controller.close();
         },
       }),
@@ -275,6 +281,59 @@ describe("an image stored where there is no ffprobe (Vercel) is still usable", (
     const { bytes } = await readAssetBytes(ORG, row.id);
     assert.deepEqual(Buffer.from(bytes), FAKE_PNG);
     assert.equal(holder.writes.length, 0, "an image needs no scratch copy to be measured");
+  });
+
+  describe("audio upload and playback without ffprobe", () => {
+    test("reads real MP3, WAV and M4A audio packets, not the file's name", async () => {
+      holder.probeMissing = true;
+      const { store, readAssetBytes } = await import("@/lib/studio/media");
+      const mp3Frame = Buffer.alloc(417);
+      mp3Frame.set([0xff, 0xfb, 0x90, 0]); // 128 kbit/s MPEG-1 Layer III silence.
+      const samples = [
+        { name: "clip.mp3", type: "audio/mp3", mime: "audio/mpeg", bytes: Buffer.concat(Array(8).fill(mp3Frame)), seconds: 8 * 1152 / 44100 },
+        { name: "clip.WAV", type: "audio/x-wav", mime: "audio/wav", bytes: studioTestWav(), seconds: 1 },
+        { name: "تعليق.m4a", type: "application/octet-stream", mime: "audio/mp4", bytes: readFileSync("acceptance/studio-audio.m4a"), seconds: 2.02 },
+      ];
+      for (const sample of samples) {
+        const row = await store({ organizationId: ORG, projectId: null, createdBy: null, mimeType: sample.type, fileName: sample.name, bytes: sample.bytes });
+        assert.equal(row.status, "ready", sample.name);
+        assert.ok(Math.abs(Number(row.durationSeconds) - sample.seconds) < 0.05, String(row.durationSeconds));
+        assert.equal(row.mimeType, sample.mime);
+        assert.equal(row.label, sample.name);
+        assert.deepEqual((await readAssetBytes(ORG, row.id)).bytes, sample.bytes);
+      }
+      assert.equal(holder.writes.length, 0);
+      const invalid = await store({ organizationId: ORG, projectId: null, createdBy: null, mimeType: "", fileName: "image.wav", bytes: FAKE_PNG });
+      assert.equal(invalid.status, "failed");
+      await assert.rejects(readAssetBytes(ORG, invalid.id), { code: "asset_not_ready" });
+    });
+
+    test("streams exact private byte ranges for preview and preserves Arabic download names", async () => {
+      const { store, getReadyAsset } = await import("@/lib/studio/media");
+      const { studioFileResponse } = await import("@/lib/studio/asset-file");
+      const wav = studioTestWav();
+      const row = await store({ organizationId: ORG, projectId: null, createdBy: null, mimeType: "audio/wav", fileName: "مقطع.wav", bytes: wav });
+      await assert.rejects(getReadyAsset(OTHER_ORG, row.id), { code: "asset_not_found" });
+      const asset = await getReadyAsset(ORG, row.id);
+      const request = (range: string) => new Request("https://studio.test/file", { headers: { range } });
+      for (const [header, start, end] of [
+        ["bytes=0-1", 0, 1], ["bytes=-7", wav.length - 7, wav.length - 1], ["bytes=8040-", 8040, wav.length - 1],
+      ] as const) {
+        const res = await studioFileResponse(asset, request(header));
+        assert.equal(res.status, 206);
+        assert.equal(res.headers.get("content-range"), `bytes ${start}-${end}/${wav.length}`);
+        assert.equal(res.headers.get("content-length"), String(end - start + 1));
+        assert.deepEqual(Buffer.from(await res.arrayBuffer()), wav.subarray(start, end + 1));
+      }
+      const invalid = await studioFileResponse(asset, request(`bytes=${wav.length}-`));
+      assert.equal(invalid.status, 416);
+      assert.equal(invalid.headers.get("content-range"), `bytes */${wav.length}`);
+      const full = await studioFileResponse(asset, new Request("https://studio.test/file?download=1"));
+      assert.equal(full.status, 200);
+      assert.equal(full.headers.get("content-type"), "audio/wav");
+      assert.ok(full.headers.get("content-disposition")?.includes(`filename*=UTF-8''${encodeURIComponent("مقطع.wav")}`));
+      assert.deepEqual(Buffer.from(await full.arrayBuffer()), wav);
+    });
   });
 
   test("an image whose header does not match its type still falls back to ffprobe and is marked failed", async () => {

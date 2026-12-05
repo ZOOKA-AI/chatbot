@@ -110,6 +110,16 @@ async function streamToBuffer(stream: ReadableStream<Uint8Array>): Promise<Buffe
   return Buffer.concat(chunks);
 }
 
+export async function openPrivateStudioBlob(storagePath: string, range?: string, signal?: AbortSignal) {
+  const result = await get(blobPathname(storagePath), {
+    access: "private",
+    headers: range ? { range } : undefined,
+    abortSignal: signal,
+  });
+  if (!result || result.statusCode !== 200 || !result.stream) fail("asset_bytes_missing", storagePath);
+  return result;
+}
+
 /**
  * Reads an asset's bytes back. Blob rows are read from Blob. Rows written before this change carry a
  * local path; those are read if the file still happens to exist, and reported missing otherwise, so the
@@ -117,10 +127,7 @@ async function streamToBuffer(stream: ReadableStream<Uint8Array>): Promise<Buffe
  */
 export async function readStoredBytes(storagePath: string): Promise<Buffer> {
   if (isBlobStoragePath(storagePath)) {
-    const result = await get(blobPathname(storagePath), { access: "private" });
-    if (!result || result.statusCode !== 200 || !result.stream) {
-      fail("asset_bytes_missing", storagePath);
-    }
+    const result = await openPrivateStudioBlob(storagePath);
     return streamToBuffer(result.stream);
   }
   try {
