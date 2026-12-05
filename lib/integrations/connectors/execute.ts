@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isUuid } from "@/lib/db/tenant";
 import { buildHeaders } from "@/lib/integrations/connectors/auth";
 import { getConnectorSpec } from "@/lib/integrations/connectors/registry";
 import type { ConnectorOperation } from "@/lib/integrations/connectors/types";
@@ -126,10 +127,25 @@ async function fetchOperation(
 
 type ConnectorScope = { workspaceId: string; userId?: string | null };
 
-function withConnectorConnection<T>(input: ConnectorScope, providerId: string, work: () => Promise<T>) {
-  // Loading an integration touches last_used_at. Do this outside the request
-  // transaction for Notion so it cannot block a subsequent independent refresh.
-  return providerId === "notion" ? withNotionConnectionTransaction(input, work) : work();
+async function loadConnectorTokens(input: ConnectorScope, providerId: string) {
+  try {
+    const read = () => getIntegrationTokens(input.workspaceId, providerId);
+    if (providerId !== "notion") return { tokens: await read() };
+    // Scheduled tasks have no authenticated user. Keep their existing tenant-
+    // scoped reads without holding a write lock on the credential row.
+    const tokens = isUuid(input.userId)
+      ? await withNotionConnectionTransaction(input, read)
+      : await getIntegrationTokens(input.workspaceId, providerId, { recordUse: false });
+    return { tokens };
+  } catch {
+    return { error: "Could not load the workspace connection" };
+  }
+}
+
+async function recordConnectorError(input: ConnectorScope, providerId: string, message: string) {
+  const write = () => markConnectionError(input.workspaceId, providerId, message);
+  if (providerId !== "notion") await write();
+  else if (isUuid(input.userId)) await withNotionConnectionTransaction(input, write);
 }
 
 function fetchConnectorRead(
@@ -184,7 +200,11 @@ export async function runConnectorOperation(input: {
     };
   }
 
-  const tokens = await withConnectorConnection(input, spec.providerId, () => getIntegrationTokens(input.workspaceId, spec.providerId));
+  const connection = await loadConnectorTokens(input, spec.providerId);
+  if (connection.error) {
+    return { ok: false, providerId: spec.providerId, operationId: operation.id, error: connection.error, code: "network_error" };
+  }
+  const { tokens } = connection;
   const raw = typeof tokens?.accessToken === "string" ? tokens.accessToken : "";
   if (!tokens || !raw) {
     return {
@@ -240,7 +260,7 @@ export async function runConnectorOperation(input: {
     if (!result.ok) {
       const message = `provider returned ${result.status}`;
       if (result.status === 401 || (result.status === 403 && spec.providerId !== "notion")) {
-        await withConnectorConnection(input, spec.providerId, () => markConnectionError(input.workspaceId, spec.providerId, message));
+        await recordConnectorError(input, spec.providerId, message);
       }
       return {
         ok: false,
@@ -306,7 +326,11 @@ export async function verifyConnectorConnection(input: {
       code: "unknown_provider",
     };
   }
-  const tokens = await withConnectorConnection(input, spec.providerId, () => getIntegrationTokens(input.workspaceId, spec.providerId));
+  const connection = await loadConnectorTokens(input, spec.providerId);
+  if (connection.error) {
+    return { ok: false, providerId: spec.providerId, operationId: null, error: connection.error, code: "network_error" };
+  }
+  const { tokens } = connection;
   const raw = typeof tokens?.accessToken === "string" ? tokens.accessToken : "";
   if (!tokens || !raw) {
     return {
@@ -330,7 +354,7 @@ export async function verifyConnectorConnection(input: {
     });
     if (!result.ok) {
       if (spec.providerId !== "notion" || result.status === 401) {
-        await withConnectorConnection(input, spec.providerId, () => markConnectionError(input.workspaceId, spec.providerId, `provider returned ${result.status}`));
+        await recordConnectorError(input, spec.providerId, `provider returned ${result.status}`);
       }
       return {
         ok: false,

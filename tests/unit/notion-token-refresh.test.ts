@@ -42,6 +42,7 @@ vi.mock("@/lib/db/tenant-client", () => ({ runInTenantTransaction }));
 vi.mock("@/lib/studio/outbound-guard", () => ({ guardedFetch }));
 
 import { commanderActiveDb, runWithCommanderDb } from "@/lib/db/tenant-context";
+import { connectorRead } from "@/lib/agents/worker-tools/connectors";
 import {
   decryptTokens,
   encryptTokens,
@@ -57,7 +58,11 @@ import {
 } from "@/lib/integrations/connectors/execute";
 
 const workspace = "workspace-a";
-const connectionScope = { workspaceId: workspace };
+const connectionScope = {
+  workspaceId: workspace,
+  userId: "4b4d4942-a3c8-4552-8506-40ea62c11164",
+};
+const workerScope = { workspaceId: workspace };
 const original: IntegrationTokens = {
   accessToken: "fixture-access-a",
   connectedVia: "oauth",
@@ -326,12 +331,12 @@ test("the live-verification and read paths send the stored rotated token", async
     )
     .mockResolvedValueOnce(Response.json({ results: [] }));
   const verify = await verifyConnectorConnection({
-    workspaceId: workspace,
+    ...connectionScope,
     providerId: "notion",
   });
   expect(verify.ok).toBe(true);
   const operation = await runConnectorOperation({
-    workspaceId: workspace,
+    ...connectionScope,
     providerId: "notion",
     operationId: "search",
   });
@@ -354,7 +359,7 @@ test("records a rejected read even if refresh fails temporarily", async () => {
   fetchReads.mockResolvedValueOnce(new Response(null, { status: 401 }));
   guardedFetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
   const read = await runConnectorOperation({
-    workspaceId: workspace,
+    ...connectionScope,
     providerId: "notion",
     operationId: "search",
   });
@@ -405,13 +410,71 @@ test.each(["on", "off"])(
   }
 );
 
-test("enforced tenant mode refuses renewal without a signed-in actor", async () => {
+test.each(["on", "off"])(
+  "refuses renewal without a signed-in actor when tenant RLS is %s",
+  async (flag) => {
+    vi.stubEnv("TENANT_RLS_ENABLED", flag);
+    await seed(original);
+    await expect(
+      readWithNotionRefresh(workerScope, original, sendOnceExpired())
+    ).rejects.toMatchObject({ kind: "actor_required" });
+    expect(runInTenantTransaction).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(guardedFetch).not.toHaveBeenCalled();
+    expect((await readRow()).tokens).toEqual(original);
+  }
+);
+
+test.each([
+  ["pasted", { accessToken: "fixture-pasted" }],
+  ["legacy", { accessToken: "fixture-legacy", connectedVia: "oauth" }],
+  ["valid refreshable", { ...original, expiresAt: "2099-01-01T00:00:00.000Z" }],
+])(
+  "a scheduled worker can read a %s grant under RLS without touching its credential row",
+  async (_, tokens) => {
+    vi.stubEnv("TENANT_RLS_ENABLED", "on");
+    await seed(tokens);
+    fetchReads.mockResolvedValueOnce(Response.json({ results: [] }));
+    const result = await runWithCommanderDb({ execute }, () =>
+      connectorRead.run({
+        organizationId: workspace,
+        agentId: "fixture-worker",
+        payload: { providerId: "notion", operationId: "search" },
+        signal: new AbortController().signal,
+        fetchImpl: fetchReads,
+      })
+    );
+    expect(result).toMatchObject({ ok: true, evidence: { count: 0 } });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(runInTenantTransaction).not.toHaveBeenCalled();
+    expect(guardedFetch).not.toHaveBeenCalled();
+    expect(
+      (await client.query("select last_used_at from integration_connection"))
+        .rows
+    ).toEqual([{ last_used_at: null }]);
+  }
+);
+
+test("connection lookup failure is a structured result with no provider call", async () => {
   vi.stubEnv("TENANT_RLS_ENABLED", "on");
-  await seed(original);
+  runInTenantTransaction.mockRejectedValue(
+    new Error("local fixture database unavailable")
+  );
+  const expected = {
+    ok: false,
+    code: "network_error",
+    error: "Could not load the workspace connection",
+  };
   await expect(
-    readWithNotionRefresh(connectionScope, original, sendOnceExpired())
-  ).rejects.toMatchObject({ kind: "unavailable" });
-  expect(runInTenantTransaction).not.toHaveBeenCalled();
+    runConnectorOperation({
+      ...connectionScope,
+      providerId: "notion",
+      operationId: "search",
+    })
+  ).resolves.toMatchObject(expected);
+  await expect(
+    verifyConnectorConnection({ ...connectionScope, providerId: "notion" })
+  ).resolves.toMatchObject(expected);
   expect(guardedFetch).not.toHaveBeenCalled();
-  expect((await readRow()).tokens).toEqual(original);
+  expect(fetchReads).not.toHaveBeenCalled();
 });

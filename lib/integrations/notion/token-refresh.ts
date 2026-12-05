@@ -63,11 +63,12 @@ export function withNotionConnectionTransaction<T>(
   context: NotionConnectionContext,
   work: () => Promise<T>
 ): Promise<T> {
+  if (!isUuid(context.userId)) {
+    return Promise.reject(new NotionRefreshError("actor_required"));
+  }
   // The token exchange is irreversible at the provider. Commit the new pair
   // before the enclosing request can fail while recording usage or audit.
   if (tenantScopeEnabled()) {
-    if (!isUuid(context.userId))
-      return Promise.reject(new NotionRefreshError("unavailable"));
     return runInTenantTransaction(
       { organizationId: context.workspaceId, userId: context.userId },
       work,
@@ -178,13 +179,15 @@ async function rotate(
 
 export class NotionRefreshError extends Error {
   constructor(
-    readonly kind: "reconnect" | "unavailable",
+    readonly kind: "reconnect" | "unavailable" | "actor_required",
     readonly attemptedRead = false
   ) {
     super(
       kind === "reconnect"
         ? "Reconnect Notion to continue"
-        : "Notion token refresh is temporarily unavailable"
+        : kind === "actor_required"
+          ? "A signed-in workspace member must refresh this Notion connection"
+          : "Notion token refresh is temporarily unavailable"
     );
   }
 }
@@ -194,6 +197,8 @@ async function usableAccess(
   previous: IntegrationTokens,
   attemptedRead = false
 ) {
+  if (!isUuid(context.userId))
+    throw new NotionRefreshError("actor_required", attemptedRead);
   const result = await runExclusive(
     `notion:${context.workspaceId}:${context.userId ?? "legacy"}`,
     () => rotate(context, previous)

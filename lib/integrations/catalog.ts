@@ -201,7 +201,8 @@ export async function hasIntegrationAccessToken(
 
 export async function getIntegrationTokens(
   workspaceId: string,
-  providerId: string
+  providerId: string,
+  options?: { recordUse?: boolean },
 ): Promise<IntegrationTokens | null> {
   const rows = (await db.execute(sql`
     select encrypted_tokens, status
@@ -215,10 +216,12 @@ export async function getIntegrationTokens(
   if (!row || row.status === "revoked") {
     return null;
   }
-  await db.execute(sql`
-    update integration_connection set last_used_at = now()
-    where workspace_id = ${workspaceId} and provider = ${providerId}
-  `);
+  if (options?.recordUse !== false) {
+    await db.execute(sql`
+      update integration_connection set last_used_at = now()
+      where workspace_id = ${workspaceId} and provider = ${providerId}
+    `);
+  }
   return decryptTokens(row.encrypted_tokens as string);
 }
 
