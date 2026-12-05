@@ -20,7 +20,13 @@ vi.mock("@/lib/db/request-tenant", () => ({
 
 import { GET } from "@/app/api/integrations/smart-connect/route";
 
-type Plan = { providerId: string; action: string; nameAr: string | null; category: string };
+type Plan = {
+  providerId: string;
+  action: string;
+  nameAr: string | null;
+  category: string;
+  guide: { steps: { ar: string; en: string }[] } | null;
+};
 
 async function plans(): Promise<Plan[]> {
   const response = await GET(new Request("https://app.example.test/api/integrations/smart-connect"));
@@ -72,5 +78,12 @@ describe("connectors directory", () => {
     expect(byId.shopify).toBe("shop");
     expect(byId.slack).toBe("consent");
     expect(byId.github).toBe("consent");
+  });
+
+  test("key-based connectors carry their step-by-step guide into the dialog", async () => {
+    const shopify = (await plans()).find((plan) => plan.providerId === "shopify");
+    expect(shopify?.guide?.steps.length).toBeGreaterThan(0);
+    expect(shopify?.guide?.steps[0].ar).toMatch(/شوبيفاي/);
+    expect(JSON.stringify(shopify?.guide)).not.toMatch(/shpat_|xox[bp]-|sk_live/);
   });
 });

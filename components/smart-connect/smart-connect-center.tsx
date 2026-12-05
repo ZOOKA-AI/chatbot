@@ -26,6 +26,11 @@ type Plan = {
   descriptionAr?: string | null;
   category?: string;
   tokenHint?: { ar: string; en: string; docsUrl: string } | null;
+  guide?: {
+    credential: { ar: string; en: string };
+    prerequisites: { ar: string; en: string }[];
+    steps: { ar: string; en: string }[];
+  } | null;
 };
 type Payload = {
   canTest: boolean;
@@ -524,6 +529,28 @@ export function SmartConnectCenter({ chatId, lang: pageLang }: { chatId?: string
                     : "This service connects with an access key from your account. It is checked with a live read before saving and stored encrypted, never shown in chat."}
                 </DialogDescription>
               </DialogHeader>
+              {tokenFor.guide && (
+                <div className="flex max-h-56 flex-col gap-2 overflow-y-auto rounded-lg border p-3 text-sm">
+                  <p className="font-medium">
+                    {ar ? "المطلوب: " : "You need: "}
+                    {ar ? tokenFor.guide.credential.ar : tokenFor.guide.credential.en}
+                  </p>
+                  {tokenFor.guide.prerequisites.length > 0 && (
+                    <ul className="list-disc ps-5 text-muted-foreground text-xs">
+                      {tokenFor.guide.prerequisites.map((item) => (
+                        <li key={item.en}>{ar ? item.ar : item.en}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <ol className="list-decimal ps-5 text-xs">
+                    {tokenFor.guide.steps.map((step) => (
+                      <li className="py-0.5" key={step.en}>
+                        {ar ? step.ar : step.en}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
               <TokenConnectionControl
                 canManage={data.canTest}
                 label={displayName(tokenFor)}
