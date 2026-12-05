@@ -1,31 +1,31 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense } from "react";
 import { CookieConsent } from "@/components/cookie-consent";
-import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { hidesPublicHeader } from "@/lib/site-nav";
+import { SecretTunnelConsole } from "@/components/secret-tunnel-console";
+import { SiteFooter } from "@/components/site-footer";
 import type { Lang } from "@/lib/i18n";
+import { hidesPublicHeader } from "@/lib/site-nav";
 
-export function GlobalSiteComponents({ year }: { year: number }) {
-  const [lang, setLang] = useState<Lang>("ar");
+export function PublicSiteHeader({ lang }: { lang: Lang }) {
   const pathname = usePathname() ?? "/";
+  return hidesPublicHeader(pathname) ? null : <SiteHeader lang={lang} />;
+}
 
-  useEffect(() => {
-    const savedLang = document.cookie
-      .split("; ")
-      .find((cookie) => cookie.startsWith("zooka_lang="))
-      ?.split("=")[1];
-    const nextLang = savedLang === "en" ? "en" : "ar";
-    setLang(nextLang);
-    document.documentElement.lang = nextLang;
-    document.documentElement.dir = nextLang === "ar" ? "rtl" : "ltr";
-  }, []);
-
+export function GlobalSiteComponents({
+  lang,
+  year,
+}: {
+  lang: Lang;
+  year: number;
+}) {
   return (
     <>
-      {hidesPublicHeader(pathname) ? null : <SiteHeader lang={lang} />}
+      <Suspense fallback={null}>
+        <SecretTunnelConsole />
+      </Suspense>
       <SiteFooter lang={lang} year={year} />
       <CookieConsent lang={lang} />
     </>

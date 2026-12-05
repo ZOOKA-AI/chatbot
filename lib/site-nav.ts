@@ -188,8 +188,21 @@ export const APP_ROUTE_PREFIXES = [
 ] as const;
 
 export function hidesPublicHeader(pathname: string): boolean {
-  if (pathname === "/") return true; // the landing page renders its own header
+  // These pages already render SiteHeader or PlatformHeader in their own shell.
+  if (
+    [
+      "/",
+      "/developer",
+      "/explore",
+      "/platform-readiness",
+      "/social",
+      "/support",
+      "/tv",
+    ].includes(pathname)
+  ) {
+    return true;
+  }
   return APP_ROUTE_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 }

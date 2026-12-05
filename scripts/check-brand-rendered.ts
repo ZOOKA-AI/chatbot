@@ -14,13 +14,15 @@ import {
   SITE_URL,
 } from "../lib/brand";
 
+const legalRoutes = new Set(["/privacy", "/terms", "/refund"]);
+
 async function main() {
   // Local production output only. Never accept a remote target from user/environment.
   const origin = "http://127.0.0.1:3899";
   const server = spawn(
     process.execPath,
     ["node_modules/next/dist/bin/next", "start", "-p", "3899"],
-    { stdio: "ignore" },
+    { stdio: "ignore" }
   );
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
@@ -34,7 +36,9 @@ async function main() {
         await new Promise((r) => setTimeout(r, 500));
       }
     }
-    if (!up) throw new Error("Local production server unavailable");
+    if (!up) {
+      throw new Error("Local production server unavailable");
+    }
     try {
       browser = await chromium.launch({ headless: true });
     } catch (error) {
@@ -46,7 +50,7 @@ async function main() {
         process.env.BRAND_RENDER_GATE !== "strict"
       ) {
         console.warn(
-          "Rendered brand gate SKIPPED: no Playwright Chromium in this build image. Run `pnpm exec playwright install chromium` or set BRAND_RENDER_GATE=strict to enforce it.",
+          "Rendered brand gate SKIPPED: no Playwright Chromium in this build image. Run `pnpm exec playwright install chromium` or set BRAND_RENDER_GATE=strict to enforce it."
         );
         return;
       }
@@ -62,25 +66,37 @@ async function main() {
         "/",
         "/about",
         "/pricing",
-        "/privacy",
-        "/terms",
+        ...legalRoutes,
         "/contact",
         "/login",
         "/register",
       ]) {
         const response = await page.goto(origin + route);
-        if (!response?.ok())
+        if (!response?.ok()) {
           throw new Error(`${route}: HTTP ${response?.status()}`);
+        }
+        const document = page.locator("html");
+        if (
+          (await document.getAttribute("lang")) !== lang ||
+          (await document.getAttribute("dir")) !==
+            (lang === "ar" ? "rtl" : "ltr")
+        ) {
+          throw new Error(
+            `${route}: wrong document language or direction for ${lang}`
+          );
+        }
         const html = await page.content();
         if (
           /@gmail\.com|vercel\.app|Sterilization|(?<!FZ-)\bLLC\b|zoka-ai\.com/i.test(
-            html,
+            html
           )
-        )
+        ) {
           throw new Error(`${route}: forbidden string in rendered HTML`);
+        }
         const visible = await page.locator("body").innerText();
-        if (/\*{3}\s*·\s*\*{3}/.test(visible))
+        if (/\*{3}\s*·\s*\*{3}/.test(visible)) {
           throw new Error(`${route}: masked identity is forbidden`);
+        }
         const footerText = (
           await page.locator("footer").allTextContents()
         ).join(" ");
@@ -91,8 +107,9 @@ async function main() {
           COMPANY_COUNTRY,
           CONTACT_EMAIL,
         ]) {
-          if (!footerText.includes(field))
+          if (!footerText.includes(field)) {
             throw new Error(`${route}: footer identity field missing`);
+          }
         }
         const normalizePhone = (value: string) => value.replace(/[\s()-]/g, "");
         const canonical = normalizePhone(CONTACT_PHONE_E164);
@@ -102,56 +119,75 @@ async function main() {
           .all()) {
           const href = (await link.getAttribute("href")) ?? "";
           const number = normalizePhone(
-            href.replace(/^tel:|^https:\/\/wa\.me\//, "").split("?")[0],
+            href.replace(/^tel:|^https:\/\/wa\.me\//, "").split("?")[0]
           ).replace(/^\+/, "");
-          if (number !== canonical.replace(/^\+/, ""))
+          if (number !== canonical.replace(/^\+/, "")) {
             throw new Error(`${route}: noncanonical phone destination`);
+          }
         }
         for (const candidate of visible.match(
-          /(?:\+971|0)\d(?:[\s-]?\d){8,11}/g,
+          /(?:\+971|0)\d(?:[\s-]?\d){8,11}/g
         ) ?? []) {
-          if (![canonical, local].includes(normalizePhone(candidate)))
+          if (![canonical, local].includes(normalizePhone(candidate))) {
             throw new Error(`${route}: noncanonical visible phone`);
+          }
         }
-        if (
-          ["/privacy", "/terms", "/refund"].includes(route) &&
-          (!visible.includes(COMPANY_LEGAL_NAME_AR) ||
-            !visible.replace(/\s/g, " ").includes(CONTACT_PHONE_DISPLAY))
-        )
-          throw new Error(`${route}: legal name or canonical phone absent`);
+        if (legalRoutes.has(route)) {
+          // A correct shared footer must not hide a missing identity in the policy itself.
+          const operator = page
+            .getByRole("main")
+            .getByRole("region", { name: "Operator identity" });
+          const legalText = (await operator.innerText()).replace(/\s+/g, " ");
+          if (
+            !legalText.includes(COMPANY_LEGAL_NAME_AR) ||
+            !legalText.includes(COMPANY_LEGAL_NAME_EN) ||
+            !legalText.includes(CONTACT_PHONE_DISPLAY) ||
+            (await operator
+              .locator('a[href^="tel:"]:visible')
+              .getAttribute("href")) !== `tel:${CONTACT_PHONE_E164}`
+          ) {
+            throw new Error(
+              `${route}: legal identity or canonical telephone link absent`
+            );
+          }
+        }
         const title = await page.title();
         const count =
           title.split(PRODUCT_NAME).length -
           1 +
           title.split(PRODUCT_NAME_AR).length -
           1;
-        if (count !== 1)
+        if (count !== 1) {
           throw new Error(`${route}: title brand count ${count}`);
+        }
         const footer = await page.locator("footer").allTextContents();
         if (
           !footer.some(
             (s) =>
-              s.includes(COMPANY_LEGAL_NAME_EN) && s.includes(CONTACT_EMAIL),
+              s.includes(COMPANY_LEGAL_NAME_EN) && s.includes(CONTACT_EMAIL)
           )
-        )
+        ) {
           throw new Error(`${route}: missing legal footer`);
+        }
         for (const el of await page
           .locator('link[rel="canonical"],meta[property="og:url"]')
           .all()) {
           const value =
             (await el.getAttribute("href")) ??
             (await el.getAttribute("content"));
-          if (!value?.startsWith(SITE_URL + "/") && value !== SITE_URL)
+          if (!value?.startsWith(`${SITE_URL}/`) && value !== SITE_URL) {
             throw new Error(`${route}: noncanonical URL`);
+          }
         }
       }
       await context.close();
     }
     const manifest = await (
-      await fetch(origin + "/manifest.webmanifest")
+      await fetch(`${origin}/manifest.webmanifest`)
     ).json();
-    if (manifest.name !== APP_STORE_NAME)
+    if (manifest.name !== APP_STORE_NAME) {
       throw new Error("Manifest name mismatch");
+    }
     console.log("Rendered brand gate A–D passed in Arabic and English.");
   } finally {
     await browser?.close();
