@@ -1,0 +1,708 @@
+{
+  "main": {
+    "name": "gate",
+    "id": 47476296302,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f",
+    "created_at": "2026-12-05T04:00:34Z",
+    "updated_at": "2026-12-05T04:11:49Z",
+    "job_count": 1,
+    "steps": []
+  },
+  "500": {
+    "name": "gate",
+    "id": 47499728087,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "69af9e1db29ea60c97b090c4e83178abfb945980",
+    "created_at": "2026-12-05T08:33:32Z",
+    "updated_at": "2026-12-05T08:48:20Z",
+    "job_count": 1,
+    "steps": [
+      [
+        "gate",
+        "Set up job",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Initialize containers",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run actions/checkout@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run actions/setup-node@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run corepack enable",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run pnpm install --frozen-lockfile",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Install Chromium for browser security tests",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Placeholder check",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Secret scan",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Migration safety",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Owner policy gate",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "TypeScript",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Lint (report only)",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Build",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Apply migrations",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Set the runtime role password",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Prove the grants the migration claims",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Unit and integration suites",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Tenant runtime path - shared handle isolates tenants on the runtime role",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Navigation acceptance (Playwright, real sign-in)",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Keep the browser evidence of a failed acceptance run",
+        "completed",
+        "skipped"
+      ],
+      [
+        "gate",
+        "Evidence guard - critical security suites must execute and pass",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Preserve test failure after evidence guard",
+        "completed",
+        "skipped"
+      ],
+      [
+        "gate",
+        "Post Run actions/setup-node@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Post Run actions/checkout@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Stop containers",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Complete job",
+        "completed",
+        "success"
+      ]
+    ],
+    "other_exact_sha_runs": []
+  },
+  "365": {
+    "name": "gate",
+    "id": 47499843480,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "ba100e11cfa0053f07f2193e9407535af20da9f5",
+    "created_at": "2026-12-05T08:34:55Z",
+    "updated_at": "2026-12-05T08:34:55Z",
+    "job_count": 0,
+    "steps": [],
+    "other_exact_sha_runs": []
+  },
+  "0077": {
+    "name": "db-migrate-production",
+    "id": 47003194180,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "4142252d235a3c63186d10d93fb6f5b40a60deae",
+    "created_at": "2026-12-03T00:25:48Z",
+    "updated_at": "2026-12-03T00:27:33Z",
+    "job_count": 3,
+    "steps": []
+  },
+  "498": {
+    "name": "gate",
+    "id": 47501432807,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "3c8fe45db2ee9ec7030d90241179acf52dbda881",
+    "created_at": "2026-12-05T08:54:02Z",
+    "updated_at": "2026-12-05T08:54:02Z",
+    "other_exact_sha_runs": [],
+    "job_count": 0,
+    "steps": []
+  },
+  "471": {
+    "id": 47500163991,
+    "name": "gate",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "a21c06c401ff97020af328a45ba845dc29aa22b6",
+    "created_at": "2026-12-05T08:38:42Z",
+    "updated_at": "2026-12-05T08:53:14Z",
+    "job_count": 1,
+    "steps": [
+      [
+        "gate",
+        "Set up job",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Initialize containers",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run actions/checkout@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run actions/setup-node@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run corepack enable",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Run pnpm install --frozen-lockfile",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Install Chromium for browser security tests",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Placeholder check",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Secret scan",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Migration safety",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Owner policy gate",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "TypeScript",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Lint (report only)",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Build",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Apply migrations",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Set the runtime role password",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Prove the grants the migration claims",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Unit and integration suites",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Tenant runtime path - shared handle isolates tenants on the runtime role",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Navigation acceptance (Playwright, real sign-in)",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Keep the browser evidence of a failed acceptance run",
+        "completed",
+        "skipped"
+      ],
+      [
+        "gate",
+        "Evidence guard - critical security suites must execute and pass",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Preserve test failure after evidence guard",
+        "completed",
+        "skipped"
+      ],
+      [
+        "gate",
+        "Post Run actions/setup-node@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Post Run actions/checkout@v4",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Stop containers",
+        "completed",
+        "success"
+      ],
+      [
+        "gate",
+        "Complete job",
+        "completed",
+        "success"
+      ]
+    ],
+    "other_exact_sha_runs": []
+  },
+  "498-old": {
+    "id": 47456825009,
+    "name": "gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "39846245c2b844c98ad85665e5995ac28e47502b",
+    "created_at": "2026-12-05T00:46:44Z",
+    "updated_at": "2026-12-05T00:58:07Z",
+    "job_count": 1,
+    "steps": [
+      [
+        "gate",
+        "Evidence guard - critical security suites must execute and pass",
+        "completed",
+        "failure"
+      ],
+      [
+        "gate",
+        "Preserve test failure after evidence guard",
+        "completed",
+        "failure"
+      ]
+    ]
+  },
+  "518": {
+    "name": "gate",
+    "id": 47500872020,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "8c5dead01be188e45bb86df16fe8535399d38346",
+    "created_at": "2026-12-05T08:47:11Z",
+    "updated_at": "2026-12-05T08:47:11Z",
+    "other_exact_sha_runs": []
+  },
+  "516": {
+    "name": "gate",
+    "id": 47473832929,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "4a36be26e3f26e802b928f17ec1481d518200d92",
+    "created_at": "2026-12-05T03:32:34Z",
+    "updated_at": "2026-12-05T03:43:42Z",
+    "other_exact_sha_runs": []
+  },
+  "515": {
+    "name": "gate",
+    "id": 47469222980,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "296643d4d38a31364d7fe8999917f90da47bd049",
+    "created_at": "2026-12-05T02:43:36Z",
+    "updated_at": "2026-12-05T02:58:13Z",
+    "other_exact_sha_runs": []
+  },
+  "510": {
+    "name": "gate",
+    "id": 47499573710,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "ec7c1c1bba4542c00c943a0533d355b2efe366f3",
+    "created_at": "2026-12-05T08:31:45Z",
+    "updated_at": "2026-12-05T08:31:45Z",
+    "other_exact_sha_runs": [],
+    "job_count": 0,
+    "steps": []
+  },
+  "507": {
+    "name": "gate",
+    "id": 47499574067,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "b36536a0938d530cbfe7772097ed335427ae1cd6",
+    "created_at": "2026-12-05T08:31:46Z",
+    "updated_at": "2026-12-05T08:31:46Z",
+    "other_exact_sha_runs": [],
+    "job_count": 0,
+    "steps": []
+  },
+  "506": {
+    "name": "gate",
+    "id": 47456629435,
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "826d0e234f65f41c3553c68563ddf721262e0356",
+    "created_at": "2026-12-05T00:45:07Z",
+    "updated_at": "2026-12-05T00:56:21Z",
+    "other_exact_sha_runs": []
+  },
+  "505": {
+    "name": "gate",
+    "id": 47456628917,
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "f5b5543d170589df13e91e56aae374842443786e",
+    "created_at": "2026-12-05T00:45:07Z",
+    "updated_at": "2026-12-05T00:56:08Z",
+    "other_exact_sha_runs": []
+  },
+  "504": {
+    "name": "gate",
+    "id": 47452064665,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "d4d11adf69a298175fd99d62cbfe963fb4fcc6a4",
+    "created_at": "2026-12-05T00:07:38Z",
+    "updated_at": "2026-12-05T00:20:05Z",
+    "other_exact_sha_runs": []
+  },
+  "501": {
+    "name": "gate",
+    "id": 47449676324,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "4133dd21c9fe23be45e27a0c9a3c9d8a177d7bcf",
+    "created_at": "2026-12-04T23:48:45Z",
+    "updated_at": "2026-12-04T23:59:57Z",
+    "other_exact_sha_runs": []
+  },
+  "499": {
+    "name": "gate",
+    "id": 47456560322,
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "4fe99ba7d9a18ca349edbf6d488a1802fe9d2673",
+    "created_at": "2026-12-05T00:44:33Z",
+    "updated_at": "2026-12-05T00:54:30Z",
+    "other_exact_sha_runs": []
+  },
+  "497": {
+    "name": "gate",
+    "id": 47499575094,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "9294dad7d476ccfba41d697c2943cbac73d63637",
+    "created_at": "2026-12-05T08:31:46Z",
+    "updated_at": "2026-12-05T08:31:46Z",
+    "other_exact_sha_runs": [],
+    "job_count": 0,
+    "steps": []
+  },
+  "477": {
+    "name": "gate",
+    "id": 47111768597,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "008f5468a187fba29807021afb68f61780f966ad",
+    "created_at": "2026-12-03T13:03:30Z",
+    "updated_at": "2026-12-03T13:03:30Z",
+    "other_exact_sha_runs": []
+  },
+  "475": {
+    "name": "gate",
+    "id": 47109443339,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "5a4a7eb96f8d724ff98757f17944cd6e9b5529b4",
+    "created_at": "2026-12-03T12:49:41Z",
+    "updated_at": "2026-12-03T12:49:41Z",
+    "other_exact_sha_runs": []
+  },
+  "412": {
+    "name": "gate",
+    "id": 46786259286,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "de7009197724b94cc8566d18cf35a47300b4f86a",
+    "created_at": "2026-12-02T01:19:17Z",
+    "updated_at": "2026-12-02T01:19:17Z",
+    "other_exact_sha_runs": []
+  },
+  "411": {
+    "name": "gate",
+    "id": 46786115581,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "cbea5a3a87808f46913aa0d43ece0ae5c066dcaa",
+    "created_at": "2026-12-02T01:18:12Z",
+    "updated_at": "2026-12-02T01:18:12Z",
+    "other_exact_sha_runs": []
+  },
+  "395": {
+    "name": "gate",
+    "id": 46531910382,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "b007fafd9a4191a8ed5ce07aec4b34637274147d",
+    "created_at": "2026-11-30T22:56:10Z",
+    "updated_at": "2026-11-30T22:56:10Z",
+    "other_exact_sha_runs": []
+  },
+  "394": {
+    "name": "gate",
+    "id": 46531652112,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "7de046440d6a9e442553a3775e131d7d8c3dacf6",
+    "created_at": "2026-11-30T22:54:30Z",
+    "updated_at": "2026-11-30T22:54:30Z",
+    "other_exact_sha_runs": []
+  },
+  "371": {
+    "name": "gate",
+    "id": 46383953016,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "e292072ec64a8692c97a4cffd299c156cc7a726b",
+    "created_at": "2026-11-30T08:42:08Z",
+    "updated_at": "2026-11-30T08:51:13Z",
+    "other_exact_sha_runs": []
+  },
+  "368": {
+    "name": "gate",
+    "id": 46361314056,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "9d80652142f802e87fe9f07eae9f2c66683f0585",
+    "created_at": "2026-11-30T05:41:48Z",
+    "updated_at": "2026-11-30T05:41:48Z",
+    "other_exact_sha_runs": []
+  },
+  "358": {
+    "name": "gate",
+    "id": 46357941525,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "ba67712dcc6be34d1021e0e6acf833ae75dbe1a8",
+    "created_at": "2026-11-30T05:11:42Z",
+    "updated_at": "2026-11-30T05:11:42Z",
+    "other_exact_sha_runs": []
+  },
+  "356": {
+    "name": "gate",
+    "id": 46342408777,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "00ab81484a997efccf6d96aabbe1167c2f43b2a4",
+    "created_at": "2026-11-30T02:41:12Z",
+    "updated_at": "2026-11-30T02:41:12Z",
+    "other_exact_sha_runs": []
+  },
+  "283": {
+    "name": "gate",
+    "id": 47314542067,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "4d8d4dbcf42251f30d410325a117feb12ddf265c",
+    "created_at": "2026-12-04T10:17:38Z",
+    "updated_at": "2026-12-04T10:28:56Z",
+    "other_exact_sha_runs": []
+  },
+  "242": {
+    "name": "gate",
+    "id": 45147912414,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "1e70e315cdc6cabf2d4de06a2991bfb86135d7ad",
+    "created_at": "2026-11-23T09:32:06Z",
+    "updated_at": "2026-11-23T09:42:12Z",
+    "other_exact_sha_runs": []
+  },
+  "232": {
+    "name": "gate",
+    "id": 45117466780,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "e3595ae4b2206f5984b84ef2ff8e0abc0044f33f",
+    "created_at": "2026-11-23T05:23:26Z",
+    "updated_at": "2026-11-23T05:31:45Z",
+    "other_exact_sha_runs": []
+  },
+  "149": {
+    "name": "gate",
+    "id": 44519193294,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "f4f9e15049bf422d4bd7a0053e3efde70dcddde4",
+    "created_at": "2026-11-19T11:55:54Z",
+    "updated_at": "2026-11-19T12:06:22Z",
+    "other_exact_sha_runs": []
+  },
+  "145": {
+    "name": "gate",
+    "id": 44951010067,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "1f8a3fcd74dd314778423a25637498c1ce77ec2f",
+    "created_at": "2026-11-21T21:20:20Z",
+    "updated_at": "2026-11-24T07:03:56Z",
+    "other_exact_sha_runs": []
+  },
+  "139": {
+    "name": "gate",
+    "id": 44515895356,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "3ec5254ebb64a8f026d792324607c44e88c2a116",
+    "created_at": "2026-11-19T11:33:31Z",
+    "updated_at": "2026-11-19T11:39:37Z",
+    "other_exact_sha_runs": []
+  },
+  "25": {
+    "name": "gate",
+    "id": 47499638751,
+    "status": "completed",
+    "conclusion": "action_required",
+    "head_sha": "f6fc9aff40fb31f080484719116f9c94b0296c90",
+    "created_at": "2026-12-05T08:32:30Z",
+    "updated_at": "2026-12-05T08:32:30Z",
+    "other_exact_sha_runs": []
+  }
+}

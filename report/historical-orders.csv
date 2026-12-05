@@ -1,0 +1,35 @@
+order_id,title,date,source
+ORD-001,"Standing phases (CLAUDE.md): security closure, Workspace 3.0, skills engine, knowledge, infrastructure, live acceptance, release v1.0.0",2026-11-30,CLAUDE.md
+ORD-002,ZOOKA_ACCEPTANCE_REQUIRED: signed-in acceptance fails instead of skipping,2026-11-30,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7273581328
+ORD-003,ZOOKA_AI_MASTER_ENGINEERING_EXECUTION v4.0,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7365479358
+ORD-004,ZOOKA_FINAL_BETA_CLOSURE v4.1,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7365871963
+ORD-005,"ZOOKA_AI_5_0_EXECUTION: commercial approval, public subscriptions after verified gates",2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366170707
+ORD-006,ZOOKA_COMMERCIAL_GO_LIVE: open paid subscriptions and real collection,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7366260666
+ORD-007,"ZOOKA_MULTI_AGENT_ACCEPTANCE: agents task, claim, report, independent review",2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7367501906
+ORD-008,Order 9.0 (ZOOKA-9-P0-BASELINE),2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7371699710
+ORD-009,ZOOKA_LIFT_FEATURE_FREEZE,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7375480895
+ORD-010,ZOOKA_FINAL_OWNER_AUTHORIZATION: merge and deploy qualified work without repeated approvals,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7376882280
+ORD-011,ZOOKA Live (voice) order,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7377647536
+ORD-012,ZOOKA_FINAL_ACTIVATION_AND_LIVE_EXECUTION: shared internal budget 50 USD/month,2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7377687808
+ORD-013,"Computer approved (16:01): customers pay from credits with margin, no double charge",2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7377874575
+ORD-014,"ZOOKA_DUAL_ENGINEERING_CONTINUOUS_DELIVERY: Codex and Claude cross-review, customer login test",2026-12-03,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7378892158
+ORD-015,ZOOKA_FINAL_UI_POLISH,2026-12-03,https://github.com/ZOOKA-AI/platform/pull/508
+ORD-016,Orders 9 and 10: ZOOKA_MASTER_COLLECTIVE_EXECUTION / ZOOKA_SOVEREIGN_FINAL_EXECUTION (architecture is the acceptance reference),2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7413069867
+ORD-017,ZOOKA_FINAL_SOVEREIGN_EXECUTION,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7413546844
+ORD-018,ZOOKA_NATIVE_MODEL_FAMILY,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7413755063
+ORD-019,ZOOKA_OWNER_SOVEREIGN_CONTROL + skill packages ZOOKA_GLOBAL_MASTER_SKILLS 1.0.0 and ZOOKA_ADVANCED_INTELLIGENCE_AND_CYBER_SHIELD 2.0.0,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7414025176
+ORD-020,"ZOOKA_FINAL_EXECUTION_AND_PRODUCTION_CONTROL: owner control by text and voice, self-development, self-marketing",2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7414322853
+ORD-021,ZOOKA_COMPLETE_MASTER_SCOPE + ZOOKA_CONTINUOUS_EXCELLENCE (18 acceptance criteria),2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7426168267
+ORD-022,ZOOKA_PREMIUM_UI_UX,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427145251
+ORD-023,ZOOKA_ADAPTIVE_INTELLIGENCE_AND_USAGE,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427236445
+ORD-024,ZOOKA_ONE_CLICK_OAUTH,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427334049
+ORD-025,ZOOKA_UNIVERSAL_DIGITAL_FACTORY,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427403486
+ORD-026,ZOOKA_GLOBAL_ECOSYSTEM_AND_PARTNERS,2026-12-04,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427541160
+ORD-027,ZOOKA_GLOBAL_TRUST_AND_CERTIFICATION,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268
+ORD-028,"ZOOKA_UNIFIED_MASTER_REGISTRY: one permanent registry; new orders add, never replace",2026-12-05,https://github.com/ZOOKA-AI/platform/pull/508
+ORD-029,ZOOKA_GLOBAL_COMPLIANCE_AND_TRUST,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7428466268
+ORD-030,ZOOKA_GLOBAL_AI_DISCOVERY,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7429871855
+ORD-031,ZOOKA_SOLAS_CONTINUITY,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7429871855
+ORD-032,ZOOKA_SOVEREIGN_AGENT_MIGRATION,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7429871855
+ORD-033,ZOOKA_SOVEREIGN_AGENT_PRIORITY_DELIVERY,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7429871855
+ORD-034,ZOOKA_ONE_CLICK_CONNECT,2026-12-05,https://github.com/ZOOKA-AI/platform/issues/344#issuecomment-7427334049

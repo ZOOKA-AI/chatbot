@@ -1,0 +1,13 @@
+directory,tracked_blobs,bytes,UTF8_text,binary_or_non_UTF8,individually_documented_context,lexical_candidate_files,marker_occurrences
+app,282,1052339,281,1,1,16,45
+components,225,1519926,225,0,0,81,378
+lib,576,3228024,576,0,16,36,95
+mobile,13,20929,13,0,1,0,0
+supabase,1,9891,1,0,0,1,15
+tests,385,1912647,385,0,4,223,915
+deploy,7,17797,7,0,1,1,1
+docs,215,8029811,181,34,2,35,80
+policy,2,6903,2,0,0,1,2
+ops,3,2584,3,0,1,0,0
+acceptance,35,6367087,12,23,0,0,0
+.github,10,36648,10,0,5,2,7

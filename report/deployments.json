@@ -1,0 +1,119 @@
+{
+  "collected_at": "2026-12-05T08:55:16+00:00",
+  "live_alias_sha": "NOT_VERIFIED",
+  "rows": [
+    {
+      "github_deployment_id": 8303606081,
+      "environment": "Production – chatbot",
+      "sha": "5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f",
+      "created_at": "2026-12-05T04:01:55Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T04:01:56Z"
+    },
+    {
+      "github_deployment_id": 8303222589,
+      "environment": "Production – chatbot",
+      "sha": "0e718e4d61783dc4de9f3714e7df478bd9188493",
+      "created_at": "2026-12-05T03:26:52Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T03:26:53Z"
+    },
+    {
+      "github_deployment_id": 8306720108,
+      "environment": "Preview – chatbot",
+      "sha": "7ec4e3d31f7fa3f8dc21b0222791b11f19ab5ba6",
+      "created_at": "2026-12-05T08:51:27Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:51:27Z"
+    },
+    {
+      "github_deployment_id": 8306690444,
+      "environment": "Preview – chatbot",
+      "sha": "8c5dead01be188e45bb86df16fe8535399d38346",
+      "created_at": "2026-12-05T08:48:32Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:48:32Z"
+    },
+    {
+      "github_deployment_id": 8306617318,
+      "environment": "Preview – chatbot",
+      "sha": "a21c06c401ff97020af328a45ba845dc29aa22b6",
+      "created_at": "2026-12-05T08:41:11Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:41:12Z"
+    },
+    {
+      "github_deployment_id": 8306596944,
+      "environment": "Preview – chatbot",
+      "sha": "ffe4ec0bdee211aec9ee830854bbbeb481c9a2bd",
+      "created_at": "2026-12-05T08:39:11Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:39:12Z"
+    },
+    {
+      "github_deployment_id": 8306590657,
+      "environment": "Preview – chatbot",
+      "sha": "ba100e11cfa0053f07f2193e9407535af20da9f5",
+      "created_at": "2026-12-05T08:38:32Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:38:33Z"
+    },
+    {
+      "github_deployment_id": 8306574176,
+      "environment": "Preview – chatbot",
+      "sha": "f6fc9aff40fb31f080484719116f9c94b0296c90",
+      "created_at": "2026-12-05T08:36:53Z",
+      "last_status": "failure",
+      "status_at": "2026-12-05T08:36:53Z"
+    },
+    {
+      "github_deployment_id": 8306571651,
+      "environment": "Preview – chatbot",
+      "sha": "9294dad7d476ccfba41d697c2943cbac73d63637",
+      "created_at": "2026-12-05T08:36:38Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:36:39Z"
+    },
+    {
+      "github_deployment_id": 8306556511,
+      "environment": "Preview – chatbot",
+      "sha": "ec7c1c1bba4542c00c943a0533d355b2efe366f3",
+      "created_at": "2026-12-05T08:35:13Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:35:13Z"
+    },
+    {
+      "github_deployment_id": 8306536491,
+      "environment": "Preview – chatbot",
+      "sha": "b36536a0938d530cbfe7772097ed335427ae1cd6",
+      "created_at": "2026-12-05T08:33:15Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:33:15Z"
+    },
+    {
+      "github_deployment_id": 8306494964,
+      "environment": "Preview – chatbot",
+      "sha": "69af9e1db29ea60c97b090c4e83178abfb945980",
+      "created_at": "2026-12-05T08:29:22Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:29:22Z"
+    },
+    {
+      "github_deployment_id": 8306478718,
+      "environment": "Preview – chatbot",
+      "sha": "8b458885342d15cf81174932e9556e884cf4fb21",
+      "created_at": "2026-12-05T08:27:51Z",
+      "last_status": "success",
+      "status_at": "2026-12-05T08:27:51Z"
+    },
+    {
+      "github_deployment_id": 8306402833,
+      "environment": "Preview – chatbot",
+      "sha": "afe6ce12e25ad0f7991b03a7a644947b3a44d404",
+      "created_at": "2026-12-05T08:20:57Z",
+      "last_status": "failure",
+      "status_at": "2026-12-05T08:20:58Z"
+    }
+  ],
+  "main": "5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f"
+}

@@ -1,0 +1,13 @@
+SERVICE,INDEPENDENT_SERVICE_MATURITY,EXISTING_EVIDENCE,NEXT_LAB_ACCEPTANCE
+Cloud,RESEARCH,Roadmap and eligible resources; no independently operated platform.,"Isolated restore, tenancy, cost, authorization."
+Compute,RESEARCH,"QA processes are existing compute, not a ZOOKA compute service.","Sandboxed worker, resource quotas and failover."
+Database,RESEARCH,PostgreSQL is tested in fixtures; production records use an external service.,"Restore, RPO/RTO, isolation and portability."
+Storage,RESEARCH,Existing storage adapter and private blobs are not a first-party service.,Export/import with matching hashes and two tenants.
+Git,CONCEPT,Hosted GitHub used; first-party hosting not established.,"Mirror a synthetic repository, then export complete history."
+Deploy,RESEARCH,Existing Docker/compose manifests; no first-party control plane proven.,Reversible sandbox rollout and rollback.
+Identity,RESEARCH,App authentication is not an independently operated identity service.,"OIDC test users, revocation, tenant separation."
+Flow,RESEARCH,n8n integration is third-party; separate license and control plane required.,Replay one synthetic workflow and demonstrate export.
+Models,RESEARCH,Routing external models is not ownership of model weights.,"Validate separate model license, AR/EG quality and cost."
+Vault,RESEARCH,Tenant secret references are not a first-party independent vault.,"Test least privilege, revocation and restore with synthetic secrets."
+Monitor,RESEARCH,Ops reports exist; sovereign monitoring is a separate proposal.,Correlate a synthetic incident to one alert and receipt.
+Resource Manager,CONCEPT,Roadmap/criteria only; no sovereign live resource scheduler proven.,Simulate bounded capacity allocation and rollback.

@@ -1,0 +1,20 @@
+[
+  {
+    "fixture": "pdf",
+    "pages": 1,
+    "size": 6341,
+    "sha256": "31d17cd3958c759cdcdad12cf446074bbfccbae7f83dcaf83f7b9823a195901a",
+    "arabic_chars": 22,
+    "fonts": 1,
+    "pixels": 501832
+  },
+  {
+    "fixture": "pdf",
+    "pages": 1,
+    "size": 9568,
+    "sha256": "3534c882e2b41725790db1cb5cbaa6673f1f01651b8f9267db1dee103acc7ea9",
+    "arabic_chars": 119,
+    "fonts": 1,
+    "pixels": 501832
+  }
+]

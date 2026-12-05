@@ -1,0 +1,26 @@
+{
+  "info": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "mpeg4",
+        "width": 128,
+        "height": 96,
+        "nb_frames": "12"
+      }
+    ],
+    "format": {
+      "duration": "1.000000"
+    }
+  },
+  "size": 44492,
+  "wall_ms": 34,
+  "cpu_ms": 18,
+  "process_group_peak_kib": 32280,
+  "sha256": "283326108af9e6ad23305a4a74309f62f369ace938fb168bfa098d9b2b74491d",
+  "wall_limit_s": 8,
+  "file_limit_bytes": 2097152,
+  "address_space_limit_mib": 512,
+  "scope": "isolated QA only"
+}

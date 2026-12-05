@@ -1,0 +1,32 @@
+baseline,file,observation
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,.github/workflows/android.yml,PR path filters and main-only Android release publication.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,.github/workflows/daily-ops-report.yml,Read-only aggregate reporting; not proof of webhook delivery.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,.github/workflows/db-migrate-production.yml,Deliberate plan/apply and restore drill; not invoked.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,.github/workflows/gate.yml,"Fixture database, worker permissions, test/report and navigation acceptance paths; matched workflow runs."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,.github/workflows/migration-release-stage.yml,"Main change starts planning, not automatic migration application."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,app/(chat)/api/files/[...pathname]/route.ts,"Authenticated tenant boundary, private blob retrieval, MIME, disposition, conditional response."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,deploy/docker/Dockerfile,"Inspected web/worker/scheduler/migrate targets: base installs CA roots and PostgreSQL client, not FFmpeg or Piper. This is not a live deployment probe."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,docs/registry/README.md,"Separates acceptance IDs, historical references, execution and live verification."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,docs/registry/acceptance.json,"Counted orders, acceptance rows, crosswalk, and role-scoped resume checkpoints."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/ai/routing/registry.ts,"Catalog provenance, declared (not measured) quality, historical access, prices and unlisted entries."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/ai/tools/generate-video.ts,Provider readiness and reservation precede dispatch; polling/cancel scoped by workspace and receipt.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/blob-path.ts,"Arabic encoded paths, tenant segments and link origin handling."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/db/media-job-state.ts,Atomic condition on job state; completed jobs protected from late callbacks.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/db/queries.ts,"Inspected reserveVideoJob: serialized per-workspace reservation against month-to-date aggregate, using estimate absent billed cost. Not a full-file review."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/export/types.ts,"Document tool formats are docx, pdf, xlsx; no assumption for other artifact engines."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/integrations/connectors/matrix.ts,Provider/tool implementation and per-tenant live authentication/read/write evidence are different columns.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/media/video-provider.ts,"Read provider readiness, model/seconds/price derivation separately from a live invoice."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/saas/commercial-launch.ts,Public launch mode and allowlisting are not proof of a signed test checkout.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/skills/ops-catalog.ts,"Required tools, evidence, modes, per-run limits and approval fields; readiness is not inferred from a name."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/studio/cloud-cost.ts,"Read independent checks on approval, configured cap, estimate, committed and wallet balance; scope is the studied admission path."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/studio/gateway/router.ts,"Read budget derivation for media routing, readiness and candidate filtering; runtime proof still requires an authorized provider."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/studio/job-diagnostics.ts,Allowlisted diagnostic classes and best-effort failure persistence; does not explain historical rows.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/studio/local-engines.ts,A bounded binary probe and a five-minute cache; FFmpeg and FFprobe must both succeed.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/studio/paid-switch.ts,Owner/deployment paid switches versus finite-positive cap helper; confirmed zero/invalid fallback.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,lib/studio/tts.ts,"Engine check, voice and config existence gates, rights and playable output not guaranteed by ready flag."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,mobile/android/app/src/main/AndroidManifest.xml,"Microphone/camera and network permissions, HTTPS deep link and RTL declared; no claim of hardware acceptance."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,ops/preview-parity/README.md,Documents previous preview-only SQL/policy work; does not prove production schema parity or live access.
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,tests/unit/approval-domain.test.ts,"Fresh real DB, two-tenant refusal, winning concurrency, audit insertion and rollback coverage."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,tests/unit/billing-entitlement-grace.test.ts,"Compared real clock on old #498 to #509's pinned Date; two old failures reproduced, both passed after sync."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,tests/unit/export-document-tool.test.ts,"Real document bytes, mock private storage, no invented result on storage error."
+5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f,tests/unit/export-readers.test.ts,DOCX/XLSX independent archive reader and PDF fallback; separately rendered Arabic PDFs with MuPDF.

@@ -1,0 +1,124 @@
+{
+  "main": "5a2dfbd31dc43890b738b3dbd495f4b37eb1f85f",
+  "tracked_files": 1998,
+  "scoped_files": 1754,
+  "scope_bytes": 22204586,
+  "scoped_text": 1696,
+  "contextual_files": 31,
+  "marker_files": 396,
+  "markers": 1538,
+  "contexts_remaining": 1723,
+  "tests_current_distinct": {
+    "passed": 630,
+    "skipped": 1
+  },
+  "tests_by_run": {
+    "acceptance": [
+      143,
+      0,
+      10
+    ],
+    "approval-db": [
+      10,
+      0,
+      0
+    ],
+    "audio": [
+      34,
+      0,
+      0
+    ],
+    "baseline-grace": [
+      13,
+      0,
+      0
+    ],
+    "connectors": [
+      84,
+      0,
+      0
+    ],
+    "egypt": [
+      12,
+      0,
+      0
+    ],
+    "fk": [
+      13,
+      0,
+      0
+    ],
+    "isolated": [
+      117,
+      0,
+      0
+    ],
+    "mobile": [
+      49,
+      0,
+      0
+    ],
+    "oauth": [
+      2,
+      0,
+      0
+    ],
+    "ops": [
+      75,
+      0,
+      0
+    ],
+    "routing": [
+      70,
+      0,
+      1
+    ],
+    "shop-current": [
+      38,
+      0,
+      0
+    ],
+    "shop-guard": [
+      11,
+      2,
+      0
+    ],
+    "shop": [
+      25,
+      0,
+      0
+    ],
+    "status": [
+      12,
+      0,
+      0
+    ]
+  },
+  "prs_all": 477,
+  "prs_open": 34,
+  "prs_merged": 387,
+  "prs_closed_unmerged": 56,
+  "issues": 41,
+  "issues_open": 15,
+  "registry_comments": 326,
+  "branches": 485,
+  "open_classifications": {
+    "NEEDS_TESTS": 6,
+    "NEEDS_REBASE": 25,
+    "NEEDS_REVIEW": 2,
+    "NEEDS_FIX": 1
+  },
+  "direct_approved_current_heads": 0,
+  "held_orders": [
+    "04",
+    "08",
+    "10",
+    "12",
+    "17",
+    "30",
+    "32",
+    "35",
+    "37"
+  ],
+  "ready_to_merge": 0
+}

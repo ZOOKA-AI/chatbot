@@ -1,0 +1,9 @@
+upstream,license_of_repository,source,qualification
+keycloak/keycloak,Apache-2.0,https://github.com/keycloak/keycloak/blob/main/LICENSE.txt,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+prometheus/prometheus,Apache-2.0,https://github.com/prometheus/prometheus/blob/main/LICENSE,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+kubernetes/kubernetes,Apache-2.0,https://github.com/kubernetes/kubernetes/blob/master/LICENSE,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+openbao/openbao,MPL-2.0,https://github.com/openbao/openbao/blob/main/LICENSE,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+restic/restic,BSD-2-Clause,https://github.com/restic/restic/blob/master/LICENSE,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+vllm-project/vllm,Apache-2.0,https://github.com/vllm-project/vllm/blob/main/LICENSE,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+go-gitea/gitea,MIT,https://github.com/go-gitea/gitea/blob/main/LICENSE,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
+valkey-io/valkey,BSD-3-Clause,https://github.com/valkey-io/valkey/blob/unstable/COPYING,"Pin version; inspect dependencies/model/data, attribution, service and redistribution obligations before adoption."
