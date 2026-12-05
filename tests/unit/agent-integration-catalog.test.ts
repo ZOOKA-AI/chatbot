@@ -30,19 +30,23 @@ describe("agent connector catalogue", () => {
     const second = await createIntegrationSetupTools(
       "workspace-b"
     ).listIntegrationCatalog.execute?.({}, execution);
-    expect(first?.liveReadChecked).toBe(false);
-    expect(second?.liveReadChecked).toBe(false);
-    const providers = new Set(["github", "n8n", "vercel"]);
-    expect(
-      first?.integrations
-        .filter((row) => providers.has(row.id))
-        .every((row) => row.connected)
-    ).toBe(true);
-    expect(
-      second?.integrations.find((row) => row.id === "vercel")
-    ).toMatchObject({
-      connected: false,
-      needsReconnect: true,
+    expect(first).toMatchObject({
+      liveReadChecked: false,
+      integrations: expect.arrayContaining(
+        ["github", "n8n", "vercel"].map((id) =>
+          expect.objectContaining({ id, connected: true })
+        )
+      ),
+    });
+    expect(second).toMatchObject({
+      liveReadChecked: false,
+      integrations: expect.arrayContaining([
+        expect.objectContaining({
+          id: "vercel",
+          connected: false,
+          needsReconnect: true,
+        }),
+      ]),
     });
     expect(checkIntegrationReadiness).not.toHaveBeenCalled();
   });
