@@ -3,29 +3,65 @@ import { creativeTemplates } from "./studio-play";
 
 /** Public review data only. Never put account data or integration secrets here. */
 export const studioSections = [
-  { id: "home", label: "مساحة العمل" },
-  { id: "catalog", label: "الكتالوج" },
-  { id: "projects", label: "المشاريع" },
-  { id: "tasks", label: "لوحة المهام" },
-  { id: "agent", label: "مخطط الوكيل" },
-  { id: "code", label: "الكود والمعاينة" },
-  { id: "templates", label: "قوالب المواقع" },
-  { id: "play", label: "استراحة وإبداع" },
-  { id: "media", label: "الصوت وتسجيل الشاشة" },
-  { id: "integrations", label: "التكاملات" },
-  { id: "browser", label: "المتصفح" },
-  { id: "profile", label: "الملف الشخصي" },
-  { id: "extensions", label: "مساحة التطوير" },
-] as const;
-/** Sidebar clusters. Order here drives the sidebar order, so sections stay findable. */
-export const studioNavGroups = [
-  { id: "start", label: "البداية", sections: ["home", "catalog"] },
-  { id: "work", label: "العمل", sections: ["projects", "tasks", "agent", "code"] },
-  { id: "create", label: "الإبداع", sections: ["templates", "play", "media"] },
-  { id: "connect", label: "الربط", sections: ["integrations", "browser"] },
-  { id: "account", label: "حسابك", sections: ["profile", "extensions"] },
+  { id: "home", label: "مساحة العمل", labelEn: "Workspace" },
+  { id: "catalog", label: "الكتالوج", labelEn: "Catalog" },
+  { id: "projects", label: "المشاريع", labelEn: "Projects" },
+  { id: "tasks", label: "لوحة المهام", labelEn: "Task board" },
+  { id: "agent", label: "مخطط الوكيل", labelEn: "Agent planner" },
+  { id: "code", label: "الكود والمعاينة", labelEn: "Code and preview" },
+  { id: "templates", label: "قوالب المواقع", labelEn: "Site templates" },
+  { id: "play", label: "استراحة وإبداع", labelEn: "Break and create" },
+  {
+    id: "media",
+    label: "الصوت وتسجيل الشاشة",
+    labelEn: "Voice and screen recording",
+  },
+  { id: "integrations", label: "التكاملات", labelEn: "Integrations" },
+  { id: "browser", label: "المتصفح", labelEn: "Browser" },
+  { id: "profile", label: "الملف الشخصي", labelEn: "Profile" },
+  { id: "extensions", label: "مساحة التطوير", labelEn: "Developer space" },
 ] as const;
 export type StudioSection = (typeof studioSections)[number]["id"];
+
+/** Sidebar clusters. Order here drives the sidebar order, so sections stay findable. */
+export const studioNavGroups = [
+  {
+    id: "start",
+    label: "البداية",
+    labelEn: "Start",
+    sections: ["home", "catalog"],
+  },
+  {
+    id: "work",
+    label: "العمل",
+    labelEn: "Work",
+    sections: ["projects", "tasks", "agent", "code"],
+  },
+  {
+    id: "create",
+    label: "الإبداع",
+    labelEn: "Create",
+    sections: ["templates", "play", "media"],
+  },
+  {
+    id: "connect",
+    label: "الربط",
+    labelEn: "Connect",
+    sections: ["integrations", "browser"],
+  },
+  {
+    id: "account",
+    label: "حسابك",
+    labelEn: "Account",
+    sections: ["profile", "extensions"],
+  },
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  labelEn: string;
+  sections: readonly StudioSection[];
+}[];
+
 export function isStudioSection(value: string): value is StudioSection {
   return studioSections.some((section) => section.id === value);
 }
@@ -58,6 +94,56 @@ export const starterTemplates = [
   ...creativeTemplates,
 ] as const;
 
+/** Template card text for English visitors. The templates themselves are Arabic sample sites. */
+const templateCardEn: Record<
+  string,
+  { title: string; category: string; description: string }
+> = {
+  business: {
+    title: "Service company site",
+    category: "Business",
+    description:
+      "Responsive Arabic page: services, about and a call to get in touch.",
+  },
+  portfolio: {
+    title: "Creative portfolio",
+    category: "Personal",
+    description: "A simple showcase of projects, skills and personal identity.",
+  },
+  launch: {
+    title: "Digital product launch",
+    category: "Products",
+    description: "A landing page introducing a product and its features.",
+  },
+  quiz: {
+    title: "Simple interactive quiz",
+    category: "Learning and fun",
+    description:
+      "Questions with reveal-able answers, no JavaScript or tracking.",
+  },
+  event: {
+    title: "Creative event invitation",
+    category: "Community",
+    description: "An invitation page for an event.",
+  },
+  menu: {
+    title: "Digital café menu",
+    category: "Local business",
+    description: "A café menu as a simple web page.",
+  },
+};
+
+export function getStudioTemplateCards(lang: "ar" | "en") {
+  return starterTemplates.map(({ id, color, title, category, description }) => ({
+    id,
+    color,
+    title,
+    category,
+    description,
+    ...(lang === "en" ? templateCardEn[id] : undefined),
+  }));
+}
+
 export type LocalProject = {
   id: string;
   name: string;
@@ -77,7 +163,7 @@ export function parseLocalProjects(raw: string | null): LocalProject[] {
         typeof p.id === "string" &&
         typeof p.name === "string" &&
         typeof p.html === "string" &&
-        typeof p.updatedAt === "string",
+        typeof p.updatedAt === "string"
     );
   } catch {
     return [];

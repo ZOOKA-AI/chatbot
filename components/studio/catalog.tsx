@@ -19,8 +19,8 @@ import {
 import {
   additionalRequestedProviders,
   extraAutomationProviders,
+  getStudioTemplateCards,
   implementedConnectionIds,
-  starterTemplates,
   type StudioSection,
 } from "@/lib/studio";
 import { ProviderIcon } from "./provider-icon";
@@ -28,40 +28,50 @@ import styles from "./studio.module.css";
 
 type Tab = "templates" | "integrations" | "tools";
 
-const TABS: readonly { id: Tab; label: string; icon: typeof Blocks }[] = [
-  { id: "templates", label: "قوالب", icon: LayoutTemplate },
-  { id: "integrations", label: "تكاملات", icon: Cable },
-  { id: "tools", label: "أدوات", icon: Wrench },
+const TABS: readonly { id: Tab; label: string; labelEn: string; icon: typeof Blocks }[] = [
+  { id: "templates", label: "قوالب", labelEn: "Templates", icon: LayoutTemplate },
+  { id: "integrations", label: "تكاملات", labelEn: "Integrations", icon: Cable },
+  { id: "tools", label: "أدوات", labelEn: "Tools", icon: Wrench },
 ] as const;
 
 const TOOLS: readonly {
   section: StudioSection;
   title: string;
+  titleEn: string;
   description: string;
+  descriptionEn: string;
   icon: typeof Blocks;
 }[] = [
   {
     section: "agent",
     title: "مخطط الوكيل",
+    titleEn: "Agent planner",
     description: "حوّل الفكرة إلى طلب واضح بهدف وسياق ومخرج قابل للمراجعة.",
+    descriptionEn: "Turn an idea into a brief with a goal, context and an output to review.",
     icon: Blocks,
   },
   {
     section: "tasks",
     title: "لوحة المهام",
+    titleEn: "Task board",
     description: "رتّب الخطوات اليدوية وتابع ما اكتمل وما لم يبدأ.",
+    descriptionEn: "Organize manual steps and track what’s done and what’s next.",
     icon: ClipboardList,
   },
   {
     section: "code",
     title: "الكود والمعاينة",
+    titleEn: "Code and preview",
     description: "حرّر HTML داخل المتصفح وشاهد النتيجة في معاينة معزولة.",
+    descriptionEn: "Edit HTML in the browser and see the result in an isolated preview.",
     icon: Code2,
   },
   {
     section: "media",
     title: "الصوت وتسجيل الشاشة",
+    titleEn: "Voice and screen recording",
     description: "سجّل ملاحظة صوتية أو الشاشة وحوّل الفكرة إلى نص.",
+    descriptionEn: "Record a voice note or your screen, or dictate an idea as text.",
     icon: Mic,
   },
 ] as const;
@@ -71,12 +81,15 @@ const TOOLS: readonly {
  * the built-in tools. It replaces hunting through the sidebar for each list.
  */
 export function CatalogHub({
+  lang,
   onNavigate,
   onUseTemplate,
 }: {
+  lang: "ar" | "en";
   onNavigate: (section: StudioSection) => void;
   onUseTemplate: (id: string) => void;
 }) {
+  const t = (ar: string, en: string) => (lang === "en" ? en : ar);
   const [tab, setTab] = useState<Tab>("templates");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -92,8 +105,9 @@ export function CatalogHub({
 
   const q = query.trim().toLocaleLowerCase();
 
-  const templates = starterTemplates.filter((t) =>
-    `${t.title} ${t.category} ${t.description}`
+  const cards = getStudioTemplateCards(lang);
+  const templates = cards.filter((card) =>
+    `${card.title} ${card.category} ${card.description}`
       .toLocaleLowerCase()
       .includes(q),
   );
@@ -104,25 +118,33 @@ export function CatalogHub({
       `${p.name} ${p.nameAr}`.toLocaleLowerCase().includes(q),
   );
 
-  const tools = TOOLS.filter((t) =>
-    `${t.title} ${t.description}`.toLocaleLowerCase().includes(q),
+  const tools = TOOLS.map((tool) => ({
+    ...tool,
+    title: t(tool.title, tool.titleEn),
+    description: t(tool.description, tool.descriptionEn),
+  })).filter((tool) =>
+    `${tool.title} ${tool.description}`.toLocaleLowerCase().includes(q)
   );
 
   return (
     <>
       <div className={styles.toolbar}>
-        <SearchField value={query} onChange={setQuery} />
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder={t("ابحث في الكتالوج…", "Search the catalog…")}
+        />
         {tab === "integrations" ? (
           <label className={styles.selectLabel}>
-            التصنيف
+            {t("التصنيف", "Category")}
             <select
               onChange={(e) => setCategory(e.target.value)}
               value={category}
             >
-              <option value="all">كل التصنيفات</option>
+              <option value="all">{t("كل التصنيفات", "All categories")}</option>
               {Object.entries(PROVIDER_CATEGORIES).map(([id, c]) => (
                 <option key={id} value={id}>
-                  {c.ar}
+                  {c[lang]}
                 </option>
               ))}
             </select>
@@ -130,11 +152,15 @@ export function CatalogHub({
         ) : null}
       </div>
 
-      <div aria-label="أقسام الكتالوج" className={styles.catalogTabs} role="tablist">
-        {TABS.map(({ id, label, icon: Icon }) => {
+      <div
+        aria-label={t("أقسام الكتالوج", "Catalog sections")}
+        className={styles.catalogTabs}
+        role="tablist"
+      >
+        {TABS.map(({ id, label, labelEn, icon: Icon }) => {
           const count =
             id === "templates"
-              ? starterTemplates.length
+              ? cards.length
               : id === "integrations"
                 ? providers.length
                 : TOOLS.length;
@@ -147,7 +173,7 @@ export function CatalogHub({
               role="tab"
               type="button"
             >
-              <Icon size={16} /> {label}
+              <Icon size={16} /> {t(label, labelEn)}
               <small>{count}</small>
             </button>
           );
@@ -156,28 +182,30 @@ export function CatalogHub({
 
       {tab === "templates" ? (
         <div className={styles.catalogGrid}>
-          {templates.map((t) => (
-            <article className={styles.catalogCard} key={t.id}>
+          {templates.map((card) => (
+            <article className={styles.catalogCard} key={card.id}>
               <span
                 className={styles.catalogBadge}
-                style={{ background: t.color }}
+                style={{ background: card.color }}
               >
                 <LayoutTemplate size={14} />
               </span>
-              <h3>{t.title}</h3>
-              <p className={styles.catalogMeta}>{t.category} · HTML + CSS</p>
-              <p>{t.description}</p>
+              <h3>{card.title}</h3>
+              <p className={styles.catalogMeta}>{card.category} · HTML + CSS</p>
+              <p>{card.description}</p>
               <button
                 className={styles.secondary}
-                onClick={() => onUseTemplate(t.id)}
+                onClick={() => onUseTemplate(card.id)}
                 type="button"
               >
-                استخدم القالب
+                {t("استخدم القالب", "Use template")}
               </button>
             </article>
           ))}
           {templates.length === 0 ? (
-            <p className={styles.catalogEmpty}>لا يوجد قالب مطابق للبحث.</p>
+            <p className={styles.catalogEmpty}>
+              {t("لا يوجد قالب مطابق للبحث.", "No templates match your search.")}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -191,17 +219,18 @@ export function CatalogHub({
                 <span className={styles.catalogBadge}>
                   <ProviderIcon id={p.id} />
                 </span>
-                <h3>{p.nameAr}</h3>
+                <h3>{t(p.nameAr, p.name)}</h3>
                 <p className={styles.catalogMeta}>
-                  {PROVIDER_CATEGORIES[p.category]?.ar ?? p.category}
+                  {PROVIDER_CATEGORIES[p.category]?.[lang] ?? p.category}
                 </p>
                 <p className={styles.catalogStatus}>
                   {implemented ? (
                     <>
-                      <ShieldCheck size={14} /> إعداد ربط منفّذ
+                      <ShieldCheck size={14} />{" "}
+                      {t("إعداد ربط منفّذ", "Connection setup available")}
                     </>
                   ) : (
-                    <>قيد التجهيز</>
+                    t("قيد التجهيز", "Not enabled")
                   )}
                 </p>
                 <button
@@ -209,40 +238,44 @@ export function CatalogHub({
                   onClick={() => onNavigate("integrations")}
                   type="button"
                 >
-                  التفاصيل
+                  {t("التفاصيل", "Details")}
                 </button>
               </article>
             );
           })}
           {filteredProviders.length === 0 ? (
-            <p className={styles.catalogEmpty}>لا يوجد تكامل مطابق للبحث.</p>
+            <p className={styles.catalogEmpty}>
+              {t("لا يوجد تكامل مطابق للبحث.", "No integrations match your search.")}
+            </p>
           ) : null}
         </div>
       ) : null}
 
       {tab === "tools" ? (
         <div className={styles.catalogGrid}>
-          {tools.map((t) => {
-            const Icon = t.icon;
+          {tools.map((tool) => {
+            const Icon = tool.icon;
             return (
-              <article className={styles.catalogCard} key={t.section}>
+              <article className={styles.catalogCard} key={tool.section}>
                 <span className={styles.catalogBadge}>
                   <Icon size={16} />
                 </span>
-                <h3>{t.title}</h3>
-                <p>{t.description}</p>
+                <h3>{tool.title}</h3>
+                <p>{tool.description}</p>
                 <button
                   className={styles.secondary}
-                  onClick={() => onNavigate(t.section)}
+                  onClick={() => onNavigate(tool.section)}
                   type="button"
                 >
-                  افتح
+                  {t("افتح", "Open")}
                 </button>
               </article>
             );
           })}
           {tools.length === 0 ? (
-            <p className={styles.catalogEmpty}>لا توجد أداة مطابقة للبحث.</p>
+            <p className={styles.catalogEmpty}>
+              {t("لا توجد أداة مطابقة للبحث.", "No tools match your search.")}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -253,16 +286,19 @@ export function CatalogHub({
 function SearchField({
   value,
   onChange,
+  placeholder,
 }: {
   value: string;
   onChange: (value: string) => void;
+  placeholder: string;
 }) {
   return (
     <label className={styles.search}>
       <Search size={16} />
       <input
+        aria-label={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="ابحث في الكتالوج…"
+        placeholder={placeholder}
         type="search"
         value={value}
       />
