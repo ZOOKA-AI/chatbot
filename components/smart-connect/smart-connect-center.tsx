@@ -29,6 +29,11 @@ type Plan = {
   descriptionAr?: string | null;
   category?: string;
   tokenHint?: { ar: string; en: string; docsUrl: string } | null;
+  guide?: {
+    credential: { ar: string; en: string };
+    prerequisites: { ar: string; en: string }[];
+    steps: { ar: string; en: string }[];
+  } | null;
 };
 type Payload = {
   canTest: boolean;
@@ -616,6 +621,28 @@ export function SmartConnectCenter({
                     : "This service currently uses an access key for advanced setup. ZOOKA verifies the key before storing it encrypted."}
                 </DialogDescription>
               </DialogHeader>
+              {tokenFor.guide && (
+                <div className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+                  <p className="font-medium">
+                    {ar ? "المطلوب: " : "You need: "}
+                    {tokenFor.guide.credential[lang]}
+                  </p>
+                  {tokenFor.guide.prerequisites.length > 0 && (
+                    <ul className="text-muted-foreground list-disc ps-5 text-xs">
+                      {tokenFor.guide.prerequisites.map((item) => (
+                        <li key={item.en}>{item[lang]}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <ol className="list-decimal ps-5 text-xs">
+                    {tokenFor.guide.steps.map((step) => (
+                      <li className="py-0.5" key={step.en}>
+                        {step[lang]}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {tokenFor.tokenHint?.docsUrl && (
                   <a className="inline-flex min-h-11 items-center text-sm underline underline-offset-4" href={tokenFor.tokenHint.docsUrl} rel="noreferrer" target="_blank">
