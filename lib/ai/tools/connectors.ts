@@ -9,6 +9,8 @@ import {
 import { CONNECTOR_SPECS, getConnectorSpec } from "@/lib/integrations/connectors/registry";
 import { probeIntegration } from "@/lib/integrations/connectors/probe";
 import { isProbeable } from "@/lib/integrations/connectors/probeable";
+import { getPlaybook } from "@/lib/integrations/playbooks";
+import { INTEGRATION_PROVIDERS } from "@/lib/integrations/providers";
 import {
   CONNECTOR_STATE_LABELS,
   needsReauthorization,
@@ -31,6 +33,12 @@ export const DEDICATED_TOOLS: Record<string, string[]> = {
   vercel: ["listVercelProjects", "testConnectorConnection"],
   supabase: ["testConnectorConnection"],
 };
+
+function dedicatedToolsFor(providerId: string) {
+  return Object.hasOwn(DEDICATED_TOOLS, providerId)
+    ? DEDICATED_TOOLS[providerId]
+    : undefined;
+}
 
 /**
  * Generic connector tools. They work for any tenant because every call is scoped
@@ -186,7 +194,7 @@ export function createConnectorTools(
         const resolved = resolveProviderId(providerId);
         const spec = getConnectorSpec(resolved);
         if (!spec) {
-          const dedicated = DEDICATED_TOOLS[resolved];
+          const dedicated = dedicatedToolsFor(resolved);
           if (dedicated) {
             return {
               ok: false,
@@ -216,31 +224,67 @@ export function createConnectorTools(
 
     describeConnector: tool({
       description:
-        "Explain one connector precisely: the exact credential the tenant must provide, where it comes from, available read operations, why writes are unavailable, and real blockers.",
+        "Describe a connector from its implementation: credential setup, supported reads, how to call them, and write limits. This does not check workspace credentials. Use testConnectorConnection for live verification.",
       inputSchema: z.object({ providerId: z.string() }),
       execute: async ({ providerId }) => {
-        const spec = getConnectorSpec(providerId.trim());
-        if (!spec) {
+        const resolved = resolveProviderId(providerId);
+        const spec = getConnectorSpec(resolved);
+        const verification = {
+          authenticationVerified: false,
+          readOperationsVerified: false,
+          writeOperationsVerified: false,
+          verificationTool: isProbeable(resolved) ? "testConnectorConnection" : null,
+        };
+        const connectUrl = `https://zooka-ai.com/settings/integrations#${resolved}`;
+
+        if (spec) {
           return {
-            error: `no connector for ${providerId}`,
-            available: CONNECTOR_SPECS.map((entry) => entry.providerId),
+            ok: true,
+            providerId: spec.providerId,
+            label: spec.label,
+            labelAr: spec.labelAr,
+            credentialType: spec.credentialType,
+            credentialHintEn: spec.credentialHintEn,
+            credentialHintAr: spec.credentialHintAr,
+            readOperations: spec.operations
+              .filter((op) => op.kind === "read")
+              .map((op) => ({ id: op.id, en: op.titleEn, ar: op.titleAr, tool: "runConnectorRead" })),
+            writeStatus: spec.writeStatus,
+            blockers: spec.blockers,
+            scopes: spec.scopes,
+            docsUrl: spec.docsUrl,
+            connectUrl,
+            ...verification,
           };
         }
+
+        const dedicated = dedicatedToolsFor(resolved);
+        const provider = INTEGRATION_PROVIDERS.find((entry) => entry.id === resolved);
+        if (!dedicated || !provider) {
+          return {
+            ok: false,
+            code: "unknown_provider",
+            error: "No connector description is registered for that provider.",
+            available: [...CONNECTOR_SPECS.map((entry) => entry.providerId), ...Object.keys(DEDICATED_TOOLS)],
+          };
+        }
+
+        const playbook = getPlaybook(resolved);
         return {
-          providerId: spec.providerId,
-          label: spec.label,
-          labelAr: spec.labelAr,
-          credentialType: spec.credentialType,
-          credentialHintEn: spec.credentialHintEn,
-          credentialHintAr: spec.credentialHintAr,
-          readOperations: spec.operations
-            .filter((op) => op.kind === "read")
-            .map((op) => ({ id: op.id, en: op.titleEn, ar: op.titleAr })),
-          writeStatus: spec.writeStatus,
-          blockers: spec.blockers,
-          scopes: spec.scopes,
-          docsUrl: spec.docsUrl,
-          connectUrl: `https://zooka-ai.com/settings/integrations#${spec.providerId}`,
+          ok: true,
+          providerId: resolved,
+          label: provider.name,
+          labelAr: provider.nameAr,
+          credentialType: playbook?.connection ?? null,
+          credentialHintEn: playbook?.credentialEn ?? null,
+          credentialHintAr: playbook?.credentialAr ?? null,
+          readOperations: dedicated
+            .filter((name) => name !== "testConnectorConnection")
+            .map((name) => ({ id: name, tool: name })),
+          writeStatus: "A write requires its own supported tool and a separate user approval.",
+          docsUrl: playbook?.docsUrl ?? null,
+          connectUrl,
+          ...verification,
         };
       },
     }),
