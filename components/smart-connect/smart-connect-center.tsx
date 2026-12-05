@@ -2,7 +2,7 @@
 
 import { ChevronDown, Link2, Search } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBilling } from "@/components/billing-provider";
 import { ConnectorLogo } from "@/components/connector-logo";
 import { toast } from "@/components/toast";
@@ -156,6 +156,7 @@ export function SmartConnectCenter({
   const [connectionChanges, setConnectionChanges] = useState<Record<string, boolean>>({});
   const [consent, setConsent] = useState<Plan | null>(null);
   const [tokenFor, setTokenFor] = useState<Plan | null>(null);
+  const tokenDialogOpener = useRef<HTMLButtonElement | null>(null);
   const [shopFor, setShopFor] = useState<Plan | null>(null);
   const [shop, setShop] = useState("");
   const [query, setQuery] = useState("");
@@ -228,7 +229,7 @@ export function SmartConnectCenter({
   );
 
   const connect = useCallback(
-    (plan: Plan) => {
+    (plan: Plan, opener: HTMLButtonElement) => {
       if (plan.action === "consent") {
         go(plan, plan.connectUrl);
         return;
@@ -238,6 +239,7 @@ export function SmartConnectCenter({
         return;
       }
       if (plan.action === "token") {
+        tokenDialogOpener.current = opener;
         setTokenFor(plan);
         return;
       }
@@ -427,7 +429,7 @@ export function SmartConnectCenter({
                       </Link>
                     </Button>
                   ) : (
-                    <Button className="min-h-11 w-full" onClick={() => connect(plan)} size="sm">
+                    <Button className="min-h-11 w-full" onClick={(event) => connect(plan, event.currentTarget)} size="sm">
                       <Link2 aria-hidden="true" />
                       {setupLabel}
                     </Button>
@@ -450,7 +452,7 @@ export function SmartConnectCenter({
                 </summary>
                 <div className="mb-2 flex flex-wrap gap-2">
                   {linked && (!setupRestriction || plan.action === "advanced") && (
-                    <Button className="min-h-11" onClick={() => connect(plan)} size="sm" variant="outline">
+                    <Button className="min-h-11" onClick={(event) => connect(plan, event.currentTarget)} size="sm" variant="outline">
                       {ar ? "إعادة الربط" : "Reconnect"}
                     </Button>
                   )}
@@ -610,7 +612,18 @@ export function SmartConnectCenter({
       </Dialog>
 
       <Dialog onOpenChange={(value) => !value && setTokenFor(null)} open={Boolean(tokenFor)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" dir={ar ? "rtl" : "ltr"}>
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          dir={ar ? "rtl" : "ltr"}
+          onCloseAutoFocus={(event) => {
+            const opener = tokenDialogOpener.current;
+            tokenDialogOpener.current = null;
+            if (opener?.isConnected && !opener.disabled) {
+              event.preventDefault();
+              opener.focus();
+            }
+          }}
+        >
           {tokenFor && (
             <>
               <DialogHeader className="text-start sm:text-start">
