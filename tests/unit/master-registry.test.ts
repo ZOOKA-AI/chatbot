@@ -36,6 +36,7 @@ interface Registry {
     requirementIds: string[];
     originalTitle: string;
     originalAcceptance: string;
+    sourceEvidence: string[];
   }[];
 }
 
@@ -96,6 +97,15 @@ describe("unified master registry", () => {
 
   test("resolves historical order and requirement aliases with their original acceptance", () => {
     expect(registry.historicalCrosswalk.length).toBeGreaterThanOrEqual(43);
+    const historicalProof = registry.historicalCrosswalk.flatMap(
+      (row) => row.sourceEvidence
+    );
+    expect(historicalProof).toContain(
+      "https://github.com/ZOOKA-AI/platform/pull/372"
+    );
+    expect(historicalProof).toContain(
+      "https://github.com/ZOOKA-AI/platform/pull/483"
+    );
     for (const row of registry.historicalCrosswalk) {
       expect(row.orders.length, row.id).toBeGreaterThan(0);
       expect(row.requirementIds.length, row.id).toBeGreaterThan(0);

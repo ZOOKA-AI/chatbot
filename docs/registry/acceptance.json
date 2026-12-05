@@ -2850,7 +2850,10 @@
       "requirementIds": [
         "ARC-QLT-02"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/372",
+        "https://github.com/ZOOKA-AI/platform/pull/352"
+      ],
       "originalTitle": "Security closure: user-controlled outbound fetch through guardedFetch; credentials kept on their original origin",
       "originalAcceptance": "tests/unit/outbound-guard.test.ts"
     },
@@ -2874,7 +2877,9 @@
       "requirementIds": [
         "HIST-WORKSPACE-SURFACES"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/360"
+      ],
       "originalTitle": "Workspace 3.0: ten centers, chat on top, all 86 pages kept, /studio and /workspace/studio separate",
       "originalAcceptance": "tests/e2e/unified-workspace-navigation.test.ts"
     },
@@ -2886,7 +2891,9 @@
       "requirementIds": [
         "ARC-SKL-01"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/369"
+      ],
       "originalTitle": "Skills catalog with computed readiness",
       "originalAcceptance": "lib/skills/ops-catalog.ts skillReadiness tests"
     },
@@ -2931,7 +2938,7 @@
         "ARC-SKL-02"
       ],
       "sourceEvidence": [],
-      "originalTitle": "Integrate skill packages (both versioned packs) as real, versioned, sandbox-tested tools with independent review",
+      "originalTitle": "Integrate skill packages (48 + 30 skills) as real, versioned, sandbox-tested tools with independent review",
       "originalAcceptance": "Each skill passes alone and combined, with execution traces, permissions and cost"
     },
     {
@@ -2944,7 +2951,9 @@
       "requirementIds": [
         "ADD-ADAPTIVE-MODELS"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/487"
+      ],
       "originalTitle": "Native model family ZOOKA AI 2.0/2.5/2.8/3.0 Ultra, Live, Agent: disclosed base models, versions move only on measured benchmark gain",
       "originalAcceptance": "tests/unit/zooka-benchmark.test.ts + reproducible benchmark report per version"
     },
@@ -2974,7 +2983,9 @@
         "ARC-ENG-01",
         "ARC-FIN-02"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/470"
+      ],
       "originalTitle": "Computer metering: customer credits held then settled; internal budget reservation",
       "originalAcceptance": "lib/computer/metering tests"
     },
@@ -3021,7 +3032,10 @@
         "ADD-OWNER-COMMAND",
         "SOV-NATIVE"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/485",
+        "https://github.com/ZOOKA-AI/platform/pull/486"
+      ],
       "originalTitle": "Owner control by text and voice from the admin chat (commands bound to Super Admin, audited)",
       "originalAcceptance": "tests/unit/owner-native-commands.test.ts + audit rows on production"
     },
@@ -3033,7 +3047,9 @@
       "requirementIds": [
         "ARC-HUB-03"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/486"
+      ],
       "originalTitle": "Emergency stop checked before every worker claim",
       "originalAcceptance": "tests/unit/execution-worker.test.ts"
     },
@@ -3046,7 +3062,9 @@
       "requirementIds": [
         "HIST-EVOLUTION-DUBAI"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/486"
+      ],
       "originalTitle": "Daily self-development cycle on native worker and Vercel cron (06:00 Dubai)",
       "originalAcceptance": "First cron run produces 'ZOOKA Evolution — <date>' document; evidence in #344"
     },
@@ -3129,7 +3147,9 @@
       "requirementIds": [
         "ARC-FIN-04"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/452"
+      ],
       "originalTitle": "Billing controlled rollout with kill switch",
       "originalAcceptance": "billing rollout tests"
     },
@@ -3166,7 +3186,9 @@
       "requirementIds": [
         "ARC-QLT-02"
       ],
-      "sourceEvidence": [],
+      "sourceEvidence": [
+        "https://github.com/ZOOKA-AI/platform/pull/483"
+      ],
       "originalTitle": "Protect ZOOKA, customers, data and accounts: isolation, auth, privacy checks; incident response",
       "originalAcceptance": "Documented defensive checks; read-only incident surfaced to users"
     },
